@@ -44,7 +44,7 @@ def _get_request_json(request):
             pass
     return request.POST
 
-from dashboard.models import Meeting, MeetingEvidence, Alarm, Message, UserPreference, EmailAccount, PushSubscription, NativePushDevice, _to_naive_dt, format_reminder_interval
+from dashboard.models import Meeting, MeetingEvidence, Alarm, Message, UserPreference, EmailAccount, PushSubscription, NativePushDevice, _to_aware_dt, _to_naive_dt, format_reminder_interval, iso_datetime
 from cue.extractor.preferences import UserPreferences
 from cue.extractor import extract_meetings, should_scan
 from cue.watchers.email_watcher import fetch_unseen_emails, test_email_connection
@@ -155,7 +155,7 @@ def _meeting_match_data(m):
         'related_meeting': ({
             'id': related.id,
             'title': related.title,
-            'starts_at': related.starts_at,
+            'starts_at': iso_datetime(related.starts_at),
             'starts_at_display': related.starts_at_display,
             'status': related.status,
             'location': related.location or '',
@@ -906,7 +906,7 @@ def quick_scan_message_view(request):
     result = ingest_message(user=request.user, source=source.strip() or 'direct',
                             sender=sender.strip(), body=text.strip())
     meetings = [{
-        'id': m.id, 'title': m.title, 'starts_at': m.starts_at,
+        'id': m.id, 'title': m.title, 'starts_at': iso_datetime(m.starts_at),
         'starts_at_display': m.starts_at_display, 'location': m.location or '',
         'source': m.source, 'sender': m.sender_display, 'group': m.group_display,
         'channel': m.channel_display, 'status': m.status, 'keyword': m.keyword_display,
@@ -1087,13 +1087,12 @@ def alarms_due_api(request):
     user = request.user if request.user.is_authenticated else None
     pref = _get_or_create_user_prefs(user) if user else None
     now = datetime.now()
-    now_iso = now.isoformat()
 
     user_filter = Q(user=user)
     due_alarms_qs = Alarm.objects.filter(
         meeting__in=Meeting.objects.filter(user_filter),
         meeting__status='confirmed',
-        remind_at__lte=now_iso,
+        remind_at__lte=timezone.now(),
         triggered=0
     ).select_related('meeting')
 
@@ -1113,7 +1112,7 @@ def alarms_due_api(request):
             'title': m.title,
             'starts_at_display': m.starts_at_display,
             'location': m.location or '',
-            'remind_at': a.remind_at,
+            'remind_at': iso_datetime(a.remind_at),
             'remind_at_utc': timezone.make_aware(a.remind_at_dt, timezone.get_default_timezone()).astimezone(datetime_timezone.utc).isoformat() if a.remind_at_dt else None,
         })
 
@@ -1135,8 +1134,9 @@ def alarm_dismiss_api(request, alarm_id):
     """Mark an alarm as acknowledged/dismissed."""
     try:
         alarm = Alarm.objects.get(id=alarm_id, meeting__user=request.user)
-        alarm.triggered = 1
-        alarm.save()
+        alarm.triggered = True
+        alarm.acknowledged_at = timezone.now()
+        alarm.save(update_fields=['triggered', 'acknowledged_at'])
         return JsonResponse({'success': True, 'alarm_id': alarm_id})
     except Alarm.DoesNotExist:
         return JsonResponse({'success': False, 'error': 'Alarm not found'}, status=404)
@@ -1153,13 +1153,14 @@ def alarm_snooze_api(request, alarm_id):
     try:
         alarm = Alarm.objects.get(id=alarm_id, meeting__user=request.user)
         new_time = datetime.now() + timedelta(minutes=minutes)
-        alarm.remind_at = new_time.isoformat()
-        alarm.triggered = 0
+        alarm.remind_at = _to_aware_dt(new_time)
+        alarm.triggered = False
+        alarm.acknowledged_at = None
         alarm.push_sent_at = None
         alarm.desktop_alerted_at = None
         alarm.native_sent_at = None
         alarm.save()
-        return JsonResponse({'success': True, 'alarm_id': alarm_id, 'snoozed_to': new_time.isoformat()})
+        return JsonResponse({'success': True, 'alarm_id': alarm_id, 'snoozed_to': iso_datetime(alarm.remind_at)})
     except Alarm.DoesNotExist:
         return JsonResponse({'success': False, 'error': 'Alarm not found'}, status=404)
 
@@ -1179,10 +1180,10 @@ def api_alarms_list(request):
             'id': a.id,
             'meeting_id': m.id if m else None,
             'title': m.title if m else 'Meeting Reminder',
-            'starts_at': m.starts_at if m else '',
+            'starts_at': iso_datetime(m.starts_at) if m else '',
             'starts_at_display': m.starts_at_display if m else '',
             'location': (m.location or '') if m else '',
-            'remind_at': a.remind_at,
+            'remind_at': iso_datetime(a.remind_at),
             'remind_at_display': a.remind_at_display,
             'triggered': bool(a.triggered),
             'reminder_minutes': reminder_mins,
@@ -1197,11 +1198,14 @@ def api_alarms_list(request):
 def api_alarm_toggle(request, alarm_id):
     """Toggle triggered/active status of an alarm."""
     alarm = get_object_or_404(Alarm, id=alarm_id, meeting__user=request.user)
-    alarm.triggered = 0 if alarm.triggered else 1
+    alarm.triggered = not alarm.triggered
     if not alarm.triggered:
+        alarm.acknowledged_at = None
         alarm.push_sent_at = None
         alarm.desktop_alerted_at = None
         alarm.native_sent_at = None
+    else:
+        alarm.acknowledged_at = timezone.now()
     alarm.save()
     return JsonResponse({
         'success': True,
@@ -1288,7 +1292,10 @@ def native_device_sync_api(request):
         return JsonResponse({'error': 'Device is not registered.'}, status=404)
     ids = [int(key) for key in scheduled if str(key).isdigit()]
     actual = Alarm.objects.filter(pk__in=ids, meeting__user=request.user, triggered=0).values_list('pk', 'remind_at')
-    device.scheduled_alarms = {str(pk): remind_at for pk, remind_at in actual if scheduled.get(str(pk)) == remind_at}
+    device.scheduled_alarms = {
+        str(pk): iso_datetime(remind_at) for pk, remind_at in actual
+        if _to_aware_dt(scheduled.get(str(pk))) == remind_at
+    }
     device.save(update_fields=['scheduled_alarms', 'updated_at'])
     return JsonResponse({'success': True, 'scheduled_count': len(device.scheduled_alarms)})
 
@@ -1335,7 +1342,7 @@ def dashboard_stats_api(request):
     email_cnt = EmailAccount.objects.filter(user=user, is_active=True).count() if user else EmailAccount.objects.filter(is_active=True).count()
 
     now = datetime.now()
-    cutoff_recent = (now - timedelta(hours=24)).isoformat()
+    cutoff_recent = _to_aware_dt(now - timedelta(hours=24))
     active_or_future = list(Meeting.objects.filter(user_filter, status__in=['pending', 'confirmed'], starts_at__gte=cutoff_recent).order_by('starts_at')[:8])
     if len(active_or_future) < 8:
         older = list(Meeting.objects.filter(user_filter, status__in=['pending', 'confirmed'], starts_at__lt=cutoff_recent).order_by('-starts_at')[:8 - len(active_or_future)])
@@ -1403,7 +1410,7 @@ def dashboard_stats_api(request):
                 'id': m.id,
                 'title': m.title,
                 'time_str': time_str,
-                'starts_at': m.starts_at,
+                'starts_at': iso_datetime(m.starts_at),
                 'starts_at_display': m.starts_at_display,
                 'location': m.location or '',
                 'category': category,
@@ -1562,7 +1569,7 @@ def inbox_list_api(request):
         data.append({
             'id': m.id,
             'title': m.title,
-            'starts_at': m.starts_at,
+            'starts_at': iso_datetime(m.starts_at),
             'starts_at_display': m.starts_at_display,
             'location': m.location or '',
             'source': m.source,
@@ -1577,11 +1584,11 @@ def inbox_list_api(request):
             'scanned_at_relative': m.scanned_at_relative,
             'sent_at_time_only': m.sent_at_time_only,
             'sent_at_exact': m.sent_at_exact,
-            'received_at': m.received_at,
+            'received_at': iso_datetime(m.received_at),
             'received_at_display': m.received_at_display,
             'is_edited': bool(m.is_edited),
             'original_title': m.original_title or '',
-            'original_starts_at': m.original_starts_at or '',
+            'original_starts_at': iso_datetime(m.original_starts_at) or '',
             'original_starts_at_display': m.original_starts_at_display,
             'original_location': m.original_location or '',
             'is_expired': bool(m.is_expired),
@@ -1644,7 +1651,7 @@ def upcoming_list_api(request):
             'id': m.id,
             'meeting_id': m.id,
             'title': m.title,
-            'starts_at': m.starts_at,
+            'starts_at': iso_datetime(m.starts_at),
             'starts_at_display': m.starts_at_display,
             'location': m.location or '',
             'source': m.source,
@@ -1660,17 +1667,17 @@ def upcoming_list_api(request):
             'scanned_at_relative': m.scanned_at_relative,
             'sent_at_time_only': m.sent_at_time_only,
             'sent_at_exact': m.sent_at_exact,
-            'received_at': m.received_at,
+            'received_at': iso_datetime(m.received_at),
             'received_at_display': m.received_at_display,
             'is_edited': bool(m.is_edited),
             'original_title': m.original_title or '',
-            'original_starts_at': m.original_starts_at or '',
+            'original_starts_at': iso_datetime(m.original_starts_at) or '',
             'original_starts_at_display': m.original_starts_at_display,
             'original_location': m.original_location or '',
             'is_expired': bool(m.is_expired),
             'alarm_id': alarm_id,
             'alarm_active': alarm_active,
-            'remind_at': remind_at,
+            'remind_at': iso_datetime(remind_at),
             'remind_at_display': remind_at_display,
             'reminder_minutes': lead_mins,
             'reminder_interval_display': format_reminder_interval(lead_mins),
@@ -1712,7 +1719,7 @@ def api_meeting_edit(request, meeting_id):
     if reminder_mins is not None and (isinstance(reminder_mins, bool) or not str(reminder_mins).isdigit() or int(reminder_mins) > 525600):
         return JsonResponse({'success': False, 'error': 'Enter a valid reminder lead time.'}, status=400)
 
-    normalized_start = _to_naive_dt(starts_at).isoformat() if isinstance(starts_at, str) and starts_at.strip() else None
+    normalized_start = _to_aware_dt(starts_at) if isinstance(starts_at, str) and starts_at.strip() else None
     changed = (
         (isinstance(title, str) and title.strip() and title.strip() != meeting.title)
         or (location is not None and location.strip() != (meeting.location or ''))
@@ -1757,7 +1764,7 @@ def api_meeting_edit(request, meeting_id):
         'success': True,
         'meeting_id': meeting.id,
         'title': meeting.title,
-        'starts_at': meeting.starts_at,
+        'starts_at': iso_datetime(meeting.starts_at),
         'starts_at_display': meeting.starts_at_display,
         'location': meeting.location,
         'is_edited': bool(meeting.is_edited),
@@ -1858,7 +1865,7 @@ def history_list_api(request):
             'capture_status': msg.capture_status,
             'capture_source': msg.capture_source,
             'capture_checked_at': msg.capture_checked_at.isoformat() if msg.capture_checked_at else None,
-            'received_at': msg.received_at,
+            'received_at': iso_datetime(msg.received_at),
             'received_at_display': msg.received_at_display,
             'received_at_time_only': msg.received_at_time_only,
             'received_at_relative': msg.received_at_relative,
@@ -1953,10 +1960,10 @@ def api_history_approve_meeting(request, message_id):
 
     pref = _get_or_create_user_prefs(request.user)
     meeting = Meeting.objects.create(
-        user=request.user, title=title.strip(), starts_at=start.isoformat(),
+        user=request.user, title=title.strip(), starts_at=_to_aware_dt(start),
         location=location.strip(), source=message.source,
         original_message=full_text, status='pending', source_message=message,
-        created_at=now.isoformat(), match_status='manual',
+        created_at=_to_aware_dt(now), match_status='manual',
         reminder_tier=pref.default_reminder_tier,
         custom_advance_interval=pref.default_custom_advance,
         custom_same_day_interval=pref.default_custom_same_day,
@@ -2117,7 +2124,7 @@ def api_global_search(request):
         meetings_data.append({
             'id': m.id,
             'title': m.title,
-            'starts_at': m.starts_at,
+            'starts_at': iso_datetime(m.starts_at),
             'starts_at_display': m.starts_at_display,
             'location': m.location or '',
             'source': m.source,
@@ -2147,7 +2154,7 @@ def api_global_search(request):
             'channel': m.channel_display,
             'sender': m.sender,
             'status': m.status,
-            'received_at': m.received_at,
+            'received_at': iso_datetime(m.received_at),
         })
 
     # 3. Search Messages (Scan Logs)

@@ -571,6 +571,12 @@ class EmailScanTests(TestCase):
         self.raw = RawEmail('Supervisor', 'Defense', 'Tomorrow at 3pm', local_now(), '123:6')
         self.batch = EmailBatch('123', 6, [self.raw])
 
+    def test_password_is_encrypted_at_rest_and_decrypts_for_imap(self):
+        self.account.refresh_from_db()
+        self.assertTrue(self.account.password.startswith('cue:v1:'))
+        self.assertNotIn('test-only', self.account.password)
+        self.assertEqual(self.account.decrypted_password, 'test-only')
+
     def test_cursor_and_idempotency(self):
         with patch('dashboard.email_scanner.fetch_email_batch', return_value=self.batch):
             self.assertEqual(scan_account(self.account), 1)

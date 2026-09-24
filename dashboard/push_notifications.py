@@ -12,7 +12,7 @@ from django.conf import settings
 from django.utils import timezone
 from pywebpush import WebPushException, webpush
 
-from dashboard.models import Alarm, MeetingNotification, PushSubscription, UserPreference
+from dashboard.models import Alarm, MeetingNotification, PushSubscription, UserPreference, _to_aware_dt
 from dashboard.services import local_now
 
 logger = logging.getLogger(__name__)
@@ -97,13 +97,13 @@ def dispatch_due_pushes(now=None):
     now = now or local_now()
     alarms = Alarm.objects.filter(
         meeting__status='confirmed', triggered=0, push_sent_at__isnull=True,
-        remind_at__lte=now.isoformat(),
+        remind_at__lte=_to_aware_dt(now),
     ).select_related('meeting', 'meeting__user')
     sent = 0
     for alarm in alarms:
         starts_at = alarm.meeting.starts_at_dt
         if starts_at and starts_at < now - timedelta(minutes=15):
-            alarm.push_sent_at = now.isoformat()
+            alarm.push_sent_at = timezone.now()
             alarm.save(update_fields=['push_sent_at'])
             continue
         subscriptions = PushSubscription.objects.filter(user=alarm.meeting.user, is_active=True)
@@ -112,7 +112,7 @@ def dispatch_due_pushes(now=None):
         for subscription in subscriptions:
             delivered = send_push(subscription, payload) or delivered
         if delivered:
-            alarm.push_sent_at = now.isoformat()
+            alarm.push_sent_at = timezone.now()
             alarm.save(update_fields=['push_sent_at'])
             sent += 1
     return sent

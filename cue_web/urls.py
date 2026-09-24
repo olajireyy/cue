@@ -1,11 +1,18 @@
 from django.contrib import admin
 from django.conf import settings
+from django.db import connection
 from django.http import FileResponse, JsonResponse
 from django.urls import path, include
 
 
 def health_view(_request):
-    return JsonResponse({'status': 'ok', 'service': 'cue'})
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT 1')
+            cursor.fetchone()
+    except Exception:
+        return JsonResponse({'status': 'unavailable', 'service': 'cue', 'database': 'down'}, status=503)
+    return JsonResponse({'status': 'ok', 'service': 'cue', 'database': 'up'})
 
 
 def spa_view(_request):

@@ -12,7 +12,7 @@ from django.utils import timezone
 from cue.extractor import extract_meetings, should_scan
 from cue.extractor.meeting_parser import explain_review
 from cue.extractor.preferences import UserPreferences
-from dashboard.models import Alarm, Meeting, MeetingEvidence, MeetingNotification, Message, UserPreference, _to_naive_dt
+from dashboard.models import Alarm, Meeting, MeetingEvidence, MeetingNotification, Message, UserPreference, _to_aware_dt, _to_naive_dt
 
 
 UPDATE_WORDS = re.compile(r'\b(rescheduled?|postponed?|moved?|changed?|updated?|new\s+time|instead)\b', re.I)
@@ -197,7 +197,7 @@ def _record_evidence(meeting, message, item, decision, confidence):
         meeting=meeting, message=message,
         defaults=dict(
             decision=decision, extracted_title=item.title,
-            extracted_starts_at=item.starts_at.isoformat(),
+            extracted_starts_at=_to_aware_dt(item.starts_at),
             extracted_location=item.location or '', confidence=confidence,
         ),
     )
@@ -241,8 +241,8 @@ def schedule_reminder(meeting, lead_minutes, *, replace=False, now=None):
     if remind_at <= now:
         remind_at = meeting.starts_at_dt
     existing = meeting.alarms.filter(triggered=0).order_by('id').first()
-    return existing or Alarm.objects.create(meeting=meeting, remind_at=remind_at.isoformat(),
-                                             created_at=now.isoformat())
+    return existing or Alarm.objects.create(meeting=meeting, remind_at=_to_aware_dt(remind_at),
+                                             created_at=_to_aware_dt(now))
 
 
 def queue_meeting_notification(meeting):
@@ -323,7 +323,7 @@ def ingest_message(*, user, source, body, sender='', subject='', received_at=Non
     if not extracted and not should_scan(full_text, prefs) and preview_to_update is None:
         return IngestionResult(None, [])
     values = dict(user=user, source=source, sender=sender, subject=subject, body=body,
-                  received_at=received.isoformat(), created_at=now.isoformat(), processed=1,
+                  received_at=_to_aware_dt(received), created_at=_to_aware_dt(now), processed=True,
                   capture_status=capture_status, capture_source=capture_source,
                   review_details=explain_review(full_text, prefs, reference_time=received) if not extracted else {})
     if preview_to_update is not None:
@@ -385,7 +385,7 @@ def ingest_message(*, user, source, body, sender='', subject='', received_at=Non
                 related.original_location = related.location or ''
             if not related.is_edited and _meaningful_words(item.title):
                 related.title = item.title
-            related.starts_at = item.starts_at.isoformat()
+            related.starts_at = _to_aware_dt(item.starts_at)
             if item.location:
                 related.location = item.location
             related.source_count = max(1, related.source_count) + 1
@@ -402,10 +402,10 @@ def ingest_message(*, user, source, body, sender='', subject='', received_at=Non
         needs_match_review = decision in ('possible_duplicate', 'conflict')
         status = 'confirmed' if pref.auto_alarm and item.starts_at > now and not needs_match_review else 'pending'
         meeting = Meeting.objects.create(
-            user=user, title=item.title, starts_at=item.starts_at.isoformat(),
-            ends_at=item.ends_at.isoformat() if item.ends_at else None,
+            user=user, title=item.title, starts_at=_to_aware_dt(item.starts_at),
+            ends_at=_to_aware_dt(item.ends_at),
             location=item.location, source=item.source, original_message=full_text,
-            status=status, source_message=message, created_at=now.isoformat(),
+            status=status, source_message=message, created_at=_to_aware_dt(now),
             reminder_tier=pref.default_reminder_tier,
             custom_advance_interval=pref.default_custom_advance,
             custom_same_day_interval=pref.default_custom_same_day,

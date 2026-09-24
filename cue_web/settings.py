@@ -23,6 +23,7 @@ CUE_SERVE_FRONTEND = os.getenv('CUE_SERVE_FRONTEND', '0') == '1'
 VAPID_PRIVATE_KEY = os.getenv('CUE_VAPID_PRIVATE_KEY', '')
 VAPID_PUBLIC_KEY = os.getenv('CUE_VAPID_PUBLIC_KEY', '')
 VAPID_SUBJECT = os.getenv('CUE_VAPID_SUBJECT', 'mailto:admin@cue.local')
+CUE_CREDENTIAL_KEY = os.getenv('CUE_CREDENTIAL_KEY', '')
 
 
 # Quick-start development settings - unsuitable for production
@@ -34,6 +35,8 @@ if not SECRET_KEY:
     if not DEBUG:
         raise ImproperlyConfigured('CUE_SECRET_KEY is required when CUE_DEBUG=0.')
     SECRET_KEY = 'django-insecure-cue-local-development-only'
+if not DEBUG and not CUE_CREDENTIAL_KEY:
+    raise ImproperlyConfigured('CUE_CREDENTIAL_KEY is required when CUE_DEBUG=0.')
 
 
 def _env_list(name, default=''):

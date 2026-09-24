@@ -12,7 +12,7 @@ from cryptography.hazmat.primitives.asymmetric import ec, utils
 from django.conf import settings
 from django.utils import timezone
 
-from dashboard.models import Alarm, MeetingNotification, NativePushDevice, UserPreference
+from dashboard.models import Alarm, MeetingNotification, NativePushDevice, UserPreference, _to_aware_dt, iso_datetime
 from dashboard.services import local_now
 
 logger = logging.getLogger(__name__)
@@ -94,7 +94,7 @@ def dispatch_due_native_pushes(now=None):
     now = now or local_now()
     alarms = Alarm.objects.filter(
         meeting__status='confirmed', triggered=0, native_sent_at__isnull=True,
-        remind_at__lte=now.isoformat(),
+        remind_at__lte=_to_aware_dt(now),
     ).select_related('meeting', 'meeting__user')
     count = 0
     for alarm in alarms:
@@ -109,7 +109,8 @@ def dispatch_due_native_pushes(now=None):
         pref = UserPreference.objects.filter(user=alarm.meeting.user).first()
         all_handled = True
         for device in devices:
-            if device.scheduled_alarms.get(str(alarm.pk)) == alarm.remind_at or device.delivered_alarms.get(str(alarm.pk)) == alarm.remind_at:
+            alarm_time = iso_datetime(alarm.remind_at)
+            if device.scheduled_alarms.get(str(alarm.pk)) == alarm_time or device.delivered_alarms.get(str(alarm.pk)) == alarm_time:
                 continue
             try:
                 send_native_push(device, alarm, pref)
@@ -117,7 +118,7 @@ def dispatch_due_native_pushes(now=None):
                 all_handled = False
                 logger.warning('Native push failed for device id=%s: %s', device.pk, error)
                 continue
-            device.delivered_alarms = {**device.delivered_alarms, str(alarm.pk): alarm.remind_at}
+            device.delivered_alarms = {**device.delivered_alarms, str(alarm.pk): alarm_time}
             if len(device.delivered_alarms) > 128:
                 device.delivered_alarms = dict(list(device.delivered_alarms.items())[-128:])
             device.last_success_at = timezone.now()

@@ -2,6 +2,7 @@ from datetime import datetime, timedelta
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 
 from dashboard.models import Alarm, Meeting, Message, UserPreference, _to_naive_dt
@@ -20,6 +21,11 @@ class ReminderApiTests(TestCase):
             meeting=self.meeting,
             remind_at=(datetime.now() - timedelta(minutes=1)).isoformat(),
         )
+
+    def test_health_reports_database_readiness(self):
+        response = self.client.get('/api/health/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {'status': 'ok', 'service': 'cue', 'database': 'up'})
 
     def test_private_endpoints_require_login(self):
         for url in ['/api/inbox/', '/api/history/', '/api/rules/',
@@ -40,9 +46,10 @@ class ReminderApiTests(TestCase):
         self.alarm.refresh_from_db()
         self.assertEqual(self.alarm.triggered, 0)
 
-    def test_legacy_unowned_records_are_not_shared(self):
-        Meeting.objects.create(title='Old CLI meeting', source='cli',
-                               starts_at=self.meeting.starts_at, status='pending')
+    def test_unowned_records_are_rejected_by_database(self):
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Meeting.objects.create(title='Old CLI meeting', source='cli',
+                                   starts_at=self.meeting.starts_at, status='pending')
         self.client.force_login(self.other)
         self.assertEqual(self.client.get('/api/inbox/').json()['meetings'], [])
         self.assertEqual(self.client.get('/api/alarms/due/').json()['due_alarms'], [])

@@ -25,9 +25,22 @@ def _to_naive_dt(dt_str):
             return None
 
 
+def _to_aware_dt(value):
+    """Return a timezone-aware value suitable for DateTimeField writes."""
+    parsed = _to_naive_dt(value)
+    if parsed is None:
+        return None
+    return timezone.make_aware(parsed, timezone.get_default_timezone())
+
+
+def iso_datetime(value):
+    """Serialize database datetimes without losing cursor precision."""
+    return value.isoformat() if isinstance(value, datetime) else value
+
+
 class UserPreference(models.Model):
     """Stores user specific keyword preferences, lead times, and sound options."""
-    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='cue_preference', null=True, blank=True)
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='cue_preference')
     reminder_minutes_before = models.IntegerField(default=15)
     default_reminder_tier = models.CharField(max_length=20, default='standard', blank=True)
     default_custom_advance = models.CharField(max_length=20, blank=True, null=True, default='weekly')
@@ -49,33 +62,84 @@ class UserPreference(models.Model):
 
     class Meta:
         db_table = 'user_preferences'
+        constraints = [
+            models.CheckConstraint(condition=models.Q(reminder_minutes_before__gte=0), name='pref_reminder_minutes_nonnegative'),
+            models.CheckConstraint(condition=models.Q(snooze_minutes__gte=1) & models.Q(snooze_minutes__lte=1440), name='pref_snooze_minutes_range'),
+            models.CheckConstraint(condition=models.Q(alarm_sound__in=['cue', 'soft', 'urgent']), name='pref_alarm_sound_valid'),
+            models.CheckConstraint(condition=models.Q(default_reminder_tier__in=['standard', 'intensive', 'gentle', 'custom']), name='pref_reminder_tier_valid'),
+        ]
 
     def __str__(self):
         return f"Preferences for {self.user.username if self.user else 'Default'}"
 
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        self._sync_keyword_rows('trigger', self.trigger_keywords)
+        self._sync_keyword_rows('ignore', self.ignore_keywords)
+
+    def _sync_keyword_rows(self, kind, raw_value):
+        values = list(dict.fromkeys(
+            item.strip().casefold() for item in (raw_value or '').split(',') if item.strip()
+        ))
+        PreferenceKeyword.objects.filter(preference=self, kind=kind).delete()
+        PreferenceKeyword.objects.bulk_create([
+            PreferenceKeyword(preference=self, kind=kind, keyword=value, position=position)
+            for position, value in enumerate(values)
+        ])
+
     def get_trigger_list(self):
-        return [k.strip() for k in self.trigger_keywords.split(',') if k.strip()]
+        rows = list(self.keywords.filter(kind='trigger').order_by('position').values_list('keyword', flat=True)) if self.pk else []
+        return rows or [k.strip() for k in self.trigger_keywords.split(',') if k.strip()]
 
     def get_ignore_list(self):
-        return [k.strip() for k in self.ignore_keywords.split(',') if k.strip()]
+        rows = list(self.keywords.filter(kind='ignore').order_by('position').values_list('keyword', flat=True)) if self.pk else []
+        return rows or [k.strip() for k in self.ignore_keywords.split(',') if k.strip()]
+
+
+class PreferenceKeyword(models.Model):
+    """Normalized trigger and ignore keywords for one user's detection rules."""
+    preference = models.ForeignKey(UserPreference, on_delete=models.CASCADE, related_name='keywords')
+    kind = models.CharField(max_length=8, choices=(('trigger', 'Trigger'), ('ignore', 'Ignore')))
+    keyword = models.CharField(max_length=100)
+    position = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        db_table = 'preference_keywords'
+        ordering = ['kind', 'position', 'id']
+        constraints = [
+            models.UniqueConstraint(fields=['preference', 'kind', 'keyword'], name='unique_preference_keyword'),
+            models.CheckConstraint(condition=models.Q(kind__in=['trigger', 'ignore']), name='preference_keyword_kind_valid'),
+        ]
+        indexes = [models.Index(fields=['preference', 'kind', 'position'], name='pref_keyword_lookup_idx')]
 
 
 class EmailAccount(models.Model):
     """Configured IMAP email accounts."""
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='email_accounts', null=True, blank=True)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='email_accounts')
     name = models.CharField(max_length=100, default='Personal Email')
     host = models.CharField(max_length=255)
     port = models.IntegerField(default=993)
     email = models.EmailField()
-    password = models.CharField(max_length=255)
+    password = models.TextField()
     is_active = models.BooleanField(default=True)
-    last_scanned_at = models.TextField(blank=True, null=True)
+    last_scanned_at = models.DateTimeField(blank=True, null=True)
     imap_uid_validity = models.CharField(max_length=100, default='', blank=True)
     imap_last_uid = models.PositiveBigIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         db_table = 'email_accounts'
+        indexes = [models.Index(fields=['user', 'is_active'], name='email_user_active_idx')]
+
+    def save(self, *args, **kwargs):
+        from dashboard.credential_crypto import encrypt_credential
+        self.password = encrypt_credential(self.password)
+        super().save(*args, **kwargs)
+
+    @property
+    def decrypted_password(self):
+        from dashboard.credential_crypto import decrypt_credential
+        return decrypt_credential(self.password)
 
     def __str__(self):
         return f"{self.email} ({self.host})"
@@ -102,24 +166,31 @@ class EmailAccount(models.Model):
 
 class Message(models.Model):
     """Raw message stream captured from WhatsApp, Email, or Direct Ingest."""
-    user = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True, related_name='messages', db_column='user_id')
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='messages', db_column='user_id')
     source = models.CharField(max_length=100)
     sender = models.CharField(max_length=200, blank=True, null=True)
     subject = models.CharField(max_length=500, blank=True, null=True)
     body = models.TextField()
-    received_at = models.TextField()
-    processed = models.IntegerField(default=0)
+    received_at = models.DateTimeField()
+    processed = models.BooleanField(default=False)
     review_dismissed_at = models.DateTimeField(null=True, blank=True)
     capture_status = models.CharField(max_length=12, default='full')
     capture_source = models.CharField(max_length=20, default='message')
     capture_checked_at = models.DateTimeField(null=True, blank=True)
     review_details = models.JSONField(default=dict, blank=True)
     ingestion_key = models.CharField(max_length=64, null=True, blank=True, unique=True)
-    created_at = models.TextField(blank=True, null=True)
+    created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
         db_table = 'messages'
         ordering = ['-id']
+        indexes = [
+            models.Index(fields=['user', 'processed', 'received_at'], name='msg_user_processed_idx'),
+            models.Index(fields=['user', 'created_at'], name='msg_user_created_idx'),
+        ]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(capture_status__in=['full', 'preview', 'unverified']), name='message_capture_status_valid'),
+        ]
 
     def __str__(self):
         return f"[{self.source}] From {self.sender or 'Unknown'}: {self.body[:40]}"
@@ -239,10 +310,10 @@ class Message(models.Model):
 
 class Meeting(models.Model):
     """Extracted meetings from messages."""
-    user = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True, related_name='meetings', db_column='user_id')
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='meetings', db_column='user_id')
     title = models.CharField(max_length=500)
-    starts_at = models.TextField()  # ISO datetime string
-    ends_at = models.TextField(blank=True, null=True)
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField(blank=True, null=True)
     location = models.CharField(max_length=300, blank=True, null=True)
     source = models.CharField(max_length=100)
     original_message = models.TextField(blank=True, null=True)
@@ -253,11 +324,11 @@ class Meeting(models.Model):
         db_column='source_message_id',
         related_name='extracted_meetings'
     )
-    created_at = models.TextField(blank=True, null=True)
+    created_at = models.DateTimeField(default=timezone.now)
     is_edited = models.BooleanField(default=False)
     review_outcome = models.CharField(max_length=12, blank=True, default='')
     original_title = models.CharField(max_length=500, blank=True, null=True)
-    original_starts_at = models.TextField(blank=True, null=True)
+    original_starts_at = models.DateTimeField(blank=True, null=True)
     original_location = models.CharField(max_length=300, blank=True, null=True)
     reminder_tier = models.CharField(max_length=20, default='standard', blank=True)
     custom_advance_interval = models.CharField(max_length=20, blank=True, null=True)
@@ -273,6 +344,15 @@ class Meeting(models.Model):
     class Meta:
         db_table = 'meetings'
         ordering = ['starts_at']
+        indexes = [
+            models.Index(fields=['user', 'status', 'starts_at'], name='meeting_user_status_idx'),
+            models.Index(fields=['user', 'created_at'], name='meeting_user_created_idx'),
+        ]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(status__in=['pending', 'confirmed', 'dismissed']), name='meeting_status_valid'),
+            models.CheckConstraint(condition=models.Q(ends_at__isnull=True) | models.Q(ends_at__gte=models.F('starts_at')), name='meeting_end_after_start'),
+            models.CheckConstraint(condition=models.Q(match_confidence__gte=0.0) & models.Q(match_confidence__lte=1.0), name='meeting_confidence_range'),
+        ]
 
     def __str__(self):
         return f"{self.title} ({self.status})"
@@ -485,7 +565,7 @@ class MeetingEvidence(models.Model):
     message = models.ForeignKey(Message, on_delete=models.CASCADE, related_name='meeting_evidence')
     decision = models.CharField(max_length=24, default='created')
     extracted_title = models.CharField(max_length=500)
-    extracted_starts_at = models.TextField()
+    extracted_starts_at = models.DateTimeField()
     extracted_location = models.CharField(max_length=300, blank=True, default='')
     confidence = models.FloatField(default=0.0)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -600,17 +680,22 @@ def format_reminder_interval(minutes: int) -> str:
 
 class Alarm(models.Model):
     """Reminder alarms linked to meetings."""
-    meeting = models.ForeignKey(Meeting, on_delete=models.CASCADE, related_name='alarms', null=True, blank=True, db_column='meeting_id')
-    remind_at = models.TextField()  # ISO datetime string
-    triggered = models.IntegerField(default=0)  # 0 = active, 1 = triggered / dismissed
-    created_at = models.TextField(blank=True, null=True)
-    push_sent_at = models.TextField(blank=True, null=True)
+    meeting = models.ForeignKey(Meeting, on_delete=models.CASCADE, related_name='alarms', db_column='meeting_id')
+    remind_at = models.DateTimeField()
+    triggered = models.BooleanField(default=False)
+    acknowledged_at = models.DateTimeField(blank=True, null=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    push_sent_at = models.DateTimeField(blank=True, null=True)
     desktop_alerted_at = models.DateTimeField(blank=True, null=True)
     native_sent_at = models.DateTimeField(blank=True, null=True)
 
     class Meta:
         db_table = 'alarms'
         ordering = ['remind_at']
+        indexes = [models.Index(fields=['meeting', 'triggered', 'remind_at'], name='alarm_due_idx')]
+        constraints = [
+            models.UniqueConstraint(fields=['meeting', 'remind_at'], name='unique_meeting_reminder_time'),
+        ]
 
     def __str__(self):
         return f"Alarm for {self.meeting.title if self.meeting else 'Meeting'} at {self.remind_at}"
@@ -687,3 +772,6 @@ class NativePushDevice(models.Model):
 
     class Meta:
         db_table = 'native_push_devices'
+        constraints = [
+            models.CheckConstraint(condition=models.Q(platform__in=['ios', 'android']), name='native_platform_valid'),
+        ]

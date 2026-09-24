@@ -4,8 +4,9 @@ from pathlib import Path
 
 from django.conf import settings
 from django.core.management.base import BaseCommand
+from django.utils import timezone
 
-from dashboard.models import Alarm, UserPreference
+from dashboard.models import Alarm, UserPreference, _to_aware_dt
 
 
 class Command(BaseCommand):
@@ -65,18 +66,20 @@ class Command(BaseCommand):
 
         def dismiss():
             alarm.refresh_from_db()
-            alarm.triggered = 1
-            alarm.save(update_fields=['triggered'])
+            alarm.triggered = True
+            alarm.acknowledged_at = timezone.now()
+            alarm.save(update_fields=['triggered', 'acknowledged_at'])
             stop_and_close()
 
         def snooze():
             alarm.refresh_from_db()
-            alarm.remind_at = (datetime.now() + timedelta(minutes=snooze_minutes)).isoformat()
-            alarm.triggered = 0
+            alarm.remind_at = _to_aware_dt(datetime.now() + timedelta(minutes=snooze_minutes))
+            alarm.triggered = False
+            alarm.acknowledged_at = None
             alarm.push_sent_at = None
             alarm.desktop_alerted_at = None
             alarm.native_sent_at = None
-            alarm.save(update_fields=['remind_at', 'triggered', 'push_sent_at', 'desktop_alerted_at', 'native_sent_at'])
+            alarm.save(update_fields=['remind_at', 'triggered', 'acknowledged_at', 'push_sent_at', 'desktop_alerted_at', 'native_sent_at'])
             stop_and_close()
 
         tk.Button(actions, text=f'Snooze {snooze_minutes} min', command=snooze, bg='#2b3949', fg='white', activebackground='#425468', activeforeground='white', borderwidth=0, font=('Segoe UI', 12, 'bold'), padx=28, pady=14).pack(side='left', padx=6)

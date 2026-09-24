@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from django.conf import settings
 from django.utils import timezone
 
-from dashboard.models import Alarm
+from dashboard.models import Alarm, _to_aware_dt
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +19,7 @@ def dispatch_due_desktop_alarms(now=None):
     now = now or datetime.now()
     due = Alarm.objects.filter(
         meeting__status='confirmed', triggered=0, desktop_alerted_at__isnull=True,
-        remind_at__lte=now.isoformat(),
+        remind_at__lte=_to_aware_dt(now),
     ).select_related('meeting', 'meeting__user')
     launched = 0
     for alarm in due:

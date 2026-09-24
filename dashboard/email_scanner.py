@@ -3,7 +3,7 @@ import logging
 
 from django.db import close_old_connections
 from cue.watchers.email_client import fetch_email_batch
-from dashboard.models import EmailAccount, Message, _to_naive_dt
+from dashboard.models import EmailAccount, Message, _to_aware_dt, _to_naive_dt
 from dashboard.services import ingest_message, ingestion_key, local_now
 
 logger = logging.getLogger(__name__)
@@ -13,7 +13,7 @@ def scan_account(account):
     if not account.is_active or not account.user_id or not account.user.is_active:
         return 0
     batch = fetch_email_batch(host=account.host, email_address=account.email,
-        password=account.password, port=account.port, since_datetime=account.created_at,
+        password=account.decrypted_password, port=account.port, since_datetime=account.created_at,
         uid_validity=account.imap_uid_validity, last_uid=account.imap_last_uid)
     count = 0
     for raw in batch.messages:
@@ -38,7 +38,7 @@ def scan_account(account):
         imap_uid_validity=account.imap_uid_validity,
         imap_last_uid=account.imap_last_uid).update(
             imap_uid_validity=batch.uid_validity, imap_last_uid=batch.last_uid,
-            last_scanned_at=local_now().isoformat())
+            last_scanned_at=_to_aware_dt(local_now()))
     return count
 
 

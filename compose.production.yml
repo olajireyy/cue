@@ -1,6 +1,7 @@
 x-cue-environment: &cue-environment
   CUE_DEBUG: "0"
   CUE_SECRET_KEY: ${CUE_SECRET_KEY}
+  CUE_CREDENTIAL_KEY: ${CUE_CREDENTIAL_KEY}
   CUE_ALLOWED_HOSTS: ${CUE_DOMAIN}
   CUE_FRONTEND_URL: https://${CUE_DOMAIN}
   CUE_CORS_ALLOWED_ORIGINS: https://${CUE_DOMAIN},capacitor://localhost,https://localhost
