@@ -135,9 +135,11 @@ if database_url:
         'OPTIONS': {'sslmode': os.getenv('CUE_DATABASE_SSLMODE', 'prefer')},
     }}
 else:
+    sqlite_root = Path(os.getenv('CUE_DATA_DIR', BASE_DIR)).resolve()
+    sqlite_root.mkdir(parents=True, exist_ok=True)
     DATABASES = {'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'cue.db',
+        'NAME': sqlite_root / 'cue.db',
     }}
 
 
