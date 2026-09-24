@@ -1,0 +1,45 @@
+package app.cue.reminders;
+
+import android.app.NotificationManager;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.WindowManager;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        handleCueIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleCueIntent(intent);
+    }
+
+    private void handleCueIntent(Intent intent) {
+        if (intent.getBooleanExtra("cue_full_screen_alarm", false)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                setShowWhenLocked(true);
+                setTurnScreenOn(true);
+            } else {
+                getWindow().addFlags(
+                    WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED |
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+                );
+            }
+        }
+        Uri data = intent.getData();
+        if (data == null || data.getQueryParameter("action") == null) return;
+        String rawId = data.getQueryParameter(data.getQueryParameter("alarm") != null ? "alarm" : "meeting");
+        try {
+            ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).cancel(Integer.parseInt(rawId));
+        } catch (Exception ignored) {}
+    }
+}

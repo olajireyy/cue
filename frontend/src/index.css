@@ -1,0 +1,136 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply font-sans text-slate-900 min-h-screen;
+    background:
+      radial-gradient(circle at 8% 0%, rgba(204, 251, 241, 0.45), transparent 28rem),
+      #f7f8f6;
+  }
+}
+
+.cue-orb {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  filter: blur(1px);
+}
+
+.cue-orb-one {
+  width: 22rem;
+  height: 22rem;
+  right: -7rem;
+  top: -13rem;
+  background: rgba(45, 212, 191, 0.16);
+}
+
+.cue-orb-two {
+  width: 15rem;
+  height: 15rem;
+  left: 42%;
+  bottom: -12rem;
+  background: rgba(251, 191, 36, 0.12);
+}
+
+.cue-page > :is(div, form, section) {
+  scroll-margin-top: 5rem;
+}
+
+.cue-page :is(input:not([type='checkbox']), select, textarea) {
+  border-radius: 0.9rem;
+}
+
+.cue-page > form > .bg-white,
+.cue-page > .bg-white {
+  border-radius: 1.5rem;
+  box-shadow: 0 10px 35px rgba(15, 23, 42, 0.045);
+}
+
+.cue-modal {
+  scrollbar-gutter: stable;
+}
+
+.cue-mobile-nav {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+@media (max-width: 767px) {
+  .cue-mobile-main {
+    padding-bottom: calc(6.25rem + env(safe-area-inset-bottom));
+  }
+
+  .cue-toast-container {
+    bottom: calc(5.75rem + env(safe-area-inset-bottom));
+    right: 0;
+  }
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid rgba(20, 184, 166, 0.28);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .cue-modal {
+    max-height: calc(100vh - 1rem);
+    border-radius: 1.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.line-clamp-2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+/* Custom Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}
+
+/* Skeleton Shimmer Effect */
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #F1F5F9 25%, #E2E8F0 50%, #F1F5F9 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.8s infinite;
+}
+
+@keyframes pulseGlow {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(37, 99, 235, 0);
+  }
+}
+
+.glow-active {
+  animation: pulseGlow 2s infinite;
+}

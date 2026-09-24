@@ -1,0 +1,29 @@
+# Cue - Never miss a meeting again
+
+# Don't commit passwords!
+email_accounts.json
+.env.production
+
+# Database file (generated at runtime)
+cue.db
+.cue-secrets/
+.cue-backups/
+.test_tmp/
+.cue-worker.lock
+whatsapp_session*/
+wa_debug_login.png
+staticfiles/
+frontend/dist/
+frontend/node_modules/
+*service-account*.json
+AuthKey_*.p8
+frontend/android/app/google-services.json
+
+# Python
+venv/
+__pycache__/
+*.pyc
+
+# IDE
+.vscode/
+.idea/

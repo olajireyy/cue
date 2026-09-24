@@ -1,0 +1,255 @@
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { api } from '../services/api';
+import { Alarm, DueAlarm, UserPreferences } from '../types';
+import { useToast } from './useToast';
+
+export type AlarmOptions = Pick<UserPreferences, 'sound_enabled' | 'alarm_sound' | 'snooze_minutes' | 'repeat_chime' | 'immersive_alarm'>;
+
+const defaultAlarmOptions: AlarmOptions = {
+  sound_enabled: true,
+  alarm_sound: 'cue',
+  snooze_minutes: 5,
+  repeat_chime: true,
+  immersive_alarm: true,
+};
+
+let activeAlarmAudio: HTMLAudioElement | null = null;
+let fallbackAlarmTimer: number | null = null;
+
+function stopContinuousAlarmSound() {
+  if (fallbackAlarmTimer !== null) window.clearInterval(fallbackAlarmTimer);
+  fallbackAlarmTimer = null;
+  if (activeAlarmAudio) {
+    activeAlarmAudio.pause();
+    activeAlarmAudio.currentTime = 0;
+  }
+  activeAlarmAudio = null;
+}
+
+export function playChimeSound(sound: AlarmOptions['alarm_sound'] = 'cue') {
+  try {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const playTone = (freq: number, startTime: number, duration: number, volume: number) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = sound === 'urgent' ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, startTime);
+      gain.gain.setValueAtTime(volume, startTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(startTime);
+      osc.stop(startTime + duration);
+    };
+    const now = ctx.currentTime;
+    const notes = sound === 'soft'
+      ? [[523.25, 0, 0.5, 0.12], [659.25, 0.28, 0.65, 0.10]]
+      : sound === 'urgent'
+        ? [[784, 0, 0.3, 0.27], [784, 0.4, 0.3, 0.27], [1046.5, 0.8, 0.45, 0.26]]
+        : [[587.33, 0, 0.35, 0.25], [880, 0.22, 0.35, 0.25], [1174.66, 0.44, 0.55, 0.25]];
+    notes.forEach(([freq, offset, duration, volume]) => playTone(freq, now + offset, duration, volume));
+    window.setTimeout(() => { void ctx.close(); }, 1800);
+  } catch (e) {
+    console.error('Audio chime failed:', e);
+  }
+}
+
+function startContinuousAlarmSound(sound: AlarmOptions['alarm_sound'] = 'cue') {
+  stopContinuousAlarmSound();
+  const audio = new Audio(`/sounds/cue_${sound || 'cue'}.wav`);
+  audio.loop = true;
+  audio.preload = 'auto';
+  audio.volume = sound === 'soft' ? 0.65 : sound === 'urgent' ? 1 : 0.82;
+  activeAlarmAudio = audio;
+  void audio.play().catch(() => {
+    if (activeAlarmAudio !== audio) return;
+    playChimeSound(sound);
+    const delay = sound === 'urgent' ? 1800 : sound === 'soft' ? 3600 : 2500;
+    fallbackAlarmTimer = window.setInterval(() => playChimeSound(sound), delay);
+  });
+  return stopContinuousAlarmSound;
+}
+
+export function useAlarms(pollInterval = 10000) {
+  const [alarms, setAlarms] = useState<Alarm[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [activeDueAlarm, setActiveDueAlarm] = useState<DueAlarm | null>(null);
+  const [alarmOptions, setAlarmOptions] = useState<AlarmOptions>(defaultAlarmOptions);
+  const { showToast } = useToast();
+  const isMounted = useRef(true);
+  const lastAlertedId = useRef<number | null>(null);
+
+  const showSystemNotification = useCallback(async (alarm: DueAlarm, requestPermission = false) => {
+    if (!('Notification' in window)) return 'unsupported' as const;
+    let permission = Notification.permission;
+    if (permission === 'default' && requestPermission) {
+      permission = await Notification.requestPermission();
+    }
+    if (permission === 'granted') {
+      new Notification(`⏰ Reminder: ${alarm.title}`, {
+        body: `${alarm.starts_at_display}${alarm.location ? ` • ${alarm.location}` : ''}`,
+        icon: '/icon-192.png',
+      });
+    }
+    return permission;
+  }, []);
+
+  const fetchAlarms = useCallback(async () => {
+    try {
+      const data = await api.getAlarms();
+      if (isMounted.current) {
+        setAlarms(data.alarms || []);
+        setLoading(false);
+      }
+    } catch (err) {
+      if (isMounted.current) setLoading(false);
+    }
+  }, []);
+
+  const checkDue = useCallback(async () => {
+    try {
+      const data = await api.getDueAlarms();
+      if (isMounted.current) setAlarmOptions({
+        sound_enabled: data.sound_enabled ?? true,
+        alarm_sound: data.alarm_sound || 'cue',
+        snooze_minutes: data.snooze_minutes || 5,
+        repeat_chime: data.repeat_chime ?? true,
+        immersive_alarm: data.immersive_alarm ?? true,
+      });
+      if (isMounted.current && data.due_alarms && data.due_alarms.length > 0) {
+        const topDue = data.due_alarms[0];
+        if (lastAlertedId.current !== topDue.alarm_id) {
+          lastAlertedId.current = topDue.alarm_id;
+          setActiveDueAlarm(topDue);
+
+          if (localStorage.getItem('cue_push_enabled') !== 'true') {
+            void showSystemNotification(topDue);
+          }
+        }
+      }
+    } catch (err) {
+      // Ignore polling errors
+    }
+  }, [showSystemNotification]);
+
+  const previewAlarm = useCallback(async (soundEnabled = true, showDesktopNotification = true, previewOptions?: AlarmOptions) => {
+    const preview: DueAlarm = {
+      alarm_id: 0,
+      meeting_id: 0,
+      title: 'Your Cue alarm is working',
+      starts_at_display: 'Preview reminder • right now',
+      location: 'On-screen alert, sound, and system notification',
+      remind_at: new Date().toISOString(),
+      is_preview: true,
+    };
+    setActiveDueAlarm(preview);
+    if (previewOptions) setAlarmOptions(previewOptions);
+    if (!previewOptions) setAlarmOptions((current) => ({ ...current, sound_enabled: soundEnabled }));
+    const permission = showDesktopNotification
+      ? await showSystemNotification(preview, true)
+      : ('Notification' in window ? Notification.permission : 'unsupported' as const);
+    if (!showDesktopNotification) {
+      showToast('Alarm preview opened.', 'success');
+    } else if (permission === 'granted') {
+      showToast(showDesktopNotification
+        ? 'Alarm preview opened with a system notification.'
+        : 'Alarm preview opened.', 'success');
+    } else if (permission === 'denied') {
+      showToast('Alarm preview opened. System notifications are blocked in browser settings.', 'warning');
+    } else if (permission === 'unsupported') {
+      showToast('Alarm preview opened. This browser does not support system notifications.', 'warning');
+    } else {
+      showToast('Alarm preview opened. Allow notifications to receive system alerts.', 'info');
+    }
+    return permission;
+  }, [showSystemNotification, showToast, alarmOptions.alarm_sound]);
+
+  useEffect(() => {
+    isMounted.current = true;
+    fetchAlarms();
+    checkDue();
+
+    const interval = setInterval(checkDue, pollInterval);
+    const checkOnReturn = () => { if (!document.hidden) void checkDue(); };
+    window.addEventListener('focus', checkOnReturn);
+    window.addEventListener('cue:alarm-preferences-changed', checkOnReturn);
+    document.addEventListener('visibilitychange', checkOnReturn);
+    return () => {
+      isMounted.current = false;
+      clearInterval(interval);
+      window.removeEventListener('focus', checkOnReturn);
+      window.removeEventListener('cue:alarm-preferences-changed', checkOnReturn);
+      document.removeEventListener('visibilitychange', checkOnReturn);
+    };
+  }, [fetchAlarms, checkDue, pollInterval]);
+
+  useEffect(() => {
+    if (!activeDueAlarm || !alarmOptions.sound_enabled) return stopContinuousAlarmSound;
+    if (alarmOptions.repeat_chime) return startContinuousAlarmSound(alarmOptions.alarm_sound);
+    playChimeSound(alarmOptions.alarm_sound);
+    return stopContinuousAlarmSound;
+  }, [activeDueAlarm, alarmOptions.sound_enabled, alarmOptions.alarm_sound, alarmOptions.repeat_chime]);
+
+  const toggleAlarm = async (alarmId: number) => {
+    try {
+      const res = await api.toggleAlarm(alarmId);
+      setAlarms((prev) =>
+        prev.map((a) => (a.id === alarmId ? { ...a, triggered: res.triggered } : a))
+      );
+      showToast(res.message, 'info');
+    } catch (err: any) {
+      showToast(err.message || 'Failed to toggle alarm', 'error');
+    }
+  };
+
+  const dismissDueAlarm = async () => {
+    if (!activeDueAlarm) return;
+    if (activeDueAlarm.is_preview) {
+      setActiveDueAlarm(null);
+      showToast('Alarm preview closed', 'info');
+      return;
+    }
+    const id = activeDueAlarm.alarm_id;
+    try {
+      await api.dismissAlarm(id);
+      setActiveDueAlarm(null);
+      showToast('Alarm dismissed', 'info');
+      await fetchAlarms();
+    } catch (err: any) {
+      showToast(err.message || 'Failed to dismiss alarm', 'error');
+    }
+  };
+
+  const snoozeDueAlarm = async (minutes = 5) => {
+    if (!activeDueAlarm) return;
+    if (activeDueAlarm.is_preview) {
+      setActiveDueAlarm(null);
+      return;
+    }
+    const id = activeDueAlarm.alarm_id;
+    try {
+      await api.snoozeAlarm(id, minutes);
+      lastAlertedId.current = null;
+      setActiveDueAlarm(null);
+      showToast(`Alarm snoozed for ${minutes} minutes`, 'success');
+      await fetchAlarms();
+    } catch (err: any) {
+      showToast(err.message || 'Failed to snooze alarm', 'error');
+    }
+  };
+
+  return {
+    alarms,
+    loading,
+    activeDueAlarm,
+    alarmOptions,
+    refetch: fetchAlarms,
+    toggleAlarm,
+    dismissDueAlarm,
+    snoozeDueAlarm,
+    previewChime: playChimeSound,
+    previewAlarm,
+  };
+}

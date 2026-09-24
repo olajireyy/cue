@@ -1,0 +1,99 @@
+package app.cue.reminders;
+
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Color;
+import android.media.AudioAttributes;
+import android.net.Uri;
+import android.os.Build;
+
+import androidx.annotation.NonNull;
+import androidx.core.app.NotificationCompat;
+
+import com.capacitorjs.plugins.pushnotifications.PushNotificationsPlugin;
+import com.google.firebase.messaging.FirebaseMessagingService;
+import com.google.firebase.messaging.RemoteMessage;
+
+import java.util.Map;
+
+public class CueMessagingService extends FirebaseMessagingService {
+    @Override
+    public void onMessageReceived(@NonNull RemoteMessage message) {
+        PushNotificationsPlugin.sendRemoteMessage(message);
+        Map<String, String> data = message.getData();
+        String title = data.getOrDefault("title", "Cue reminder");
+        String body = data.getOrDefault("body", "Open Cue for details.");
+        String type = data.getOrDefault("cue_notification_type", "update");
+        boolean alarm = "alarm".equals(type);
+        int id = stableId(data.get(alarm ? "cue_alarm_id" : "cue_meeting_id"));
+        String sound = data.getOrDefault("sound", "cue");
+        String channelId = "cue-native-" + sound + "-v2";
+        NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        createChannel(manager, channelId, sound, alarm);
+
+        PendingIntent open = appIntent(data.getOrDefault("url", "/schedule"), null, id, alarm);
+        NotificationCompat.Builder notification = new NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setCategory(alarm ? NotificationCompat.CATEGORY_ALARM : NotificationCompat.CATEGORY_REMINDER)
+            .setColor(Color.rgb(13, 148, 136));
+
+        if (alarm) {
+            notification.setOngoing(true).setFullScreenIntent(open, true);
+            String minutes = data.getOrDefault("snooze_minutes", "5");
+            String alarmId = data.getOrDefault("cue_alarm_id", String.valueOf(id));
+            notification.addAction(0, "Snooze " + minutes + "m", appIntent("/schedule?alarm=" + alarmId + "&minutes=" + minutes, "snooze", id + 100000, true));
+            notification.addAction(0, "Dismiss", appIntent("/schedule?alarm=" + alarmId, "dismiss", id + 200000, true));
+        } else if ("detected".equals(type)) {
+            String meetingId = data.getOrDefault("cue_meeting_id", String.valueOf(id));
+            notification.addAction(0, "Approve & set alarm", appIntent("/inbox?meeting=" + meetingId, "approve", id + 100000, false));
+            notification.addAction(0, "Review", open);
+        }
+        manager.notify(id, notification.build());
+    }
+
+    @Override
+    public void onNewToken(@NonNull String token) {
+        PushNotificationsPlugin.onNewToken(token);
+    }
+
+    private PendingIntent appIntent(String path, String action, int requestCode, boolean fullScreen) {
+        Uri.Builder uri = Uri.parse("cue://open" + path).buildUpon();
+        if (action != null) uri.appendQueryParameter("action", action);
+        Intent intent = new Intent(Intent.ACTION_VIEW, uri.build(), this, MainActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra("cue_full_screen_alarm", fullScreen);
+        return PendingIntent.getActivity(this, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private void createChannel(NotificationManager manager, String id, String sound, boolean alarm) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || manager.getNotificationChannel(id) != null) return;
+        NotificationChannel channel = new NotificationChannel(id, alarm ? "Cue alarm" : "Cue updates", NotificationManager.IMPORTANCE_HIGH);
+        channel.setDescription(alarm ? "Full-screen meeting alarms" : "Meeting detection updates");
+        channel.enableVibration(true);
+        channel.setLockscreenVisibility(NotificationCompat.VISIBILITY_PUBLIC);
+        if ("silent".equals(sound)) {
+            channel.setSound(null, null);
+        } else {
+            int resource = getResources().getIdentifier("cue_" + sound, "raw", getPackageName());
+            if (resource == 0) resource = R.raw.cue_cue;
+            AudioAttributes attributes = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build();
+            channel.setSound(Uri.parse("android.resource://" + getPackageName() + "/" + resource), attributes);
+        }
+        manager.createNotificationChannel(channel);
+    }
+
+    private int stableId(String raw) {
+        try { return Math.max(1, Integer.parseInt(raw)); }
+        catch (Exception ignored) { return Math.abs((raw == null ? String.valueOf(System.nanoTime()) : raw).hashCode()); }
+    }
+}

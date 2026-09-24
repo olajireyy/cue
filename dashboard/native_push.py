@@ -1,0 +1,213 @@
+"""Remote delivery for native alarms that were not scheduled on the device."""
+import base64
+import json
+import logging
+import os
+import time
+from datetime import timedelta
+from pathlib import Path
+
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec, utils
+from django.conf import settings
+from django.utils import timezone
+
+from dashboard.models import Alarm, MeetingNotification, NativePushDevice, UserPreference
+from dashboard.services import local_now
+
+logger = logging.getLogger(__name__)
+
+
+def _b64(value):
+    return base64.urlsafe_b64encode(value).rstrip(b'=').decode('ascii')
+
+
+def _apns_jwt():
+    key_path = os.getenv('CUE_APNS_KEY_PATH')
+    key_id = os.getenv('CUE_APNS_KEY_ID')
+    team_id = os.getenv('CUE_APNS_TEAM_ID')
+    if not all((key_path, key_id, team_id)):
+        raise RuntimeError('APNs credentials are not configured')
+    header = _b64(json.dumps({'alg': 'ES256', 'kid': key_id}, separators=(',', ':')).encode())
+    claims = _b64(json.dumps({'iss': team_id, 'iat': int(time.time())}, separators=(',', ':')).encode())
+    signing_input = f'{header}.{claims}'.encode('ascii')
+    key = serialization.load_pem_private_key(Path(key_path).read_bytes(), password=None)
+    der = key.sign(signing_input, ec.ECDSA(hashes.SHA256()))
+    r, s = utils.decode_dss_signature(der)
+    return f'{header}.{claims}.{_b64(r.to_bytes(32, "big") + s.to_bytes(32, "big"))}'
+
+
+def send_native_push(device, alarm, pref):
+    """Return True only when the provider accepted this alert."""
+    title = f'Reminder: {alarm.meeting.title}'
+    body = alarm.meeting.starts_at_display + (f' · {alarm.meeting.location}' if alarm.meeting.location else '')
+    sound = f'cue_{pref.alarm_sound if pref and pref.alarm_sound in ("cue", "soft", "urgent") else "cue"}.wav'
+    if pref and not pref.sound_enabled:
+        sound = None
+    if device.platform == 'android':
+        import firebase_admin
+        from firebase_admin import messaging
+        try:
+            firebase_admin.get_app()
+        except ValueError:
+            firebase_admin.initialize_app()
+        message = messaging.Message(
+            token=device.token,
+            data={
+                'title': title, 'body': body,
+                'cue_notification_type': 'alarm',
+                'cue_alarm_id': str(alarm.pk),
+                'url': f'/schedule?meeting={alarm.meeting_id}',
+                'snooze_minutes': str(pref.snooze_minutes if pref else 5),
+                'sound': pref.alarm_sound if sound and pref else 'silent',
+            },
+            android=messaging.AndroidConfig(
+                priority='high',
+                ttl=timedelta(hours=1),
+            ),
+        )
+        messaging.send(message)
+        return True
+    import httpx
+    host = 'api.sandbox.push.apple.com' if os.getenv('CUE_APNS_SANDBOX') == '1' else 'api.push.apple.com'
+    aps = {'alert': {'title': title, 'body': body}, 'interruption-level': 'time-sensitive'}
+    if sound:
+        aps['sound'] = sound
+    with httpx.Client(http2=True, timeout=10) as client:
+        response = client.post(
+            f'https://{host}/3/device/{device.token}',
+            headers={
+                'authorization': f'bearer {_apns_jwt()}',
+                'apns-topic': os.getenv('CUE_APNS_BUNDLE_ID', 'app.cue.reminders'),
+                'apns-push-type': 'alert',
+                'apns-priority': '10',
+                'apns-expiration': str(int(time.time()) + 3600),
+                'apns-collapse-id': f'cue-{alarm.pk}',
+            },
+            json={'aps': aps, 'cue_alarm_id': alarm.pk},
+        )
+    response.raise_for_status()
+    return True
+
+
+def dispatch_due_native_pushes(now=None):
+    now = now or local_now()
+    alarms = Alarm.objects.filter(
+        meeting__status='confirmed', triggered=0, native_sent_at__isnull=True,
+        remind_at__lte=now.isoformat(),
+    ).select_related('meeting', 'meeting__user')
+    count = 0
+    for alarm in alarms:
+        starts_at = alarm.meeting.starts_at_dt
+        if starts_at and starts_at < now - timedelta(minutes=15):
+            alarm.native_sent_at = timezone.now()
+            alarm.save(update_fields=['native_sent_at'])
+            continue
+        devices = list(NativePushDevice.objects.filter(user=alarm.meeting.user, is_active=True))
+        if not devices:
+            continue
+        pref = UserPreference.objects.filter(user=alarm.meeting.user).first()
+        all_handled = True
+        for device in devices:
+            if device.scheduled_alarms.get(str(alarm.pk)) == alarm.remind_at or device.delivered_alarms.get(str(alarm.pk)) == alarm.remind_at:
+                continue
+            try:
+                send_native_push(device, alarm, pref)
+            except Exception as error:
+                all_handled = False
+                logger.warning('Native push failed for device id=%s: %s', device.pk, error)
+                continue
+            device.delivered_alarms = {**device.delivered_alarms, str(alarm.pk): alarm.remind_at}
+            if len(device.delivered_alarms) > 128:
+                device.delivered_alarms = dict(list(device.delivered_alarms.items())[-128:])
+            device.last_success_at = timezone.now()
+            device.save(update_fields=['delivered_alarms', 'last_success_at', 'updated_at'])
+            count += 1
+        if all_handled:
+            alarm.native_sent_at = timezone.now()
+            alarm.save(update_fields=['native_sent_at'])
+    return count
+
+
+def send_native_meeting_push(device, update):
+    meeting = update.meeting
+    alarm_set = update.kind == 'alarm_set'
+    title = 'Alarm set automatically' if alarm_set else 'New meeting found'
+    body = f'{meeting.title} · {meeting.starts_at_display}'
+    url = f'/schedule?meeting={meeting.pk}' if alarm_set else f'/inbox?meeting={meeting.pk}'
+    data = {
+        'cue_notification_type': update.kind,
+        'cue_meeting_id': str(meeting.pk),
+        'url': url,
+    }
+    if device.platform == 'android':
+        import firebase_admin
+        from firebase_admin import messaging
+        try:
+            firebase_admin.get_app()
+        except ValueError:
+            firebase_admin.initialize_app()
+        messaging.send(messaging.Message(
+            token=device.token,
+            data={**data, 'title': title, 'body': body},
+            android=messaging.AndroidConfig(
+                priority='high', ttl=timedelta(hours=6),
+            ),
+        ))
+        return True
+    import httpx
+    host = 'api.sandbox.push.apple.com' if os.getenv('CUE_APNS_SANDBOX') == '1' else 'api.push.apple.com'
+    with httpx.Client(http2=True, timeout=10) as client:
+        response = client.post(
+            f'https://{host}/3/device/{device.token}',
+            headers={
+                'authorization': f'bearer {_apns_jwt()}',
+                'apns-topic': os.getenv('CUE_APNS_BUNDLE_ID', 'app.cue.reminders'),
+                'apns-push-type': 'alert', 'apns-priority': '10',
+                'apns-expiration': str(int(time.time()) + 21600),
+                'apns-collapse-id': f'cue-meeting-{meeting.pk}',
+            },
+            json={
+                'aps': {
+                    'alert': {'title': title, 'body': body},
+                    'sound': 'default',
+                    'category': 'cue-meeting' if not alarm_set else 'cue-open',
+                    'interruption-level': 'active',
+                },
+                **data,
+            },
+        )
+    response.raise_for_status()
+    return True
+
+
+def dispatch_meeting_native_pushes(now=None):
+    """Deliver queued detection and automatic-alarm updates to native devices."""
+    now = now or local_now()
+    updates = MeetingNotification.objects.filter(native_sent_at__isnull=True).select_related(
+        'meeting', 'meeting__user'
+    ).order_by('created_at')[:100]
+    sent = 0
+    for update in updates:
+        meeting = update.meeting
+        if meeting.status == 'dismissed' or (meeting.starts_at_dt and meeting.starts_at_dt < now):
+            update.native_sent_at = timezone.now()
+            update.save(update_fields=['native_sent_at'])
+            continue
+        devices = list(NativePushDevice.objects.filter(user=meeting.user, is_active=True))
+        if not devices:
+            continue
+        delivered = True
+        for device in devices:
+            try:
+                send_native_meeting_push(device, update)
+                device.last_success_at = timezone.now()
+                device.save(update_fields=['last_success_at', 'updated_at'])
+                sent += 1
+            except Exception as error:
+                delivered = False
+                logger.warning('Native meeting update failed for device id=%s: %s', device.pk, error)
+        if delivered:
+            update.native_sent_at = timezone.now()
+            update.save(update_fields=['native_sent_at'])
+    return sent

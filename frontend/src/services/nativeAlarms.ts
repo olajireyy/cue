@@ -1,0 +1,189 @@
+import { Capacitor } from '@capacitor/core';
+import { App as NativeApp } from '@capacitor/app';
+import { LocalNotifications, type LocalNotificationSchema } from '@capacitor/local-notifications';
+import { PushNotifications } from '@capacitor/push-notifications';
+import { api } from './api';
+
+export const isNativeApp = Capacitor.isNativePlatform();
+let nativePushToken: string | null = null;
+
+export async function unregisterNativeDevice() {
+  if (!nativePushToken) return;
+  await api.unregisterNativeDevice(nativePushToken);
+  nativePushToken = null;
+  await PushNotifications.unregister();
+}
+
+async function registerNativePush() {
+  const permission = await PushNotifications.checkPermissions();
+  if (permission.receive !== 'granted') return;
+  await PushNotifications.register();
+}
+
+const channelId = (sound: string) => `cue-${sound}-v1`;
+const soundName = (sound: string) => `cue_${sound}.wav`;
+
+export async function nativeAlarmStatus() {
+  if (!isNativeApp) return { enabled: false, exact: false };
+  const permission = await LocalNotifications.checkPermissions();
+  const exact = Capacitor.getPlatform() === 'android'
+    ? (await LocalNotifications.checkExactNotificationSetting()).exact_alarm === 'granted'
+    : true;
+  return { enabled: permission.display === 'granted', exact };
+}
+
+export async function enableNativeAlarms() {
+  if (!isNativeApp) return false;
+  const permission = await LocalNotifications.requestPermissions();
+  if (permission.display !== 'granted') return false;
+  void registerNativePush().catch((error) => console.warn('Native push registration unavailable:', error));
+  await syncNativeAlarms();
+  return true;
+}
+
+export async function requestExactNativeAlarms() {
+  if (Capacitor.getPlatform() !== 'android') return true;
+  const result = await LocalNotifications.changeExactNotificationSetting();
+  if (result.exact_alarm === 'granted') await syncNativeAlarms();
+  return result.exact_alarm === 'granted';
+}
+
+async function prepareChannels() {
+  if (Capacitor.getPlatform() !== 'android') return;
+  for (const [sound, label] of [['cue', 'Cue alarm'], ['soft', 'Soft bells'], ['urgent', 'Urgent signal'], ['silent', 'Silent alarms']] as const) {
+    await LocalNotifications.createChannel({ id: channelId(sound), name: label, description: 'Cue meeting alarms', importance: 5, visibility: 1, sound: soundName(sound), vibration: true });
+  }
+}
+
+export async function syncNativeAlarms() {
+  if (!isNativeApp) return;
+  const status = await nativeAlarmStatus();
+  if (!status.enabled) return;
+  const [result, prefs] = await Promise.all([api.getAlarms(), api.getRules()]);
+  await prepareChannels();
+  const now = Date.now();
+  const sound = prefs.sound_enabled ? (prefs.alarm_sound || 'cue') : 'silent';
+  const alarms = result.alarms
+    .filter((alarm) => !alarm.triggered && Number.isSafeInteger(alarm.id) && alarm.id > 0 && alarm.id < 2147483647)
+    .map((alarm) => ({ alarm, at: new Date(alarm.remind_at_utc || alarm.remind_at) }))
+    .filter(({ at }) => Number.isFinite(at.getTime()) && at.getTime() > now)
+    .sort((a, b) => a.at.getTime() - b.at.getTime())
+    .slice(0, 60);
+  const wanted = new Map(alarms.map(({ alarm, at }) => [alarm.id, { alarm, at }]));
+  const pending = (await LocalNotifications.getPending()).notifications.filter((item) => item.extra?.cueAlarmId);
+  const stale = pending.filter((item) => {
+    const target = wanted.get(item.id);
+    return !target || new Date(item.schedule?.at || 0).getTime() !== target.at.getTime() || item.extra?.sound !== sound;
+  });
+  if (stale.length) await LocalNotifications.cancel({ notifications: stale.map(({ id }) => ({ id })) });
+  const retained = new Set(pending.filter((item) => !stale.some((old) => old.id === item.id)).map((item) => item.id));
+  const notifications: LocalNotificationSchema[] = alarms.filter(({ alarm }) => !retained.has(alarm.id)).map(({ alarm, at }) => ({
+    id: alarm.id,
+    title: alarm.title,
+    body: [alarm.starts_at_display, alarm.location].filter(Boolean).join(' · '),
+    schedule: { at, allowWhileIdle: status.exact },
+    isExactNotification: status.exact,
+    sound: prefs.sound_enabled ? soundName(sound) : undefined,
+    channelId: channelId(sound),
+    actionTypeId: 'cue-alarm',
+    interruptionLevel: 'timeSensitive',
+    foreground: false,
+    extra: { cueAlarmId: alarm.id, sound },
+  }));
+  if (notifications.length) await LocalNotifications.schedule({ notifications });
+  if (nativePushToken) {
+    await api.syncNativeDevice(nativePushToken, Object.fromEntries(alarms.map(({ alarm }) => [String(alarm.id), alarm.remind_at])));
+  }
+}
+
+export async function startNativeAlarmSync() {
+  if (!isNativeApp) return () => {};
+  const safeSync = () => { void syncNativeAlarms().catch((error) => console.warn('Cue could not sync device alarms:', error)); };
+  const openNativeUrl = async (rawUrl: string) => {
+    try {
+      const url = new URL(rawUrl);
+      if (url.protocol !== 'cue:' || url.host !== 'open') return;
+      const actionId = url.searchParams.get('action');
+      const meetingId = Number(url.searchParams.get('meeting'));
+      const alarmId = Number(url.searchParams.get('alarm'));
+      if (actionId === 'approve' && Number.isSafeInteger(meetingId) && meetingId > 0) {
+        await api.confirmMeeting(meetingId);
+        window.history.pushState({}, '', `/schedule?meeting=${meetingId}`);
+      } else if (actionId === 'snooze' && Number.isSafeInteger(alarmId) && alarmId > 0) {
+        await api.snoozeAlarm(alarmId, Number(url.searchParams.get('minutes')) || 5);
+        window.history.pushState({}, '', '/schedule');
+      } else if (actionId === 'dismiss' && Number.isSafeInteger(alarmId) && alarmId > 0) {
+        await api.dismissAlarm(alarmId);
+        window.history.pushState({}, '', '/schedule');
+      } else {
+        url.searchParams.delete('action');
+        window.history.pushState({}, '', `${url.pathname}${url.search}` || '/schedule');
+      }
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      safeSync();
+    } catch (error) {
+      console.warn('Cue could not complete the notification action:', error);
+    }
+  };
+  const registration = await PushNotifications.addListener('registration', ({ value }) => {
+    const platform = Capacitor.getPlatform();
+    if (platform !== 'ios' && platform !== 'android') return;
+    nativePushToken = value;
+    void api.registerNativeDevice(platform, value).then(safeSync).catch((error) => console.warn('Cue could not register this device:', error));
+  });
+  const registrationError = await PushNotifications.addListener('registrationError', (error) => console.warn('Native push registration failed:', error));
+  const pushed = await PushNotifications.addListener('pushNotificationActionPerformed', async ({ actionId, notification }) => {
+    const data = notification.data || {};
+    const meetingId = Number(data.cue_meeting_id);
+    if (actionId === 'approve' && Number.isSafeInteger(meetingId) && meetingId > 0) {
+      try {
+        await api.confirmMeeting(meetingId);
+        data.url = `/schedule?meeting=${meetingId}`;
+      } catch (error) {
+        console.warn('Cue could not approve the meeting from the notification:', error);
+        data.url = `/inbox?meeting=${meetingId}`;
+      }
+    }
+    window.history.pushState({}, '', typeof data.url === 'string' ? data.url : '/schedule');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    safeSync();
+  });
+  const urlOpened = await NativeApp.addListener('appUrlOpen', ({ url }) => { void openNativeUrl(url); });
+  const launchUrl = await NativeApp.getLaunchUrl();
+  if (launchUrl?.url) void openNativeUrl(launchUrl.url);
+  await LocalNotifications.registerActionTypes({ types: [
+    { id: 'cue-alarm', actions: [
+      { id: 'snooze', title: 'Snooze' }, { id: 'dismiss', title: 'Dismiss', destructive: true },
+    ] },
+    { id: 'cue-meeting', actions: [
+      { id: 'approve', title: 'Approve & set alarm' }, { id: 'review', title: 'Review' },
+    ] },
+    { id: 'cue-open', actions: [{ id: 'open', title: 'Open Cue' }] },
+  ] });
+  const action = await LocalNotifications.addListener('localNotificationActionPerformed', async ({ actionId, notification }) => {
+    const alarmId = Number(notification.extra?.cueAlarmId);
+    if (!Number.isSafeInteger(alarmId) || alarmId <= 0) return;
+    try {
+      if (actionId === 'snooze') {
+        const prefs = await api.getRules();
+        await api.snoozeAlarm(alarmId, prefs.snooze_minutes || 5);
+      } else if (actionId === 'dismiss') {
+        await api.dismissAlarm(alarmId);
+      } else {
+        window.history.pushState({}, '', '/schedule');
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }
+      safeSync();
+    } catch (error) {
+      console.warn('Cue could not complete the device alarm action:', error);
+    }
+  });
+  const state = await NativeApp.addListener('appStateChange', ({ isActive }) => { if (isActive) safeSync(); });
+  safeSync();
+  void registerNativePush().catch((error) => console.warn('Native push registration unavailable:', error));
+  const interval = window.setInterval(safeSync, 60000);
+  const counts = safeSync;
+  window.addEventListener('cue:counts-changed', counts);
+  window.addEventListener('cue:alarm-preferences-changed', counts);
+  return () => { void registration.remove(); void registrationError.remove(); void pushed.remove(); void urlOpened.remove(); void action.remove(); void state.remove(); window.clearInterval(interval); window.removeEventListener('cue:counts-changed', counts); window.removeEventListener('cue:alarm-preferences-changed', counts); };
+}

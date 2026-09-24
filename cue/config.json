@@ -1,0 +1,6 @@
+{
+    "trigger_keywords": ["schedule", "scheduled", "meeting", "standup", "call", "interview", "sync", "zoom", "teams", "huddle", "class", "lecture", "reminder", "deadline", "session", "1:1"],
+    "ignore_keywords": ["forwarded", "out of office", "auto-reply"],
+    "reminder_minutes_before": 15,
+    "auto_alarm": false
+}

@@ -1,0 +1,2186 @@
+"""
+views.py - Django views for Cue SaaS Dashboard.
+Supports user authentication, real-time message extraction,
+WhatsApp linking (QR & pairing code), IMAP email integrations,
+live in-browser audio alarm triggers, and user preference management.
+"""
+
+import os
+import sys
+import json
+import base64
+import subprocess
+import re
+from datetime import datetime, timedelta, timezone as datetime_timezone
+
+from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib import messages as django_messages
+from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.models import User
+from django.contrib.auth.decorators import login_required
+from django.http import JsonResponse
+from django.views.decorators.http import require_POST
+from django.views.decorators.csrf import csrf_exempt
+from django.db.models import Q
+from django.db import transaction
+from django.conf import settings as django_settings
+from django.utils import timezone
+
+def _is_api_request(request):
+    """Check if the incoming request expects a JSON API response."""
+    return (
+        request.headers.get('x-requested-with') == 'XMLHttpRequest' or
+        'application/json' in request.headers.get('Accept', '') or
+        request.content_type == 'application/json' or
+        request.path.startswith('/api/')
+    )
+
+def _get_request_json(request):
+    """Safely extract JSON body or fallback to POST/GET dict."""
+    if request.body:
+        try:
+            return json.loads(request.body.decode('utf-8'))
+        except Exception:
+            pass
+    return request.POST
+
+from dashboard.models import Meeting, MeetingEvidence, Alarm, Message, UserPreference, EmailAccount, PushSubscription, NativePushDevice, _to_naive_dt, format_reminder_interval
+from cue.extractor.preferences import UserPreferences
+from cue.extractor import extract_meetings, should_scan
+from cue.watchers.email_watcher import fetch_unseen_emails, test_email_connection
+from cue.alarms.notifier import send_meeting_alert
+
+
+def _get_or_create_user_prefs(user: User) -> UserPreference:
+    """Retrieve or create UserPreference instance for a given user."""
+    if not user or not getattr(user, 'is_authenticated', False):
+        user = User.objects.first()
+    pref, _ = UserPreference.objects.get_or_create(
+        user=user,
+        defaults={
+            'reminder_minutes_before': 15,
+            'default_reminder_tier': 'standard',
+            'default_custom_advance': 'weekly',
+            'default_custom_same_day': '2_hours',
+            'auto_alarm': False,
+            'trigger_keywords': "schedule, scheduled, meeting, standup, call, interview, sync, zoom, teams, lecture, class, webinar, presentation, catch up, reminder, deadline, consultation, discussion, training, 1:1",
+            'ignore_keywords': "forwarded, out of office, auto-reply, unsubscribe, promo",
+            'sound_enabled': True,
+        }
+    )
+    return pref
+
+
+
+def _to_user_preferences_obj(pref: UserPreference) -> UserPreferences:
+    """Convert UserPreference Django model instance to extractor's UserPreferences dataclass."""
+    return UserPreferences(
+        trigger_keywords=pref.get_trigger_list(),
+        ignore_keywords=pref.get_ignore_list(),
+        reminder_minutes_before=pref.reminder_minutes_before,
+        auto_alarm=pref.auto_alarm,
+    )
+
+
+def _calculate_regex_accuracy(user_filter):
+    """Return exact extraction acceptance from explicit user reviews only."""
+    accepted = Meeting.objects.filter(user_filter, review_outcome='accepted').count()
+    corrected = Meeting.objects.filter(user_filter, review_outcome='corrected').count()
+    rejected = Meeting.objects.filter(user_filter, review_outcome='rejected').count()
+    pending = Meeting.objects.filter(user_filter, status='pending').count()
+    total_reviewed = accepted + corrected + rejected
+
+    if total_reviewed == 0:
+        return {
+            'rate': None,
+            'display': '—',
+            'sublabel': 'No reviewed detections yet',
+            'accepted': 0,
+            'corrected': 0,
+            'rejected': 0,
+            'pending': pending,
+            'total_reviewed': 0,
+            'is_measured': False,
+        }
+
+    score = accepted / total_reviewed * 100.0
+    rate = round(score, 1)
+    display_str = f"{int(rate)}%" if rate.is_integer() else f"{rate:.1f}%"
+    sublabel_str = f"{accepted} exact of {total_reviewed} reviewed"
+
+    return {
+        'rate': rate,
+        'display': display_str,
+        'sublabel': sublabel_str,
+        'accepted': accepted,
+        'corrected': corrected,
+        'rejected': rejected,
+        'pending': pending,
+        'total_reviewed': total_reviewed,
+        'is_measured': True,
+    }
+
+
+def _meeting_review_label(m) -> str:
+    if m.match_status == 'manual':
+        return 'Manually added from review'
+    labels = {
+        'accepted': 'Accepted as extracted',
+        'corrected': 'Corrected after review',
+        'rejected': 'Rejected after review',
+    }
+    return labels.get(m.review_outcome, 'Awaiting review')
+
+
+def _meeting_match_data(m):
+    related = m.related_meeting
+    evidence = []
+    for item in m.evidence.select_related('message').order_by('id'):
+        evidence.append({
+            'id': item.id,
+            'message_id': item.message_id,
+            'decision': item.decision,
+            'sender': item.message.sender or 'Unknown sender',
+            'channel': item.message.channel_display,
+            'body_snippet': item.message.body[:160],
+            'body': item.message.body,
+            'capture_status': item.message.capture_status,
+            'received_at_display': item.message.received_at_display,
+        })
+    return {
+        'match_status': m.match_status or 'unique',
+        'match_confidence': round(float(m.match_confidence or 0), 3),
+        'source_count': max(1, int(m.source_count or 1)),
+        'source_evidence': evidence,
+        'related_meeting': ({
+            'id': related.id,
+            'title': related.title,
+            'starts_at': related.starts_at,
+            'starts_at_display': related.starts_at_display,
+            'status': related.status,
+            'location': related.location or '',
+            'sender': related.sender_display,
+            'group': related.group_display,
+            'channel': related.channel_display,
+            'original_message': related.source_message.body if related.source_message else (related.original_message or ''),
+            'capture_status': related.source_message.capture_status if related.source_message else 'unverified',
+            'received_at_display': related.received_at_display,
+            'is_expired': bool(related.is_expired),
+        } if related else None),
+    }
+
+
+from dashboard.daemon_manager import has_saved_whatsapp_session, ensure_whatsapp_daemon_running
+
+
+def _get_session_dir(user_id=None):
+    from dashboard.whatsapp_linking import session_path
+    return str(session_path(user_id))
+
+def _get_whatsapp_live_status(user_id=None):
+    from dashboard.whatsapp_linking import get_whatsapp_status
+    info = get_whatsapp_status(user_id)
+    return dict(info, has_saved=info['has_saved'], status=info['daemon_status'], detail=info['status_detail'])
+
+def _get_context_base(request):
+    """Common context for sidebar badges and indicators."""
+    user = request.user
+    if user.is_authenticated:
+        pref = _get_or_create_user_prefs(user)
+        pending_count = Meeting.objects.filter(
+            Q(user=user),
+            status='pending'
+        ).count()
+        
+        wa_info = _get_whatsapp_live_status(user.id)
+        whatsapp_connected = wa_info['connected']
+        whatsapp_alive = wa_info['alive']
+        whatsapp_status = wa_info['status']
+        
+        email_count = EmailAccount.objects.filter(user=user, is_active=True).count()
+        email_connected = email_count > 0
+
+        # Avatar initials
+        name = user.get_full_name() or user.username
+        initials = "".join([part[0].upper() for part in name.split()[:2]]) if name else "CU"
+
+        return {
+            'user_pref': pref,
+            'prefs': _to_user_preferences_obj(pref),
+            'pending_count': pending_count,
+            'whatsapp_connected': whatsapp_connected,
+            'whatsapp_alive': whatsapp_alive,
+            'whatsapp_status': whatsapp_status,
+            'email_connected': email_connected,
+            'user_initials': initials,
+            'user_display_name': name,
+            'auto_alarm': pref.auto_alarm,
+        }
+    return {
+        'pending_count': 0,
+        'whatsapp_connected': False,
+        'email_connected': False,
+        'user_initials': 'CU',
+        'user_display_name': 'Guest',
+        'auto_alarm': False,
+    }
+
+
+# ============================================================
+# AUTHENTICATION VIEWS
+# ============================================================
+
+@csrf_exempt
+def login_view(request):
+    """User Login Page & API."""
+    if request.user.is_authenticated and not _is_api_request(request):
+        return redirect('dashboard')
+
+    if request.method == 'POST':
+        data = _get_request_json(request)
+        username_or_email = data.get('username', '').strip()
+        password = data.get('password', '').strip()
+        next_url = data.get('next') or 'dashboard'
+
+        # Check if login via email
+        user_obj = None
+        if '@' in username_or_email:
+            try:
+                user_match = User.objects.filter(email__iexact=username_or_email).first()
+                if user_match:
+                    user_obj = authenticate(request, username=user_match.username, password=password)
+            except Exception:
+                pass
+
+        if not user_obj:
+            user_obj = authenticate(request, username=username_or_email, password=password)
+
+        if user_obj:
+            login(request, user_obj)
+            pref = _get_or_create_user_prefs(user_obj)
+            name = user_obj.get_full_name() or user_obj.username
+            initials = "".join([part[0].upper() for part in name.split()[:2]]) if name else "CU"
+
+            if _is_api_request(request):
+                return JsonResponse({
+                    'success': True,
+                    'user': {
+                        'id': user_obj.id,
+                        'username': user_obj.username,
+                        'email': user_obj.email,
+                        'display_name': name,
+                        'initials': initials
+                    },
+                    'message': f'Welcome back, {name}!'
+                })
+
+            django_messages.success(request, f'Welcome back, {name}!')
+            return redirect(next_url)
+        else:
+            if _is_api_request(request):
+                return JsonResponse({'success': False, 'error': 'Invalid username/email or password. Please try again.'}, status=400)
+            django_messages.error(request, 'Invalid username/email or password. Please try again.')
+
+    return render(request, 'dashboard/login.html', {'next': request.GET.get('next', '')})
+
+
+@csrf_exempt
+def register_view(request):
+    """User Registration Page & API."""
+    if request.user.is_authenticated and not _is_api_request(request):
+        return redirect('dashboard')
+
+    if request.method == 'POST':
+        data = _get_request_json(request)
+        full_name = data.get('full_name', '').strip()
+        username = data.get('username', '').strip()
+        email = data.get('email', '').strip()
+        password = data.get('password', '').strip()
+
+        if not username or not email or not password:
+            if _is_api_request(request):
+                return JsonResponse({'success': False, 'error': 'All fields are required.'}, status=400)
+            django_messages.error(request, 'All fields are required.')
+            return render(request, 'dashboard/register.html')
+
+        if User.objects.filter(username__iexact=username).exists():
+            if _is_api_request(request):
+                return JsonResponse({'success': False, 'error': 'This username is already taken. Please choose another.'}, status=400)
+            django_messages.error(request, 'This username is already taken. Please choose another.')
+            return render(request, 'dashboard/register.html')
+
+        if User.objects.filter(email__iexact=email).exists():
+            if _is_api_request(request):
+                return JsonResponse({'success': False, 'error': 'An account with this email already exists. Please log in.'}, status=400)
+            django_messages.error(request, 'An account with this email already exists. Please log in.')
+            return render(request, 'dashboard/register.html')
+
+        # Split full name into first and last name
+        name_parts = full_name.split(maxsplit=1)
+        first_name = name_parts[0] if name_parts else username
+        last_name = name_parts[1] if len(name_parts) > 1 else ''
+
+        user = User.objects.create_user(
+            username=username,
+            email=email,
+            password=password,
+            first_name=first_name,
+            last_name=last_name
+        )
+
+        _get_or_create_user_prefs(user)
+        login(request, user)
+        display_name = user.get_full_name() or user.username
+        initials = "".join([part[0].upper() for part in display_name.split()[:2]]) if display_name else "CU"
+
+        if _is_api_request(request):
+            return JsonResponse({
+                'success': True,
+                'user': {
+                    'id': user.id,
+                    'username': user.username,
+                    'email': user.email,
+                    'display_name': display_name,
+                    'initials': initials
+                },
+                'message': f'Account created successfully! Welcome to Cue, {first_name}.'
+            })
+
+        django_messages.success(request, f'Account created successfully! Welcome to Cue, {first_name}.')
+        return redirect('dashboard')
+
+    return render(request, 'dashboard/register.html')
+
+
+@csrf_exempt
+def logout_view(request):
+    """Log out user."""
+    logout(request)
+    if _is_api_request(request):
+        return JsonResponse({'success': True, 'message': 'You have been logged out.'})
+    django_messages.info(request, 'You have been logged out.')
+    return redirect('login')
+
+
+def api_auth_me(request):
+    """Return current authenticated user profile and preferences."""
+    if request.user.is_authenticated:
+        user = request.user
+        pref = _get_or_create_user_prefs(user)
+        name = user.get_full_name() or user.username
+        initials = "".join([part[0].upper() for part in name.split()[:2]]) if name else "CU"
+        return JsonResponse({
+            'authenticated': True,
+            'user': {
+                'id': user.id,
+                'username': user.username,
+                'email': user.email,
+                'display_name': name,
+                'initials': initials,
+            },
+            'preferences': {
+                'reminder_minutes_before': pref.reminder_minutes_before,
+                'auto_alarm': pref.auto_alarm,
+                'trigger_keywords': pref.trigger_keywords,
+                'ignore_keywords': pref.ignore_keywords,
+                'sound_enabled': pref.sound_enabled,
+                'alarm_sound': pref.alarm_sound,
+                'snooze_minutes': pref.snooze_minutes,
+                'repeat_chime': pref.repeat_chime,
+                'immersive_alarm': pref.immersive_alarm,
+            }
+        })
+    return JsonResponse({
+        'authenticated': False,
+        'user': {
+            'id': 1,
+            'username': 'demo_user',
+            'email': 'user@cue.app',
+            'display_name': 'Cue User',
+            'initials': 'CU'
+        },
+        'preferences': {
+            'reminder_minutes_before': 15,
+            'auto_alarm': False,
+            'trigger_keywords': "schedule, scheduled, meeting, standup, call, interview, sync, zoom, teams, lecture, class, webinar, presentation, catch up, reminder, deadline, consultation, discussion, training, 1:1",
+            'ignore_keywords': "forwarded, out of office, auto-reply, unsubscribe, promo",
+            'sound_enabled': True,
+            'alarm_sound': 'cue',
+            'snooze_minutes': 5,
+            'repeat_chime': True,
+            'immersive_alarm': True,
+        }
+    })
+
+
+# ============================================================
+# MAIN DASHBOARD VIEWS
+# ============================================================
+
+@login_required(login_url='login')
+def dashboard_view(request):
+    """
+    Main Overview Dashboard showing real user data.
+    URL: /
+    """
+    context = _get_context_base(request)
+    now = datetime.now()
+    user = request.user
+
+    # Determine greeting based on current time
+    hour = now.hour
+    if hour < 12:
+        greeting_time = "morning"
+    elif hour < 17:
+        greeting_time = "afternoon"
+    else:
+        greeting_time = "evening"
+
+    # User-scoped DB queries
+    user_filter = Q(user=user)
+    total_scanned = Message.objects.filter(user_filter).count()
+    total_detected = Meeting.objects.filter(user_filter).count()
+    active_alarms = Alarm.objects.filter(meeting__in=Meeting.objects.filter(user_filter), triggered=0).count()
+
+    # Today's Timeline
+    all_meetings = Meeting.objects.filter(user_filter, status__in=['pending', 'confirmed']).order_by('starts_at')
+    today_timeline = []
+    
+    cat_meetings = 0
+    cat_classes = 0
+    cat_interviews = 0
+    cat_others = 0
+
+    for m in all_meetings:
+        time_str = "TBD"
+        countdown_badge = None
+        category = "Meeting"
+        
+        try:
+            m_time = m.starts_at_dt
+            if m_time:
+                time_str = m_time.strftime('%I:%M %p')
+                diff = m_time - now
+                mins = int(diff.total_seconds() / 60)
+                if mins > 0:
+                    if mins < 60:
+                        countdown_badge = f"In {mins} min"
+                    else:
+                        hrs = mins // 60
+                        rem_mins = mins % 60
+                        countdown_badge = f"In {hrs}h {rem_mins}m" if rem_mins else f"In {hrs}h"
+                else:
+                    countdown_badge = "Started"
+        except Exception:
+            pass
+
+        title_lower = m.title.lower()
+        if "interview" in title_lower:
+            category = "Interview"
+            cat_interviews += 1
+        elif "lecture" in title_lower or "class" in title_lower:
+            category = "Class"
+            cat_classes += 1
+        elif "sync" in title_lower or "standup" in title_lower or "meeting" in title_lower:
+            category = "Meeting"
+            cat_meetings += 1
+        else:
+            cat_others += 1
+
+        if len(today_timeline) < 6:
+            today_timeline.append({
+                'id': m.id,
+                'title': m.title,
+                'time_str': time_str,
+                'location': m.location,
+                'category': category,
+                'countdown_badge': countdown_badge,
+                'status': m.status,
+            })
+
+    # Donut Chart percentages
+    total_chart = max(total_scanned, total_detected, 1)
+    if total_scanned > total_detected:
+        cat_others += (total_scanned - total_detected)
+    
+    pct_meetings = int((cat_meetings / total_chart) * 100) if total_chart else 0
+    pct_classes = int((cat_classes / total_chart) * 100) if total_chart else 0
+    pct_interviews = int((cat_interviews / total_chart) * 100) if total_chart else 0
+    pct_others = max(0, 100 - (pct_meetings + pct_classes + pct_interviews))
+
+    # Recent Detections
+    recent_detections = []
+    for m in Meeting.objects.filter(user_filter).order_by('-id')[:5]:
+        time_display = "Recently"
+        try:
+            m_time = m.starts_at_dt
+            if m_time:
+                time_display = m_time.strftime('%I:%M %p')
+        except Exception:
+            pass
+
+        source_label = "WhatsApp" if "whatsapp" in m.source.lower() else "Email" if "email" in m.source.lower() else "Direct Ingest"
+        recent_detections.append({
+            'meeting': m,
+            'title': m.title,
+            'keyword_display': m.keyword_display,
+            'keyword_theme': m.keyword_theme,
+            'sender_display': m.sender_display,
+            'group_display': m.group_display,
+            'source': m.source,
+            'source_label': source_label,
+            'time_display': time_display,
+            'review_label': _meeting_review_label(m),
+        })
+
+    # Recent Activity stream
+    recent_activity = []
+    for m in Message.objects.filter(user_filter).order_by('-id')[:5]:
+        source_label = "WhatsApp" if "whatsapp" in m.source.lower() else "Email" if "email" in m.source.lower() else "Direct"
+        recent_activity.append({
+            'text': f"From {m.sender or 'Contact'}: {m.body[:45]}",
+            'source': source_label,
+            'time': m.received_at_relative,
+            'exact_time': m.received_at_display,
+        })
+
+    for a in Alarm.objects.filter(meeting__in=Meeting.objects.filter(user_filter)).order_by('-id')[:3]:
+        time_display = "Scheduled"
+        try:
+            a_time = a.remind_at_dt
+            if a_time:
+                time_display = a_time.strftime('%I:%M %p')
+        except Exception:
+            pass
+        recent_activity.insert(0, {
+            'text': f"Alarm set for {a.meeting.title if a.meeting else 'Meeting'}",
+            'source': "Alarm",
+            'time': time_display,
+            'exact_time': a.remind_at_display if hasattr(a, 'remind_at_display') else time_display,
+            'is_alarm': True,
+        })
+
+    confirmed_meetings = Meeting.objects.filter(user_filter, status='confirmed').order_by('starts_at')[:4]
+    accuracy_data = _calculate_regex_accuracy(user_filter)
+
+    context.update({
+        'greeting_time': greeting_time,
+        'total_scanned_count': total_scanned,
+        'total_detected_count': total_detected,
+        'active_alarms_count': active_alarms,
+        'accuracy': accuracy_data,
+        'today_timeline': today_timeline,
+        'recent_detections': recent_detections,
+        'recent_activity': recent_activity[:5],
+        'confirmed_meetings': confirmed_meetings,
+        'cat_meetings': cat_meetings,
+        'cat_classes': cat_classes,
+        'cat_interviews': cat_interviews,
+        'cat_others': cat_others,
+        'pct_meetings': pct_meetings,
+        'pct_classes': pct_classes,
+        'pct_interviews': pct_interviews,
+        'pct_others': pct_others,
+    })
+
+    return render(request, 'dashboard/dashboard.html', context)
+
+
+@login_required(login_url='login')
+def inbox_view(request):
+    """
+    Inbox — lists all pending meetings for confirmation.
+    URL: /inbox/
+    """
+    context = _get_context_base(request)
+    user_filter = Q(user=request.user) | Q(user__isnull=True)
+    pending = Meeting.objects.filter(user_filter, status='pending').order_by('starts_at')
+    context['meetings'] = pending
+    return render(request, 'dashboard/inbox.html', context)
+
+
+@login_required(login_url='login')
+def upcoming_view(request):
+    """
+    Upcoming Schedule — confirmed meetings timeline.
+    URL: /upcoming/
+    """
+    context = _get_context_base(request)
+    user_filter = Q(user=request.user) | Q(user__isnull=True)
+    confirmed = Meeting.objects.filter(user_filter, status='confirmed').order_by('starts_at')
+    context['confirmed_meetings'] = confirmed
+    return render(request, 'dashboard/upcoming.html', context)
+
+
+@login_required(login_url='login')
+def alarms_view(request):
+    """
+    Alarms — manage active reminders.
+    URL: /alarms/
+    """
+    context = _get_context_base(request)
+    user_filter = Q(user=request.user) | Q(user__isnull=True)
+    confirmed = Meeting.objects.filter(user_filter, status='confirmed').order_by('starts_at')
+    context['confirmed_meetings'] = confirmed
+    context['reminder_minutes'] = context['prefs'].reminder_minutes_before
+    return render(request, 'dashboard/alarms.html', context)
+
+
+@login_required(login_url='login')
+def history_view(request):
+    """
+    History — all scanned incoming messages.
+    URL: /history/
+    """
+    context = _get_context_base(request)
+    user_filter = Q(user=request.user) | Q(user__isnull=True)
+    messages_list = Message.objects.filter(user_filter).order_by('-id')[:100]
+    context['raw_messages'] = messages_list
+    return render(request, 'dashboard/history.html', context)
+
+
+@csrf_exempt
+def clear_history_view(request):
+    """Clear ONLY the scanned message history logs, preserving inbox meetings and active alarms."""
+    user = request.user if request.user.is_authenticated else None
+    user_filter = Q(user=user)
+
+    messages_count, _ = Message.objects.filter(user_filter).delete()
+    msg = f'Message history cleared ({messages_count} log(s) removed).'
+
+    if _is_api_request(request):
+        return JsonResponse({'success': True, 'deleted_count': messages_count, 'message': msg})
+
+    django_messages.success(
+        request,
+        f'{msg} Your inbox meetings and active alarms remain saved.'
+    )
+    return redirect('history')
+
+
+@csrf_exempt
+def reset_all_data_view(request):
+    """Full application reset (Danger Zone): clears all messages, meetings, and alarms for user."""
+    user = request.user if request.user.is_authenticated else None
+    user_filter = Q(user=user)
+
+    user_meetings = Meeting.objects.filter(user_filter)
+    alarms_count, _ = Alarm.objects.filter(meeting__in=user_meetings).delete()
+    meetings_count, _ = user_meetings.delete()
+    messages_count, _ = Message.objects.filter(user_filter).delete()
+
+    msg = f'All app data reset: {messages_count} message(s), {meetings_count} meeting(s), and {alarms_count} alarm(s) deleted.'
+
+    if _is_api_request(request):
+        return JsonResponse({
+            'success': True,
+            'deleted_messages': messages_count,
+            'deleted_meetings': meetings_count,
+            'deleted_alarms': alarms_count,
+            'message': msg
+        })
+
+    django_messages.success(request, msg)
+    return redirect(request.META.get('HTTP_REFERER', 'settings'))
+
+
+@csrf_exempt
+def delete_message_view(request, message_id):
+    """Delete an individual message from history."""
+    user = request.user if request.user.is_authenticated else None
+    user_filter = Q(user=user)
+    msg = get_object_or_404(Message.objects.filter(user_filter), id=message_id)
+    msg.delete()
+
+    if _is_api_request(request):
+        return JsonResponse({'success': True, 'message_id': message_id, 'message': 'Message removed from history.'})
+
+    django_messages.info(request, 'Message removed from history.')
+    return redirect('history')
+
+
+@login_required(login_url='login')
+def rules_view(request):
+    """
+    Rules — configure trigger and ignore keywords.
+    URL: /rules/
+    """
+    context = _get_context_base(request)
+    pref = context['user_pref']
+    context['trigger_keywords_str'] = pref.trigger_keywords
+    context['ignore_keywords_str'] = pref.ignore_keywords
+    return render(request, 'dashboard/rules.html', context)
+
+
+@login_required(login_url='login')
+def integrations_view(request):
+    return redirect('http://localhost:5173/integrations')
+
+
+@csrf_exempt
+def settings_view(request):
+    """
+    Settings — preferences, reminder duration, auto-alarm mode.
+    URL: /settings/
+    """
+    user = request.user if request.user.is_authenticated else None
+    pref = _get_or_create_user_prefs(user) if user else None
+
+    if request.method == 'GET' and _is_api_request(request):
+        return JsonResponse({
+            'success': True,
+            'reminder_minutes_before': pref.reminder_minutes_before if pref else 15,
+            'auto_alarm': pref.auto_alarm if pref else False,
+            'trigger_keywords': pref.trigger_keywords if pref else "",
+            'ignore_keywords': pref.ignore_keywords if pref else "",
+            'sound_enabled': pref.sound_enabled if pref else True
+        })
+
+    if request.method == 'POST':
+        data = _get_request_json(request)
+        trigger_raw = data.get('trigger_keywords', '').strip()
+        ignore_raw = data.get('ignore_keywords', '').strip()
+        reminder = data.get('reminder_minutes') or data.get('reminder_minutes_before', '15')
+        auto_alarm = data.get('auto_alarm') in ['on', 'true', True]
+        sound_enabled = data.get('sound_enabled', True) in ['on', 'true', True]
+
+        if pref:
+            if trigger_raw:
+                pref.trigger_keywords = trigger_raw
+            if ignore_raw:
+                pref.ignore_keywords = ignore_raw
+            try:
+                pref.reminder_minutes_before = int(reminder)
+            except ValueError:
+                pref.reminder_minutes_before = 15
+            pref.auto_alarm = auto_alarm
+            pref.sound_enabled = sound_enabled
+            pref.save()
+
+        if _is_api_request(request):
+            return JsonResponse({
+                'success': True,
+                'message': 'Preferences updated successfully!',
+                'preferences': {
+                    'reminder_minutes_before': pref.reminder_minutes_before if pref else 15,
+                    'auto_alarm': pref.auto_alarm if pref else False,
+                    'trigger_keywords': pref.trigger_keywords if pref else "",
+                    'ignore_keywords': pref.ignore_keywords if pref else "",
+                    'sound_enabled': pref.sound_enabled if pref else True
+                }
+            })
+
+        django_messages.success(request, 'Preferences updated successfully!')
+        return redirect('settings')
+
+    return redirect(f"{django_settings.CUE_FRONTEND_URL}/settings")
+
+
+# ============================================================
+# MEETING ACTIONS & QUICK SCAN
+# ============================================================
+
+@csrf_exempt
+@transaction.atomic
+def confirm_view(request, meeting_id):
+    """Confirm a meeting, optionally update location, and create an alarm."""
+    user = request.user if request.user.is_authenticated else None
+    meeting = get_object_or_404(Meeting, id=meeting_id, user=request.user)
+
+    # Cannot confirm or schedule what has already passed
+    if meeting.is_expired:
+        msg = f'Cannot confirm or schedule "{meeting.title}" because this event has already concluded.'
+        if _is_api_request(request):
+            return JsonResponse({
+                'status': 'expired',
+                'success': False,
+                'error': msg,
+                'message': msg,
+                'meeting_id': meeting_id
+            }, status=400)
+        django_messages.warning(request, msg)
+        return redirect(request.META.get('HTTP_REFERER', 'inbox'))
+
+    meeting.status = 'confirmed'
+    if not meeting.user and user:
+        meeting.user = user
+
+    corrected_on_confirm = bool(meeting.is_edited)
+    if request.method == 'POST':
+        data = _get_request_json(request)
+        new_loc = data.get('location')
+        if new_loc is not None:
+            clean_loc = new_loc.strip()
+            if clean_loc != (meeting.location or ''):
+                if not meeting.is_edited:
+                    meeting.original_title = meeting.title
+                    meeting.original_starts_at = meeting.starts_at
+                    meeting.original_location = meeting.location or ''
+                meeting.location = clean_loc
+                meeting.is_edited = True
+                corrected_on_confirm = True
+
+    if meeting.match_status != 'manual':
+        meeting.review_outcome = 'corrected' if corrected_on_confirm else 'accepted'
+    if meeting.match_status == 'possible_duplicate':
+        meeting.match_status = 'kept_separate'
+        meeting.related_meeting = None
+
+    meeting.save()
+
+    from dashboard.services import preferences_for, schedule_reminder
+    pref = preferences_for(user)
+    schedule_reminder(meeting, pref.reminder_minutes_before)
+    msg = f'Meeting "{meeting.title}" confirmed!'
+
+    if _is_api_request(request):
+        return JsonResponse({'status': 'confirmed', 'success': True, 'message': msg, 'meeting_id': meeting_id})
+
+    django_messages.success(request, msg)
+    return redirect(request.META.get('HTTP_REFERER', 'inbox'))
+
+
+@csrf_exempt
+@transaction.atomic
+def dismiss_view(request, meeting_id):
+    """Dismiss a pending meeting."""
+    meeting = get_object_or_404(Meeting, id=meeting_id, user=request.user)
+    meeting.status = 'dismissed'
+    if meeting.match_status != 'manual':
+        meeting.review_outcome = 'rejected'
+    meeting.save()
+    meeting.alarms.filter(triggered=0).update(triggered=1)
+    msg = f'Dismissed: {meeting.title}'
+
+    if _is_api_request(request):
+        return JsonResponse({'status': 'dismissed', 'success': True, 'message': msg, 'meeting_id': meeting_id})
+
+    django_messages.info(request, msg)
+    return redirect(request.META.get('HTTP_REFERER', 'inbox'))
+
+
+@csrf_exempt
+@transaction.atomic
+def merge_meeting_view(request, meeting_id):
+    """Merge a user-confirmed duplicate into its suggested existing event."""
+    meeting = get_object_or_404(Meeting, id=meeting_id, user=request.user, status='pending')
+    target = meeting.related_meeting
+    if meeting.match_status != 'possible_duplicate' or not target or target.user_id != request.user.id:
+        return JsonResponse({'success': False, 'message': 'This meeting has no duplicate suggestion to merge.'}, status=409)
+
+    for evidence in meeting.evidence.select_related('message'):
+        MeetingEvidence.objects.update_or_create(
+            meeting=target, message=evidence.message,
+            defaults={
+                'decision': 'merged',
+                'extracted_title': evidence.extracted_title,
+                'extracted_starts_at': evidence.extracted_starts_at,
+                'extracted_location': evidence.extracted_location,
+                'confidence': max(evidence.confidence, meeting.match_confidence),
+            },
+        )
+    target.source_count = max(target.source_count, target.evidence.values('message_id').distinct().count())
+    target.match_status = 'merged'
+    target.match_confidence = max(target.match_confidence, meeting.match_confidence)
+    target.save(update_fields=['source_count', 'match_status', 'match_confidence'])
+    title = target.title
+    meeting.delete()
+    return JsonResponse({
+        'success': True, 'status': 'merged', 'meeting_id': target.id,
+        'message': f'Merged as another source for "{title}".',
+    })
+
+
+@csrf_exempt
+def quick_scan_message_view(request):
+    """Ingest a pasted message through the same service as connected accounts."""
+    from dashboard.services import ingest_message
+    data = _get_request_json(request)
+    if not isinstance(data, dict) and not hasattr(data, 'get'):
+        return JsonResponse({'success': False, 'error': 'Expected a JSON object.'}, status=400)
+    text = data.get('message_text', data.get('text', ''))
+    sender = data.get('sender_name', data.get('sender', 'Direct Ingest'))
+    source = data.get('source_name', data.get('source', 'direct'))
+    if not all(isinstance(v, str) for v in (text, sender, source)) or not text.strip():
+        return JsonResponse({'success': False, 'error': 'Please enter message text to scan.'}, status=400)
+    result = ingest_message(user=request.user, source=source.strip() or 'direct',
+                            sender=sender.strip(), body=text.strip())
+    meetings = [{
+        'id': m.id, 'title': m.title, 'starts_at': m.starts_at,
+        'starts_at_display': m.starts_at_display, 'location': m.location or '',
+        'source': m.source, 'sender': m.sender_display, 'group': m.group_display,
+        'channel': m.channel_display, 'status': m.status, 'keyword': m.keyword_display,
+        'keyword_theme': m.keyword_theme,
+    } for m in result.meetings]
+    if meetings:
+        message = f'Detected {len(meetings)} event(s).'
+    elif result.message:
+        message = 'Important message saved to history. No event date/time was detected.'
+    else:
+        message = 'No matching keywords were found.'
+    return JsonResponse({'success': True, 'extracted_count': len(meetings),
+                         'meetings': meetings, 'message': message})
+
+
+def whatsapp_status_api(request):
+    from dashboard.whatsapp_linking import get_whatsapp_status
+    response = JsonResponse(get_whatsapp_status(request.user.pk))
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
+def _whatsapp_action(request, action):
+    from dashboard.whatsapp_linking import link_session, LinkingError
+    data = _get_request_json(request)
+    if not hasattr(data, 'get'):
+        return JsonResponse({'success': False, 'message': 'Expected a JSON object.'}, status=400)
+    try:
+        pairing = {
+            'country_iso': data.get('country_iso'),
+            'country_name': data.get('country_name'),
+            'country_calling_code': data.get('country_calling_code'),
+            'national_number': data.get('national_number'),
+        } if action == 'pair' else None
+        result = link_session(request.user.pk, action, data.get('phone_number'), pairing)
+        return JsonResponse(result, status=200 if action == 'disconnect' else 202)
+    except LinkingError as exc:
+        return JsonResponse({'success': False, 'message': str(exc)}, status=exc.status)
+    except OSError:
+        return JsonResponse({'success': False, 'message': 'Could not update this WhatsApp session. Please retry.'}, status=503)
+
+
+@csrf_exempt
+def whatsapp_connect_view(request):
+    return _whatsapp_action(request, 'qr')
+
+
+@csrf_exempt
+def whatsapp_restart_view(request):
+    return _whatsapp_action(request, 'restart')
+
+
+@csrf_exempt
+def whatsapp_pair_code_view(request):
+    return _whatsapp_action(request, 'pair')
+
+
+@csrf_exempt
+def whatsapp_disconnect_view(request):
+    return _whatsapp_action(request, 'disconnect')
+
+
+@csrf_exempt
+def email_auth_view(request):
+    """
+    Authenticate and save an email account directly from the UI into the database for this user.
+    """
+    user = request.user if request.user.is_authenticated else User.objects.first()
+    data = _get_request_json(request)
+
+    host = data.get('host', '').strip()
+    email_addr = data.get('email', '').strip()
+    password = data.get('password', '').strip()
+    port_str = str(data.get('port', '993')).strip()
+    name = data.get('name', 'My Email').strip()
+
+    try:
+        port = int(port_str)
+    except ValueError:
+        port = 993
+
+    if not host or not email_addr or not password:
+        if _is_api_request(request):
+            return JsonResponse({'success': False, 'message': 'Please provide host, email, and password.'}, status=400)
+        django_messages.warning(request, 'Please provide the IMAP host, email address, and password.')
+        return redirect('integrations')
+
+    # Test authentication directly with the email server
+    success, msg = test_email_connection(host, email_addr, password, port)
+
+    if success:
+        acc, _ = EmailAccount.objects.update_or_create(
+            user=user,
+            email=email_addr,
+            defaults={
+                'name': name,
+                'host': host,
+                'port': port,
+                'password': password,
+                'is_active': True,
+            }
+        )
+        if _is_api_request(request):
+            return JsonResponse({
+                'success': True,
+                'message': f'Authentication Successful! {email_addr} is now linked and active.',
+                'account': {
+                    'id': acc.id,
+                    'name': acc.name,
+                    'email': acc.email,
+                    'host': acc.host,
+                    'port': acc.port,
+                    'is_active': acc.is_active
+                }
+            })
+        django_messages.success(request, f'Authentication Successful! {email_addr} is now linked and active.')
+    else:
+        if _is_api_request(request):
+            return JsonResponse({'success': False, 'message': msg}, status=400)
+        django_messages.warning(request, msg)
+
+    return redirect('integrations')
+
+
+@csrf_exempt
+def email_scan_now_view(request):
+    from dashboard.email_scanner import scan_accounts
+    if not EmailAccount.objects.filter(user=request.user, is_active=True).exists():
+        return JsonResponse({'success': False, 'message': 'No active email accounts configured.'}, status=400)
+    found, errors = scan_accounts(request.user)
+    return JsonResponse({
+        'success': not errors, 'found_count': found,
+        'message': (f'{len(errors)} account(s) could not be scanned. Check the connection and try again.'
+                    if errors else f'Email scan complete! Found {found} new event(s).'),
+    }, status=502 if errors else 200)
+
+
+def api_email_accounts_list(request):
+    """Return all configured IMAP email accounts for user."""
+    user = request.user if request.user.is_authenticated else None
+    accounts = EmailAccount.objects.filter(user=user) if user else EmailAccount.objects.all()
+    data = []
+    for acc in accounts:
+        last_scanned = acc.last_scanned_at.isoformat() if hasattr(acc.last_scanned_at, 'isoformat') else (str(acc.last_scanned_at) if acc.last_scanned_at else None)
+        created = acc.created_at.isoformat() if hasattr(acc.created_at, 'isoformat') else (str(acc.created_at) if acc.created_at else None)
+        data.append({
+            'id': acc.id,
+            'name': acc.name,
+            'email': acc.email,
+            'host': acc.host,
+            'port': acc.port,
+            'is_active': acc.is_active,
+            'last_scanned_at': last_scanned,
+            'last_scanned_display': acc.last_scanned_display,
+            'created_at': created
+        })
+    return JsonResponse({'accounts': data, 'count': len(data)})
+
+
+@csrf_exempt
+def api_email_account_delete(request, account_id):
+    """Delete a linked email account."""
+    user = request.user if request.user.is_authenticated else None
+    acc = get_object_or_404(EmailAccount.objects.filter(user=user) if user else EmailAccount.objects.all(), id=account_id)
+    acc.delete()
+    return JsonResponse({'success': True, 'account_id': account_id, 'message': 'Email account removed.'})
+
+
+# ============================================================
+# LIVE IN-BROWSER ALARMS API
+# ============================================================
+
+def alarms_due_api(request):
+    """
+    API endpoint queried by the browser every 10-15 seconds to check for due alarms.
+    Returns list of alarms that need to fire right now with meeting details and sound chime.
+    """
+    user = request.user if request.user.is_authenticated else None
+    pref = _get_or_create_user_prefs(user) if user else None
+    now = datetime.now()
+    now_iso = now.isoformat()
+
+    user_filter = Q(user=user)
+    due_alarms_qs = Alarm.objects.filter(
+        meeting__in=Meeting.objects.filter(user_filter),
+        meeting__status='confirmed',
+        remind_at__lte=now_iso,
+        triggered=0
+    ).select_related('meeting')
+
+    alarms_data = []
+    stale_alarms = []
+
+    for a in due_alarms_qs:
+        m = a.meeting
+        m_dt = m.starts_at_dt
+        if m_dt and m_dt < (now - timedelta(minutes=15)):
+            stale_alarms.append(a)
+            continue
+
+        alarms_data.append({
+            'alarm_id': a.id,
+            'meeting_id': m.id,
+            'title': m.title,
+            'starts_at_display': m.starts_at_display,
+            'location': m.location or '',
+            'remind_at': a.remind_at,
+            'remind_at_utc': timezone.make_aware(a.remind_at_dt, timezone.get_default_timezone()).astimezone(datetime_timezone.utc).isoformat() if a.remind_at_dt else None,
+        })
+
+    if stale_alarms:
+        Alarm.objects.filter(id__in=[a.id for a in stale_alarms]).update(triggered=1)
+
+    return JsonResponse({
+        'due_alarms': alarms_data,
+        'sound_enabled': pref.sound_enabled if pref else True,
+        'alarm_sound': pref.alarm_sound if pref else 'cue',
+        'snooze_minutes': pref.snooze_minutes if pref else 5,
+        'repeat_chime': pref.repeat_chime if pref else True,
+        'immersive_alarm': pref.immersive_alarm if pref else True,
+    })
+
+
+@csrf_exempt
+def alarm_dismiss_api(request, alarm_id):
+    """Mark an alarm as acknowledged/dismissed."""
+    try:
+        alarm = Alarm.objects.get(id=alarm_id, meeting__user=request.user)
+        alarm.triggered = 1
+        alarm.save()
+        return JsonResponse({'success': True, 'alarm_id': alarm_id})
+    except Alarm.DoesNotExist:
+        return JsonResponse({'success': False, 'error': 'Alarm not found'}, status=404)
+
+
+@csrf_exempt
+def alarm_snooze_api(request, alarm_id):
+    """Snooze an alarm by N minutes (default 5 min)."""
+    data = _get_request_json(request)
+    value = data.get('minutes', 5)
+    if isinstance(value, bool) or not str(value).isdigit() or not 1 <= int(value) <= 1440:
+        return JsonResponse({'success': False, 'error': 'Snooze must be a whole number from 1 to 1440 minutes.'}, status=400)
+    minutes = int(value)
+    try:
+        alarm = Alarm.objects.get(id=alarm_id, meeting__user=request.user)
+        new_time = datetime.now() + timedelta(minutes=minutes)
+        alarm.remind_at = new_time.isoformat()
+        alarm.triggered = 0
+        alarm.push_sent_at = None
+        alarm.desktop_alerted_at = None
+        alarm.native_sent_at = None
+        alarm.save()
+        return JsonResponse({'success': True, 'alarm_id': alarm_id, 'snoozed_to': new_time.isoformat()})
+    except Alarm.DoesNotExist:
+        return JsonResponse({'success': False, 'error': 'Alarm not found'}, status=404)
+
+
+def api_alarms_list(request):
+    """Return all active and past alarms with meeting details."""
+    user = request.user if request.user.is_authenticated else None
+    user_filter = Q(user=user)
+    pref = _get_or_create_user_prefs(user) if user else None
+    reminder_mins = pref.reminder_minutes_before if pref else 15
+
+    alarms = Alarm.objects.filter(meeting__in=Meeting.objects.filter(user_filter)).select_related('meeting').order_by('-id')
+    data = []
+    for a in alarms:
+        m = a.meeting
+        data.append({
+            'id': a.id,
+            'meeting_id': m.id if m else None,
+            'title': m.title if m else 'Meeting Reminder',
+            'starts_at': m.starts_at if m else '',
+            'starts_at_display': m.starts_at_display if m else '',
+            'location': (m.location or '') if m else '',
+            'remind_at': a.remind_at,
+            'remind_at_display': a.remind_at_display,
+            'triggered': bool(a.triggered),
+            'reminder_minutes': reminder_mins,
+            'source': m.source if m else '',
+            'channel': m.channel_display if m else 'Direct',
+            'keyword_theme': m.keyword_theme if m else None
+        })
+    return JsonResponse({'alarms': data, 'count': len(data)})
+
+
+@csrf_exempt
+def api_alarm_toggle(request, alarm_id):
+    """Toggle triggered/active status of an alarm."""
+    alarm = get_object_or_404(Alarm, id=alarm_id, meeting__user=request.user)
+    alarm.triggered = 0 if alarm.triggered else 1
+    if not alarm.triggered:
+        alarm.push_sent_at = None
+        alarm.desktop_alerted_at = None
+        alarm.native_sent_at = None
+    alarm.save()
+    return JsonResponse({
+        'success': True,
+        'alarm_id': alarm.id,
+        'triggered': bool(alarm.triggered),
+        'message': f"Alarm {'deactivated' if alarm.triggered else 'activated'}"
+    })
+
+
+def push_config_api(request):
+    from dashboard.push_notifications import get_vapid_config
+    _, public_key = get_vapid_config(create=True)
+    return JsonResponse({
+        'supported': bool(public_key),
+        'public_key': public_key,
+        'subscription_count': PushSubscription.objects.filter(user=request.user, is_active=True).count(),
+    })
+
+
+def push_subscribe_api(request):
+    data = _get_request_json(request)
+    endpoint = data.get('endpoint')
+    keys = data.get('keys') if isinstance(data.get('keys'), dict) else {}
+    p256dh, auth = keys.get('p256dh'), keys.get('auth')
+    if (not isinstance(endpoint, str) or not endpoint.startswith('https://') or len(endpoint) > 4096
+            or not isinstance(p256dh, str) or not p256dh or len(p256dh) > 1024
+            or not isinstance(auth, str) or not auth or len(auth) > 512):
+        return JsonResponse({'success': False, 'error': 'Invalid browser push subscription.'}, status=400)
+    subscription, _ = PushSubscription.objects.update_or_create(
+        endpoint=endpoint,
+        defaults={'user': request.user, 'p256dh': p256dh, 'auth': auth,
+                  'is_active': True, 'failure_count': 0},
+    )
+    return JsonResponse({'success': True, 'subscription_id': subscription.pk})
+
+
+def push_unsubscribe_api(request):
+    endpoint = _get_request_json(request).get('endpoint')
+    if isinstance(endpoint, str):
+        PushSubscription.objects.filter(user=request.user, endpoint=endpoint).delete()
+    return JsonResponse({'success': True})
+
+
+def push_test_api(request):
+    from dashboard.push_notifications import send_test_pushes
+    sent = send_test_pushes(request.user)
+    if not sent:
+        return JsonResponse({'success': False, 'error': 'No active push-enabled device is available.'}, status=409)
+    return JsonResponse({'success': True, 'sent_count': sent})
+
+
+@csrf_exempt
+def native_device_register_api(request):
+    data = _get_request_json(request)
+    platform, token = data.get('platform'), data.get('token')
+    if platform not in ('ios', 'android') or not isinstance(token, str) or not 32 <= len(token) <= 512:
+        return JsonResponse({'error': 'Invalid native device registration.'}, status=400)
+    if platform == 'ios' and not re.fullmatch(r'[0-9a-fA-F]{64,}', token):
+        return JsonResponse({'error': 'Invalid APNs device token.'}, status=400)
+    if platform == 'android' and not re.fullmatch(r'[A-Za-z0-9_:\-]+', token):
+        return JsonResponse({'error': 'Invalid FCM device token.'}, status=400)
+    device, created = NativePushDevice.objects.get_or_create(
+        token=token, defaults={'user': request.user, 'platform': platform},
+    )
+    if not created:
+        if device.user_id != request.user.pk:
+            device.scheduled_alarms = {}
+            device.delivered_alarms = {}
+        device.user = request.user
+        device.platform = platform
+        device.is_active = True
+        device.save(update_fields=['user', 'platform', 'is_active', 'scheduled_alarms', 'delivered_alarms', 'updated_at'])
+    return JsonResponse({'success': True, 'device_id': device.pk})
+
+
+@csrf_exempt
+def native_device_sync_api(request):
+    data = _get_request_json(request)
+    token, scheduled = data.get('token'), data.get('scheduled_alarms')
+    if not isinstance(token, str) or not isinstance(scheduled, dict) or len(scheduled) > 60:
+        return JsonResponse({'error': 'Invalid device alarm list.'}, status=400)
+    device = NativePushDevice.objects.filter(user=request.user, token=token, is_active=True).first()
+    if not device:
+        return JsonResponse({'error': 'Device is not registered.'}, status=404)
+    ids = [int(key) for key in scheduled if str(key).isdigit()]
+    actual = Alarm.objects.filter(pk__in=ids, meeting__user=request.user, triggered=0).values_list('pk', 'remind_at')
+    device.scheduled_alarms = {str(pk): remind_at for pk, remind_at in actual if scheduled.get(str(pk)) == remind_at}
+    device.save(update_fields=['scheduled_alarms', 'updated_at'])
+    return JsonResponse({'success': True, 'scheduled_count': len(device.scheduled_alarms)})
+
+
+@csrf_exempt
+def native_device_unregister_api(request):
+    token = _get_request_json(request).get('token')
+    if isinstance(token, str):
+        NativePushDevice.objects.filter(user=request.user, token=token).delete()
+    return JsonResponse({'success': True})
+
+
+# ============================================================
+# MOBILE & SPA REST API ENDPOINTS
+# ============================================================
+
+def inbox_count_api(request):
+    """Return pending meetings and separate review badges."""
+    if not request.user.is_authenticated:
+        return JsonResponse({
+            'pending_count': 0, 'needs_review_count': 0,
+        })
+    review_qs = Message.objects.filter(
+        user=request.user, extracted_meetings__isnull=True, meeting_evidence__isnull=True,
+        review_dismissed_at__isnull=True,
+    )
+    return JsonResponse({
+        'pending_count': Meeting.objects.filter(user=request.user, status='pending').count(),
+        'needs_review_count': review_qs.count(),
+    })
+
+
+def dashboard_stats_api(request):
+    """Return dashboard summary stats as JSON for web SPA and mobile app."""
+    user = request.user if request.user.is_authenticated else None
+    user_filter = Q(user=user)
+
+    total_scanned = Message.objects.filter(user_filter).count()
+    pending_cnt = Meeting.objects.filter(user_filter, status='pending').count()
+    upcoming_cnt = Meeting.objects.filter(user_filter, status='confirmed').count()
+    active_alarms_cnt = Alarm.objects.filter(meeting__in=Meeting.objects.filter(user_filter), triggered=0).count()
+
+    wa_info = _get_whatsapp_live_status(user.id if user else 1)
+    email_cnt = EmailAccount.objects.filter(user=user, is_active=True).count() if user else EmailAccount.objects.filter(is_active=True).count()
+
+    now = datetime.now()
+    cutoff_recent = (now - timedelta(hours=24)).isoformat()
+    active_or_future = list(Meeting.objects.filter(user_filter, status__in=['pending', 'confirmed'], starts_at__gte=cutoff_recent).order_by('starts_at')[:8])
+    if len(active_or_future) < 8:
+        older = list(Meeting.objects.filter(user_filter, status__in=['pending', 'confirmed'], starts_at__lt=cutoff_recent).order_by('-starts_at')[:8 - len(active_or_future)])
+        all_meetings = active_or_future + older
+    else:
+        all_meetings = active_or_future
+
+    today_timeline = []
+    cat_meetings = 0
+    cat_classes = 0
+    cat_interviews = 0
+    cat_others = 0
+
+    for m in all_meetings:
+        time_str = "TBD"
+        countdown_badge = None
+        category = "Meeting"
+        
+        try:
+            m_time = m.starts_at_dt
+            if m_time:
+                time_str = m_time.strftime('%I:%M %p')
+                diff = m_time - now
+                mins = int(diff.total_seconds() / 60)
+                if mins > 0:
+                    if mins < 60:
+                        countdown_badge = f"In {mins} min"
+                    else:
+                        hrs = mins // 60
+                        rem_mins = mins % 60
+                        countdown_badge = f"In {hrs}h {rem_mins}m" if rem_mins else f"In {hrs}h"
+                else:
+                    # Meeting has reached or passed its start time
+                    end_time = m.ends_at_dt
+                    if end_time:
+                        if now <= end_time:
+                            countdown_badge = "Started"
+                        else:
+                            countdown_badge = "Ended"
+                    else:
+                        # If no explicit end time is recorded, display "Started" for 60 minutes, then "Ended"
+                        if mins >= -60:
+                            countdown_badge = "Started"
+                        else:
+                            countdown_badge = "Ended"
+        except Exception:
+            pass
+
+        title_lower = m.title.lower()
+        if "interview" in title_lower:
+            category = "Interview"
+            cat_interviews += 1
+        elif "lecture" in title_lower or "class" in title_lower:
+            category = "Class"
+            cat_classes += 1
+        elif "sync" in title_lower or "standup" in title_lower or "meeting" in title_lower:
+            category = "Meeting"
+            cat_meetings += 1
+        else:
+            cat_others += 1
+
+        is_ended = (countdown_badge == "Ended")
+        if len(today_timeline) < 8:
+            today_timeline.append({
+                'id': m.id,
+                'title': m.title,
+                'time_str': time_str,
+                'starts_at': m.starts_at,
+                'starts_at_display': m.starts_at_display,
+                'location': m.location or '',
+                'category': category,
+                'countdown_badge': countdown_badge,
+                'status': 'ended' if is_ended else m.status,
+                'is_ended': is_ended,
+                'sender': m.sender_display,
+                'group': m.group_display,
+                'channel': m.channel_display,
+                'keyword_theme': m.keyword_theme
+            })
+
+    # Keep active and future events at the top of "Next up". Python's stable
+    # sort preserves chronological order within each group while moving ended
+    # items below everything the user can still act on.
+    today_timeline.sort(key=lambda item: item['is_ended'])
+
+    total_chart = max(total_scanned, pending_cnt + upcoming_cnt, 1)
+    if total_scanned > (cat_meetings + cat_classes + cat_interviews + cat_others):
+        cat_others += (total_scanned - (cat_meetings + cat_classes + cat_interviews + cat_others))
+    
+    pct_meetings = int((cat_meetings / total_chart) * 100) if total_chart else 0
+    pct_classes = int((cat_classes / total_chart) * 100) if total_chart else 0
+    pct_interviews = int((cat_interviews / total_chart) * 100) if total_chart else 0
+    pct_others = max(0, 100 - (pct_meetings + pct_classes + pct_interviews))
+
+    recent_detections = []
+    for m in Meeting.objects.filter(user_filter).order_by('-id')[:6]:
+        source_label = "WhatsApp" if "whatsapp" in m.source.lower() else "Email" if "email" in m.source.lower() else "Direct Ingest"
+        is_m_ended = False
+        try:
+            m_time = m.starts_at_dt
+            if m_time:
+                end_time = m.ends_at_dt
+                if end_time:
+                    is_m_ended = now > end_time
+                else:
+                    is_m_ended = (now - m_time).total_seconds() > 3600
+        except Exception:
+            pass
+
+        recent_detections.append({
+            'id': m.id,
+            'title': m.title,
+            'keyword_display': m.keyword_display,
+            'keyword_theme': m.keyword_theme,
+            'sender_display': m.sender_display,
+            'group_display': m.group_display,
+            'source': m.source,
+            'source_label': source_label,
+            'starts_at_display': m.starts_at_display,
+            'status': 'ended' if is_m_ended else m.status,
+            'is_ended': is_m_ended,
+            'location': m.location or '',
+            'review_label': _meeting_review_label(m),
+        })
+
+    needs_review_qs = Message.objects.filter(
+        user_filter, extracted_meetings__isnull=True, meeting_evidence__isnull=True,
+        review_dismissed_at__isnull=True,
+    ).distinct().order_by('-id')
+    needs_review_messages = [{
+        'id': msg.id,
+        'sender': msg.sender or 'Unknown sender',
+        'channel': msg.channel_display,
+        'body': msg.body[:180],
+        'received_at_relative': msg.received_at_relative,
+    } for msg in needs_review_qs[:4]]
+
+    recent_activity = []
+    for m in Message.objects.filter(user_filter).order_by('-id')[:5]:
+        source_label = "WhatsApp" if "whatsapp" in m.source.lower() else "Email" if "email" in m.source.lower() else "Direct"
+        recent_activity.append({
+            'id': m.id,
+            'text': f"From {m.sender or 'Contact'}: {m.body[:50]}",
+            'source': source_label,
+            'time': m.received_at_relative,
+            'exact_time': m.received_at_display,
+            'is_alarm': False,
+        })
+
+    for a in Alarm.objects.filter(meeting__in=Meeting.objects.filter(user_filter)).order_by('-id')[:3]:
+        time_display = "Scheduled"
+        try:
+            a_time = a.remind_at_dt
+            if a_time:
+                time_display = a_time.strftime('%I:%M %p')
+        except Exception:
+            pass
+        recent_activity.insert(0, {
+            'id': f"alarm-{a.id}",
+            'text': f"Alarm set for {a.meeting.title if a.meeting else 'Meeting'}",
+            'source': "Alarm",
+            'time': time_display,
+            'exact_time': a.remind_at_display if hasattr(a, 'remind_at_display') else time_display,
+            'is_alarm': True,
+        })
+
+    name = (user.get_full_name() or user.username) if user else "Cue User"
+    initials = "".join([part[0].upper() for part in name.split()[:2]]) if name else "CU"
+    accuracy_data = _calculate_regex_accuracy(user_filter)
+
+    return JsonResponse({
+        'total_scanned': total_scanned,
+        'pending_count': pending_cnt,
+        'upcoming_count': upcoming_cnt,
+        'active_alarms_count': active_alarms_cnt,
+        'needs_review_count': needs_review_qs.count(),
+        'needs_review_messages': needs_review_messages,
+        'email_connected': email_cnt > 0,
+        'whatsapp': wa_info,
+        'accuracy': accuracy_data,
+        'today_timeline': today_timeline,
+        'recent_detections': recent_detections,
+        'recent_activity': recent_activity[:6],
+        'categories': {
+            'meetings': cat_meetings,
+            'classes': cat_classes,
+            'interviews': cat_interviews,
+            'others': cat_others,
+            'pct_meetings': pct_meetings,
+            'pct_classes': pct_classes,
+            'pct_interviews': pct_interviews,
+            'pct_others': pct_others,
+        },
+        'user': {
+            'display_name': name,
+            'email': user.email if user else 'user@cue.app',
+            'initials': initials
+        }
+    })
+
+
+def inbox_list_api(request):
+    """Return pending meetings list formatted for mobile and web clients."""
+    user = request.user if request.user.is_authenticated else None
+    user_filter = Q(user=user)
+    queryset = Meeting.objects.filter(user_filter, status='pending').order_by('-id')
+    total = queryset.count()
+    try:
+        before = int(request.GET.get('before', 0))
+    except (TypeError, ValueError):
+        before = 0
+    if before > 0:
+        queryset = queryset.filter(id__lt=before)
+    available = queryset.count()
+    try:
+        offset = max(0, int(request.GET.get('offset', 0)))
+    except (TypeError, ValueError):
+        offset = 0
+    meetings = queryset[offset:offset + 50]
+
+    data = []
+    for m in meetings:
+        body_text = m.source_message.body if m.source_message else (m.original_message or '')
+        data.append({
+            'id': m.id,
+            'title': m.title,
+            'starts_at': m.starts_at,
+            'starts_at_display': m.starts_at_display,
+            'location': m.location or '',
+            'source': m.source,
+            'sender': m.sender_display,
+            'group': m.group_display,
+            'channel': m.channel_display,
+            'keyword': m.keyword_display,
+            'keyword_theme': m.keyword_theme,
+            'body_snippet': body_text[:140] if body_text else '',
+            'original_message': body_text,
+            'capture_status': m.source_message.capture_status if m.source_message else 'unverified',
+            'scanned_at_relative': m.scanned_at_relative,
+            'sent_at_time_only': m.sent_at_time_only,
+            'sent_at_exact': m.sent_at_exact,
+            'received_at': m.received_at,
+            'received_at_display': m.received_at_display,
+            'is_edited': bool(m.is_edited),
+            'original_title': m.original_title or '',
+            'original_starts_at': m.original_starts_at or '',
+            'original_starts_at_display': m.original_starts_at_display,
+            'original_location': m.original_location or '',
+            'is_expired': bool(m.is_expired),
+            'status': m.status,
+            **_meeting_match_data(m),
+        })
+    return JsonResponse({'meetings': data, 'count': total, 'has_more': offset + len(data) < available})
+
+
+def upcoming_list_api(request):
+    """Return confirmed upcoming meetings list with alarm and message details as JSON."""
+    user = request.user if request.user.is_authenticated else None
+    user_filter = Q(user=user)
+    pref = _get_or_create_user_prefs(user) if user else None
+    default_lead = pref.reminder_minutes_before if pref else 15
+
+    queryset = Meeting.objects.filter(user_filter, status='confirmed').prefetch_related('alarms').order_by('starts_at', 'id')
+    total = queryset.count()
+    after_start = request.GET.get('after_start')
+    try:
+        after_id = int(request.GET.get('after_id', 0))
+    except (TypeError, ValueError):
+        after_id = 0
+    if after_start and after_id > 0:
+        queryset = queryset.filter(Q(starts_at__gt=after_start) | Q(starts_at=after_start, id__gt=after_id))
+    available = queryset.count()
+    try:
+        offset = max(0, int(request.GET.get('offset', 0)))
+    except (TypeError, ValueError):
+        offset = 0
+    meetings = queryset[offset:offset + 50]
+
+    data = []
+    for m in meetings:
+        body_text = m.source_message.body if m.source_message else (m.original_message or '')
+        alarm = m.alarms.order_by('-id').first()
+
+        alarm_active = True
+        alarm_id = None
+        remind_at = None
+        remind_at_display = ''
+        lead_mins = default_lead
+
+        if alarm:
+            alarm_id = alarm.id
+            alarm_active = not bool(alarm.triggered)
+            remind_at = alarm.remind_at
+            remind_at_display = alarm.remind_at_display
+            try:
+                m_dt = m.starts_at_dt
+                a_dt = alarm.remind_at_dt
+                if m_dt and a_dt:
+                    diff_mins = int((m_dt - a_dt).total_seconds() / 60)
+                    if diff_mins > 0:
+                        lead_mins = diff_mins
+            except Exception:
+                pass
+
+        data.append({
+            'id': m.id,
+            'meeting_id': m.id,
+            'title': m.title,
+            'starts_at': m.starts_at,
+            'starts_at_display': m.starts_at_display,
+            'location': m.location or '',
+            'source': m.source,
+            'sender': m.sender_display,
+            'group': m.group_display,
+            'channel': m.channel_display,
+            'keyword': m.keyword_display,
+            'keyword_theme': m.keyword_theme,
+            'status': m.status,
+            'original_message': body_text,
+            'capture_status': m.source_message.capture_status if m.source_message else 'unverified',
+            'body_snippet': body_text[:140] if body_text else '',
+            'scanned_at_relative': m.scanned_at_relative,
+            'sent_at_time_only': m.sent_at_time_only,
+            'sent_at_exact': m.sent_at_exact,
+            'received_at': m.received_at,
+            'received_at_display': m.received_at_display,
+            'is_edited': bool(m.is_edited),
+            'original_title': m.original_title or '',
+            'original_starts_at': m.original_starts_at or '',
+            'original_starts_at_display': m.original_starts_at_display,
+            'original_location': m.original_location or '',
+            'is_expired': bool(m.is_expired),
+            'alarm_id': alarm_id,
+            'alarm_active': alarm_active,
+            'remind_at': remind_at,
+            'remind_at_display': remind_at_display,
+            'reminder_minutes': lead_mins,
+            'reminder_interval_display': format_reminder_interval(lead_mins),
+            'reminder_tier': m.reminder_tier or 'standard',
+            'reminder_tier_display': m.reminder_tier_display,
+            'reminder_schedule_summary': m.reminder_schedule_summary,
+            'custom_advance_interval': m.custom_advance_interval or 'weekly',
+            'custom_same_day_interval': m.custom_same_day_interval or '2_hours',
+            **_meeting_match_data(m),
+        })
+    return JsonResponse({'meetings': data, 'count': total, 'has_more': offset + len(data) < available})
+
+
+@csrf_exempt
+@transaction.atomic
+def api_meeting_edit(request, meeting_id):
+    """Edit meeting title, date/time, location, reminder tier, and custom schedule."""
+    user = request.user if request.user.is_authenticated else None
+    user_filter = Q(user=user)
+    meeting = get_object_or_404(Meeting.objects.filter(user_filter), id=meeting_id)
+
+    data = _get_request_json(request)
+    title = data.get('title')
+    starts_at = data.get('starts_at')
+    location = data.get('location')
+    reminder_mins = data.get('reminder_minutes')
+    reminder_tier = data.get('reminder_tier')
+    custom_advance = data.get('custom_advance_interval')
+    custom_same_day = data.get('custom_same_day_interval')
+
+    # Past time validation: prevent setting past alarms
+    if isinstance(starts_at, str) and starts_at.strip():
+        dt_val = _to_naive_dt(starts_at.strip())
+        if dt_val and dt_val < datetime.now() - timedelta(minutes=1):
+            return JsonResponse({'success': False, 'error': 'Cannot set meeting or alarm time in the past.'}, status=400)
+
+    if starts_at is not None and (not isinstance(starts_at, str) or not _to_naive_dt(starts_at)):
+        return JsonResponse({'success': False, 'error': 'Enter a valid event date and time.'}, status=400)
+    if reminder_mins is not None and (isinstance(reminder_mins, bool) or not str(reminder_mins).isdigit() or int(reminder_mins) > 525600):
+        return JsonResponse({'success': False, 'error': 'Enter a valid reminder lead time.'}, status=400)
+
+    normalized_start = _to_naive_dt(starts_at).isoformat() if isinstance(starts_at, str) and starts_at.strip() else None
+    changed = (
+        (isinstance(title, str) and title.strip() and title.strip() != meeting.title)
+        or (location is not None and location.strip() != (meeting.location or ''))
+        or (normalized_start is not None and normalized_start != meeting.starts_at)
+    )
+
+    # Save original values before the first actual extraction correction.
+    if changed and not meeting.is_edited:
+        meeting.original_title = meeting.title
+        meeting.original_starts_at = meeting.starts_at
+        meeting.original_location = meeting.location or ""
+        meeting.is_edited = True
+    if changed and meeting.match_status != 'manual':
+        meeting.review_outcome = 'corrected'
+
+    if title is not None and title.strip():
+        meeting.title = title.strip()
+
+    if location is not None:
+        meeting.location = location.strip()
+
+    if isinstance(starts_at, str) and starts_at.strip():
+        meeting.starts_at = normalized_start
+
+    if reminder_tier:
+        meeting.reminder_tier = reminder_tier
+    if custom_advance is not None:
+        meeting.custom_advance_interval = custom_advance
+    if custom_same_day is not None:
+        meeting.custom_same_day_interval = custom_same_day
+
+    meeting.save()
+
+    # Update or recalculate alarm
+    pref = _get_or_create_user_prefs(user) if user else None
+    lead = int(reminder_mins) if reminder_mins is not None else (pref.reminder_minutes_before if pref else 15)
+
+    from dashboard.services import schedule_reminder
+    schedule_reminder(meeting, lead, replace=True)
+
+    return JsonResponse({
+        'success': True,
+        'meeting_id': meeting.id,
+        'title': meeting.title,
+        'starts_at': meeting.starts_at,
+        'starts_at_display': meeting.starts_at_display,
+        'location': meeting.location,
+        'is_edited': bool(meeting.is_edited),
+        'original_title': meeting.original_title or '',
+        'original_starts_at_display': meeting.original_starts_at_display,
+        'original_location': meeting.original_location or '',
+        'reminder_minutes': lead,
+        'reminder_interval_display': format_reminder_interval(lead),
+        'reminder_tier': meeting.reminder_tier,
+        'reminder_tier_display': meeting.reminder_tier_display,
+        'reminder_schedule_summary': meeting.reminder_schedule_summary,
+        'custom_advance_interval': meeting.custom_advance_interval,
+        'custom_same_day_interval': meeting.custom_same_day_interval,
+        'message': f'Meeting "{meeting.title}" updated successfully!'
+    })
+
+
+@csrf_exempt
+def api_meeting_delete(request, meeting_id):
+    """Delete a meeting and its linked alarms from schedule."""
+    user = request.user if request.user.is_authenticated else None
+    user_filter = Q(user=user)
+    meeting = get_object_or_404(Meeting.objects.filter(user_filter), id=meeting_id)
+    title = meeting.title
+    meeting.delete()
+    return JsonResponse({
+        'success': True,
+        'meeting_id': meeting_id,
+        'message': f'Meeting "{title}" removed from schedule.'
+    })
+
+
+
+def history_list_api(request):
+    """Return message stream log as JSON."""
+    user = request.user if request.user.is_authenticated else None
+    user_filter = Q(user=user)
+    messages_qs = Message.objects.filter(user_filter)
+    if request.GET.get('filter') == 'review':
+        messages_qs = messages_qs.filter(
+            extracted_meetings__isnull=True, meeting_evidence__isnull=True,
+            review_dismissed_at__isnull=True,
+        )
+    messages_qs = messages_qs.distinct().order_by('-id')
+    total = messages_qs.count()
+    try:
+        before = int(request.GET.get('before', 0))
+    except (TypeError, ValueError):
+        before = 0
+    if before > 0:
+        messages_qs = messages_qs.filter(id__lt=before)
+    available = messages_qs.count()
+    try:
+        offset = max(0, int(request.GET.get('offset', 0)))
+    except (TypeError, ValueError):
+        offset = 0
+    messages = messages_qs.prefetch_related('extracted_meetings', 'meeting_evidence__meeting')[offset:offset + 50]
+    review_prefs = None
+    if request.GET.get('filter') == 'review' and user:
+        from cue.extractor.preferences import UserPreferences
+        pref = _get_or_create_user_prefs(user)
+        review_prefs = UserPreferences(pref.get_trigger_list(), pref.get_ignore_list(),
+                                       pref.auto_alarm, pref.reminder_minutes_before)
+
+    data = []
+    for msg in messages:
+        extracted = []
+        linked_meetings = {mtg.id: mtg for mtg in msg.extracted_meetings.all()}
+        for evidence in msg.meeting_evidence.all():
+            linked_meetings[evidence.meeting_id] = evidence.meeting
+        for mtg in linked_meetings.values():
+            extracted.append({
+                'id': mtg.id,
+                'title': mtg.title,
+                'starts_at_display': mtg.starts_at_display,
+                'event_status_display': mtg.event_status_display,
+                'keyword_display': mtg.keyword_display,
+                'keyword_theme': mtg.keyword_theme,
+                'status': mtg.status
+            })
+
+        review_details = msg.review_details or {}
+        if review_details.get('version') != 5 and not extracted and review_prefs:
+            from cue.extractor.meeting_parser import explain_review
+            review_details = explain_review(
+                '\n'.join(part for part in [msg.subject, msg.body] if part),
+                review_prefs, reference_time=msg.received_at_dt,
+            )
+            review_details['basis'] = 'current_rules'
+        data.append({
+            'id': msg.id,
+            'sender': msg.sender or 'Contact',
+            'group_name': msg.group_name,
+            'is_group': msg.is_group,
+            'source': msg.source,
+            'channel': msg.channel_display,
+            'body': msg.body,
+            'capture_status': msg.capture_status,
+            'capture_source': msg.capture_source,
+            'capture_checked_at': msg.capture_checked_at.isoformat() if msg.capture_checked_at else None,
+            'received_at': msg.received_at,
+            'received_at_display': msg.received_at_display,
+            'received_at_time_only': msg.received_at_time_only,
+            'received_at_relative': msg.received_at_relative,
+            'has_meeting': len(extracted) > 0,
+            'extracted_meetings': extracted,
+            'review_details': review_details if not extracted else {},
+        })
+    return JsonResponse({'messages': data, 'count': total, 'has_more': offset + len(data) < available})
+
+
+@csrf_exempt
+@require_POST
+def api_dismiss_review_message(request, message_id):
+    """Remove an unclassified message from the review queue, retaining its scan log."""
+    if not request.user.is_authenticated:
+        return JsonResponse({'error': 'Sign in to review messages.'}, status=401)
+    if request.headers.get('X-Requested-With') != 'XMLHttpRequest':
+        return JsonResponse({'error': 'Send a request from Cue.'}, status=400)
+    message = get_object_or_404(Message, id=message_id, user=request.user)
+    if message.extracted_meetings.exists() or message.meeting_evidence.exists():
+        return JsonResponse({'error': 'This message already has a meeting.'}, status=409)
+    if message.review_dismissed_at is None:
+        message.review_dismissed_at = timezone.now()
+        message.save(update_fields=['review_dismissed_at'])
+    return JsonResponse({'success': True, 'message_id': message_id})
+
+
+@csrf_exempt
+@transaction.atomic
+def api_history_approve_meeting(request, message_id):
+    """Turn one saved review message into a pending, user-checked meeting."""
+    if not request.user.is_authenticated:
+        return JsonResponse({'error': 'Sign in to review messages.'}, status=401)
+    if request.method not in ('GET', 'POST'):
+        return JsonResponse({'error': 'Method not allowed.'}, status=405)
+    if request.method == 'POST' and (
+        request.headers.get('X-Requested-With') != 'XMLHttpRequest'
+        or request.content_type != 'application/json'
+    ):
+        return JsonResponse({'error': 'Send a JSON request from Cue.'}, status=400)
+
+    message = get_object_or_404(
+        Message.objects.select_for_update(), id=message_id, user=request.user,
+    )
+    existing = message.extracted_meetings.order_by('id').first()
+    if not existing:
+        linked_evidence = message.meeting_evidence.select_related('meeting').order_by('id').first()
+        existing = linked_evidence.meeting if linked_evidence else None
+    if existing:
+        return JsonResponse({
+            'error': 'This message already has a meeting.', 'meeting_id': existing.id,
+        }, status=409)
+
+    full_text = '\n'.join(part for part in (message.subject, message.body) if part)
+    if request.method == 'GET':
+        from cue.extractor.date_parser import parse_datetime_range
+        from cue.extractor.meeting_parser import extract_location, suggest_review_title
+        from dashboard.services import local_now
+        pref = _get_or_create_user_prefs(request.user)
+        prefs = _to_user_preferences_obj(pref)
+        try:
+            start, _ = parse_datetime_range(
+                full_text, reference_time=message.received_at_dt or local_now(),
+            )
+        except (ValueError, OverflowError):
+            start = None
+        return JsonResponse({
+            'title': suggest_review_title(full_text, prefs),
+            'starts_at': start.strftime('%Y-%m-%dT%H:%M') if start else '',
+            'location': extract_location(full_text) or '',
+        })
+
+    data = _get_request_json(request)
+    if not isinstance(data, dict):
+        return JsonResponse({'error': 'Enter valid meeting details.'}, status=400)
+    title = data.get('title')
+    starts_at = data.get('starts_at')
+    location = data.get('location', '')
+    if not isinstance(title, str) or not title.strip() or len(title.strip()) > 500:
+        return JsonResponse({'error': 'Enter a meeting title (up to 500 characters).'}, status=400)
+    if not isinstance(starts_at, str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}', starts_at):
+        return JsonResponse({'error': 'Enter a valid meeting date and time.'}, status=400)
+    start = _to_naive_dt(starts_at)
+    if start is None:
+        return JsonResponse({'error': 'Enter a valid meeting date and time.'}, status=400)
+    from dashboard.services import local_now, queue_meeting_notification
+    now = local_now()
+    if start <= now:
+        return JsonResponse({'error': 'Choose a future meeting time.'}, status=400)
+    if not isinstance(location, str) or len(location.strip()) > 300:
+        return JsonResponse({'error': 'Location must be 300 characters or fewer.'}, status=400)
+
+    pref = _get_or_create_user_prefs(request.user)
+    meeting = Meeting.objects.create(
+        user=request.user, title=title.strip(), starts_at=start.isoformat(),
+        location=location.strip(), source=message.source,
+        original_message=full_text, status='pending', source_message=message,
+        created_at=now.isoformat(), match_status='manual',
+        reminder_tier=pref.default_reminder_tier,
+        custom_advance_interval=pref.default_custom_advance,
+        custom_same_day_interval=pref.default_custom_same_day,
+    )
+    MeetingEvidence.objects.create(
+        meeting=meeting, message=message, decision='manual',
+        extracted_title=meeting.title, extracted_starts_at=meeting.starts_at,
+        extracted_location=meeting.location or '',
+    )
+    queue_meeting_notification(meeting)
+    return JsonResponse({
+        'success': True, 'meeting_id': meeting.id, 'status': meeting.status,
+        'message': 'Meeting saved to Inbox for confirmation.',
+    }, status=201)
+
+
+@csrf_exempt
+def api_rules_view(request):
+    """REST API endpoint to get and update detection rules & keywords."""
+    user = request.user if (request.user and request.user.is_authenticated) else User.objects.first()
+    pref = _get_or_create_user_prefs(user)
+
+    if request.method == 'POST':
+        data = _get_request_json(request)
+        trigger_raw = data.get('trigger_keywords', '').strip()
+        ignore_raw = data.get('ignore_keywords', '').strip()
+        reminder = data.get('reminder_minutes') or data.get('reminder_minutes_before', '15')
+        default_tier = data.get('default_reminder_tier') or data.get('reminder_tier')
+        default_advance = data.get('default_custom_advance') or data.get('custom_advance_interval')
+        default_same_day = data.get('default_custom_same_day') or data.get('custom_same_day_interval')
+        auto_alarm = data.get('auto_alarm') in ['on', 'true', True]
+        sound_enabled = data.get('sound_enabled', True) in ['on', 'true', True]
+        alarm_sound = data.get('alarm_sound', pref.alarm_sound if pref else 'cue')
+        snooze_minutes = data.get('snooze_minutes', pref.snooze_minutes if pref else 5)
+        repeat_chime = data.get('repeat_chime', pref.repeat_chime if pref else True)
+        immersive_alarm = data.get('immersive_alarm', pref.immersive_alarm if pref else True)
+        if alarm_sound not in ('cue', 'soft', 'urgent'):
+            return JsonResponse({'success': False, 'error': 'Choose a valid alarm sound.'}, status=400)
+        if isinstance(snooze_minutes, bool) or str(snooze_minutes) not in ('5', '10', '15', '30'):
+            return JsonResponse({'success': False, 'error': 'Choose a valid snooze duration.'}, status=400)
+        if not isinstance(repeat_chime, bool) or not isinstance(immersive_alarm, bool):
+            return JsonResponse({'success': False, 'error': 'Invalid alarm display preference.'}, status=400)
+
+        if pref:
+            if trigger_raw:
+                pref.trigger_keywords = trigger_raw
+            if ignore_raw:
+                pref.ignore_keywords = ignore_raw
+            if default_tier:
+                pref.default_reminder_tier = default_tier
+            if default_advance is not None:
+                pref.default_custom_advance = default_advance
+            if default_same_day is not None:
+                pref.default_custom_same_day = default_same_day
+            try:
+                pref.reminder_minutes_before = int(reminder)
+            except ValueError:
+                pref.reminder_minutes_before = 15
+            pref.auto_alarm = auto_alarm
+            pref.sound_enabled = sound_enabled
+            pref.alarm_sound = alarm_sound
+            pref.snooze_minutes = int(snooze_minutes)
+            pref.repeat_chime = repeat_chime
+            pref.immersive_alarm = immersive_alarm
+            pref.save()
+
+        return JsonResponse({
+            'success': True,
+            'message': 'Rules and preferences saved!',
+            'preferences': {
+                'trigger_keywords': pref.trigger_keywords if pref else "",
+                'ignore_keywords': pref.ignore_keywords if pref else "",
+                'reminder_minutes_before': pref.reminder_minutes_before if pref else 15,
+                'default_reminder_tier': pref.default_reminder_tier if pref else 'standard',
+                'default_custom_advance': pref.default_custom_advance if pref else 'weekly',
+                'default_custom_same_day': pref.default_custom_same_day if pref else '2_hours',
+                'auto_alarm': pref.auto_alarm if pref else False,
+                'sound_enabled': pref.sound_enabled if pref else True,
+                'alarm_sound': pref.alarm_sound if pref else 'cue',
+                'snooze_minutes': pref.snooze_minutes if pref else 5,
+                'repeat_chime': pref.repeat_chime if pref else True,
+                'immersive_alarm': pref.immersive_alarm if pref else True,
+            }
+        })
+
+    return JsonResponse({
+        'trigger_keywords': pref.trigger_keywords if pref else "",
+        'ignore_keywords': pref.ignore_keywords if pref else "",
+        'reminder_minutes_before': pref.reminder_minutes_before if pref else 15,
+        'default_reminder_tier': pref.default_reminder_tier if pref else 'standard',
+        'default_custom_advance': pref.default_custom_advance if pref else 'weekly',
+        'default_custom_same_day': pref.default_custom_same_day if pref else '2_hours',
+        'auto_alarm': pref.auto_alarm if pref else False,
+        'sound_enabled': pref.sound_enabled if pref else True,
+        'alarm_sound': pref.alarm_sound if pref else 'cue',
+        'snooze_minutes': pref.snooze_minutes if pref else 5,
+        'repeat_chime': pref.repeat_chime if pref else True,
+        'immersive_alarm': pref.immersive_alarm if pref else True,
+    })
+
+
+@csrf_exempt
+def api_meeting_update_location(request, meeting_id):
+    """Update or specify physical or online location for a meeting."""
+    user = request.user if request.user.is_authenticated else None
+    user_filter = Q(user=user)
+    meeting = get_object_or_404(Meeting.objects.filter(user_filter), id=meeting_id)
+    data = _get_request_json(request)
+    new_loc = data.get('location', '').strip()
+    if new_loc != (meeting.location or ''):
+        if not meeting.is_edited:
+            meeting.original_title = meeting.title
+            meeting.original_starts_at = meeting.starts_at
+            meeting.original_location = meeting.location or ''
+        meeting.is_edited = True
+        meeting.review_outcome = 'corrected'
+    meeting.location = new_loc
+    meeting.save()
+    return JsonResponse({
+        'success': True,
+        'meeting_id': meeting.id,
+        'location': meeting.location,
+        'message': f'Location updated to "{meeting.location}"' if meeting.location else 'Location removed'
+    })
+
+
+@csrf_exempt
+def api_scan_text(request):
+    return quick_scan_message_view(request)
+
+
+def api_global_search(request):
+    """Global search across confirmed meetings, pending inbox items, and scan logs."""
+    q = request.GET.get('q', '').strip()
+    if not q:
+        return JsonResponse({
+            'query': '',
+            'total_count': 0,
+            'meetings': [],
+            'inbox': [],
+            'logs': []
+        })
+
+    user = request.user if (request.user and request.user.is_authenticated) else None
+    user_filter = Q(user=user)
+
+    # 1. Search Meetings (Confirmed & Upcoming)
+    meetings_qs = Meeting.objects.filter(user_filter, status='confirmed').filter(
+        Q(title__icontains=q) |
+        Q(location__icontains=q) |
+        Q(original_message__icontains=q) |
+        Q(source_message__sender__icontains=q)
+    ).order_by('-id')[:10]
+
+    meetings_data = []
+    for m in meetings_qs:
+        alarm = m.alarms.order_by('-id').first()
+        meetings_data.append({
+            'id': m.id,
+            'title': m.title,
+            'starts_at': m.starts_at,
+            'starts_at_display': m.starts_at_display,
+            'location': m.location or '',
+            'source': m.source,
+            'channel': m.channel_display,
+            'sender': m.sender,
+            'group': m.group,
+            'status': m.status,
+            'alarm_active': bool(alarm and alarm.triggered == 0) if alarm else False,
+            'reminder_tier_display': m.reminder_tier_display,
+        })
+
+    # 2. Search Inbox (Pending items)
+    inbox_qs = Meeting.objects.filter(user_filter, status='pending').filter(
+        Q(title__icontains=q) |
+        Q(location__icontains=q) |
+        Q(original_message__icontains=q) |
+        Q(source_message__sender__icontains=q)
+    ).order_by('-id')[:10]
+
+    inbox_data = []
+    for m in inbox_qs:
+        inbox_data.append({
+            'id': m.id,
+            'title': m.title,
+            'starts_at_display': m.starts_at_display,
+            'location': m.location or '',
+            'channel': m.channel_display,
+            'sender': m.sender,
+            'status': m.status,
+            'received_at': m.received_at,
+        })
+
+    # 3. Search Messages (Scan Logs)
+    logs_qs = Message.objects.filter(user_filter).filter(
+        Q(body__icontains=q) |
+        Q(sender__icontains=q) |
+        Q(source__icontains=q)
+    ).order_by('-id')[:10]
+
+    logs_data = []
+    for msg in logs_qs:
+        logs_data.append({
+            'id': msg.id,
+            'sender': msg.sender or 'Contact',
+            'group_name': msg.group_name,
+            'channel': msg.channel_display,
+            'body_snippet': msg.body[:120],
+            'received_at_display': msg.received_at_display,
+            'scanned_at_relative': msg.scanned_at_relative,
+        })
+
+    total_count = len(meetings_data) + len(inbox_data) + len(logs_data)
+
+    return JsonResponse({
+        'query': q,
+        'total_count': total_count,
+        'meetings': meetings_data,
+        'inbox': inbox_data,
+        'logs': logs_data,
+    })
+
+
+
+
+
+

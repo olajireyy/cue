@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "Cue — Meeting Reminders",
+  "short_name": "Cue",
+  "description": "Keep important events and reminders close.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f7f8f6",
+  "theme_color": "#101b2d",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Inbox", "url": "/inbox" },
+    { "name": "Schedule", "url": "/schedule" }
+  ]
+}

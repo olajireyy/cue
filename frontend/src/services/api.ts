@@ -1,0 +1,284 @@
+import {
+  DashboardStats,
+  Meeting,
+  Message,
+  Alarm,
+  DueAlarm,
+  WhatsAppStatus,
+  EmailAccount,
+  UserPreferences,
+  UserProfile,
+  GlobalSearchResult,
+} from '../types';
+
+let backendRetryAt = 0;
+const apiOrigin = (import.meta.env.VITE_CUE_API_ORIGIN || '').replace(/\/$/, '');
+
+async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
+  const method = (options.method || 'GET').toUpperCase();
+  if (method === 'GET' && Date.now() < backendRetryAt) {
+    throw new Error('Cue backend is offline. Start Cue with run_app.bat and retry.');
+  }
+  const defaultHeaders: Record<string, string> = {
+    'Accept': 'application/json',
+    'X-Requested-With': 'XMLHttpRequest',
+  };
+
+  if (options.body && typeof options.body === 'string') {
+    defaultHeaders['Content-Type'] = 'application/json';
+  }
+
+  const controller = new AbortController();
+  const timeout = url.startsWith('/api/whatsapp/')
+    ? window.setTimeout(() => controller.abort(), 15000) : undefined;
+  let response: Response;
+  try {
+    response = await fetch(`${apiOrigin}${url}`, {
+      ...options,
+      signal: options.signal || controller.signal,
+      credentials: 'include',
+      headers: { ...defaultHeaders, ...options.headers },
+    });
+  } catch {
+    if (method === 'GET') backendRetryAt = Date.now() + 30_000;
+    if (controller.signal.aborted) throw new Error('Cue did not respond. Check the backend and retry.');
+    throw new Error('Cue backend is offline. Start Cue with run_app.bat and retry.');
+  } finally {
+    if (timeout !== undefined) window.clearTimeout(timeout);
+  }
+
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    if (!response.ok) {
+      throw new Error(`Server returned status ${response.status}`);
+    }
+    throw new Error('Expected a JSON response from Cue. Check the backend connection or sign in again.');
+  }
+
+  const data = await response.json();
+  if (!response.ok) {
+    if (response.status === 503 && method === 'GET') backendRetryAt = Date.now() + 30_000;
+    throw new Error(data.message || data.error || `HTTP error ${response.status}`);
+  }
+  backendRetryAt = 0;
+  return data as T;
+}
+
+export const api = {
+  retryNow(): void {
+    backendRetryAt = 0;
+  },
+  // Auth
+  async getMe(): Promise<{ authenticated: boolean; user: UserProfile; preferences: UserPreferences }> {
+    return request('/api/auth/me/');
+  },
+  async login(credentials: { username: string; password: string }): Promise<{ success: boolean; user: UserProfile; message?: string }> {
+    return request('/api/auth/login/', {
+      method: 'POST',
+      body: JSON.stringify(credentials),
+    });
+  },
+  async register(data: { full_name?: string; username: string; email: string; password: string }): Promise<{ success: boolean; user: UserProfile; message?: string }> {
+    return request('/api/auth/register/', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+  async logout(): Promise<{ success: boolean }> {
+    return request('/api/auth/logout/', { method: 'POST' });
+  },
+
+  // Dashboard Stats
+  async getDashboardStats(): Promise<DashboardStats> {
+    return request<DashboardStats>('/api/dashboard/stats/');
+  },
+  async getInboxCount(): Promise<{ pending_count: number; needs_review_count: number }> {
+    return request('/api/inbox/count/');
+  },
+
+  // Inbox
+  async getInbox(before?: number): Promise<{ meetings: Meeting[]; count: number; has_more: boolean }> {
+    return request(before ? `/api/inbox/?before=${before}` : '/api/inbox/');
+  },
+  async confirmMeeting(meetingId: number, location?: string): Promise<{ status: string; message: string; meeting_id: number }> {
+    return request<{ status: string; message: string; meeting_id: number }>(`/api/inbox/confirm/${meetingId}/`, {
+      method: 'POST',
+      body: location !== undefined ? JSON.stringify({ location }) : undefined,
+    });
+  },
+  async updateMeetingLocation(meetingId: number, location: string): Promise<{ success: boolean; meeting_id: number; location: string; message: string }> {
+    return request(`/api/meeting/location/${meetingId}/`, {
+      method: 'POST',
+      body: JSON.stringify({ location }),
+    });
+  },
+  async dismissMeeting(meetingId: number): Promise<{ status: string; message: string; meeting_id: number }> {
+    return request<{ status: string; message: string; meeting_id: number }>(`/api/inbox/dismiss/${meetingId}/`, {
+      method: 'POST',
+    });
+  },
+  async mergeMeeting(meetingId: number): Promise<{ success: boolean; status: string; message: string; meeting_id: number }> {
+    return request(`/api/inbox/merge/${meetingId}/`, { method: 'POST' });
+  },
+
+  // Schedule & Upcoming
+  async getUpcoming(after?: Pick<Meeting, 'starts_at' | 'id'>): Promise<{ meetings: Meeting[]; count: number; has_more: boolean }> {
+    return request(after ? `/api/upcoming/?after_start=${encodeURIComponent(after.starts_at)}&after_id=${after.id}` : '/api/upcoming/');
+  },
+  async editMeeting(meetingId: number, data: {
+    title?: string;
+    starts_at?: string;
+    location?: string;
+    reminder_minutes?: number;
+    reminder_tier?: string;
+    custom_advance_interval?: string;
+    custom_same_day_interval?: string;
+  }): Promise<{ success: boolean; meeting_id: number; message: string }> {
+    return request(`/api/meeting/edit/${meetingId}/`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+  async deleteMeeting(meetingId: number): Promise<{ success: boolean; meeting_id: number; message: string }> {
+    return request(`/api/meeting/delete/${meetingId}/`, {
+      method: 'POST',
+    });
+  },
+
+  // Alarms
+  async getAlarms(): Promise<{ alarms: Alarm[]; count: number }> {
+    return request<{ alarms: Alarm[]; count: number }>('/api/alarms/');
+  },
+  async toggleAlarm(alarmId: number): Promise<{ success: boolean; alarm_id: number; triggered: boolean; message: string }> {
+    return request(`/api/alarms/toggle/${alarmId}/`, { method: 'POST' });
+  },
+  async getDueAlarms(): Promise<{ due_alarms: DueAlarm[]; sound_enabled?: boolean; alarm_sound?: 'cue' | 'soft' | 'urgent'; snooze_minutes?: 5 | 10 | 15 | 30; repeat_chime?: boolean; immersive_alarm?: boolean }> {
+    return request('/api/alarms/due/');
+  },
+  async dismissAlarm(alarmId: number): Promise<{ success: boolean; alarm_id: number }> {
+    return request(`/api/alarms/dismiss/${alarmId}/`, { method: 'POST' });
+  },
+  async snoozeAlarm(alarmId: number, minutes = 5): Promise<{ success: boolean; alarm_id: number; snoozed_to: string }> {
+    return request(`/api/alarms/snooze/${alarmId}/`, {
+      method: 'POST',
+      body: JSON.stringify({ minutes }),
+    });
+  },
+
+  // Web Push
+  async getPushConfig(): Promise<{ supported: boolean; public_key: string; subscription_count: number }> {
+    return request('/api/push/config/');
+  },
+  async savePushSubscription(subscription: PushSubscriptionJSON): Promise<{ success: boolean }> {
+    return request('/api/push/subscribe/', {
+      method: 'POST',
+      body: JSON.stringify(subscription),
+    });
+  },
+  async removePushSubscription(endpoint: string): Promise<{ success: boolean }> {
+    return request('/api/push/unsubscribe/', {
+      method: 'POST',
+      body: JSON.stringify({ endpoint }),
+    });
+  },
+  async registerNativeDevice(platform: 'ios' | 'android', token: string): Promise<void> {
+    await request('/api/native/register/', { method: 'POST', body: JSON.stringify({ platform, token }) });
+  },
+  async syncNativeDevice(token: string, scheduled_alarms: Record<string, string>): Promise<void> {
+    await request('/api/native/sync/', { method: 'POST', body: JSON.stringify({ token, scheduled_alarms }) });
+  },
+  async unregisterNativeDevice(token: string): Promise<void> {
+    await request('/api/native/unregister/', { method: 'POST', body: JSON.stringify({ token }) });
+  },
+
+  // History
+  async getHistory(reviewOnly = false, before?: number): Promise<{ messages: Message[]; count: number; has_more: boolean }> {
+    const params = new URLSearchParams();
+    if (reviewOnly) params.set('filter', 'review');
+    if (before) params.set('before', String(before));
+    const query = params.toString();
+    return request(`/api/history/${query ? `?${query}` : ''}`);
+  },
+  async getReviewProposal(messageId: number): Promise<{ title: string; starts_at: string; location: string }> {
+    return request(`/api/history/${messageId}/approve-meeting/`);
+  },
+  async approveReviewMessage(messageId: number, details: { title: string; starts_at: string; location: string }): Promise<{ success: boolean; meeting_id: number; status: string; message: string }> {
+    return request(`/api/history/${messageId}/approve-meeting/`, {
+      method: 'POST',
+      body: JSON.stringify(details),
+    });
+  },
+  async dismissReviewMessage(messageId: number): Promise<{ success: boolean; message_id: number }> {
+    return request(`/api/history/${messageId}/dismiss-review/`, { method: 'POST' });
+  },
+  async clearHistory(): Promise<{ success: boolean; deleted_count: number; message: string }> {
+    return request('/api/history/clear/', { method: 'POST' });
+  },
+  async deleteMessage(messageId: number): Promise<{ success: boolean; message_id: number; message: string }> {
+    return request(`/api/history/delete/${messageId}/`, { method: 'POST' });
+  },
+
+  // Rules & Settings
+  async getRules(): Promise<UserPreferences> {
+    return request<UserPreferences>('/api/rules/');
+  },
+  async updateRules(prefs: Partial<UserPreferences>): Promise<{ success: boolean; message: string; preferences: UserPreferences }> {
+    return request('/api/rules/', {
+      method: 'POST',
+      body: JSON.stringify(prefs),
+    });
+  },
+  async resetAllData(): Promise<{ success: boolean; deleted_messages: number; deleted_meetings: number; deleted_alarms: number; message: string }> {
+    return request('/api/settings/reset-all/', { method: 'POST' });
+  },
+
+  // WhatsApp
+  async getWhatsAppStatus(): Promise<WhatsAppStatus> {
+    return request<WhatsAppStatus>('/api/whatsapp/status/');
+  },
+  async connectWhatsApp(): Promise<{ status: string; message: string; success?: boolean; request_id?: string }> {
+    return request('/api/whatsapp/connect/', { method: 'POST' });
+  },
+  async restartWhatsApp(): Promise<{ status: string; message: string; success?: boolean; request_id?: string }> {
+    return request('/api/whatsapp/restart/', { method: 'POST' });
+  },
+  async requestWhatsAppPairCode(phoneNumber: string, country: { countryIso?: string; countryName?: string; dialCode?: string; nationalNumber?: string } = {}): Promise<{ status: string; message: string; phone?: string; success?: boolean; request_id?: string }> {
+    return request('/api/whatsapp/pair-code/', {
+      method: 'POST',
+      body: JSON.stringify({ phone_number: phoneNumber, country_iso: country.countryIso, country_name: country.countryName, country_calling_code: country.dialCode, national_number: country.nationalNumber }),
+    });
+  },
+  async disconnectWhatsApp(): Promise<{ status: string; message: string; success?: boolean; request_id?: string }> {
+    return request('/api/whatsapp/disconnect/', { method: 'POST' });
+  },
+
+  // Email
+  async getEmailAccounts(): Promise<{ accounts: EmailAccount[]; count: number }> {
+    return request<{ accounts: EmailAccount[]; count: number }>('/api/email/accounts/');
+  },
+  async authEmail(data: { name?: string; host: string; port?: number; email: string; password: string }): Promise<{ success: boolean; message: string; account?: EmailAccount }> {
+    return request('/api/email/auth/', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+  async scanEmailNow(): Promise<{ success: boolean; found_count: number; message: string }> {
+    return request('/api/email/scan/', { method: 'POST' });
+  },
+  async deleteEmailAccount(accountId: number): Promise<{ success: boolean; account_id: number; message: string }> {
+    return request(`/api/email/accounts/${accountId}/delete/`, { method: 'POST' });
+  },
+
+  // Text Ingestion / Direct Scan
+  async scanText(text: string, senderName = 'Direct Ingest'): Promise<{ success: boolean; extracted_count: number; meetings: Meeting[]; message?: string }> {
+    return request('/scan/message/', {
+      method: 'POST',
+      body: JSON.stringify({ message_text: text, sender_name: senderName }),
+    });
+  },
+
+  // Global Unified Search
+  async searchGlobal(query: string): Promise<GlobalSearchResult> {
+    return request<GlobalSearchResult>(`/api/search/?q=${encodeURIComponent(query)}`);
+  },
+};

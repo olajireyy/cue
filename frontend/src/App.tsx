@@ -1,0 +1,192 @@
+import React, { lazy, Suspense, useState, useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { Sidebar, MobileNavigation, MobileMoreSheet } from './components/Sidebar';
+import { Topbar } from './components/Topbar';
+import { ToastContainer } from './components/ToastContainer';
+import { AlarmModal } from './components/AlarmModal';
+import { ProtectedRoute } from './components/ProtectedRoute';
+import { Onboarding } from './components/Onboarding';
+import { ToastProvider } from './hooks/useToast';
+import { AuthProvider, useAuth } from './hooks/useAuth';
+import { useAlarms } from './hooks/useAlarms';
+import { useWhatsAppStatus } from './hooks/useWhatsAppStatus';
+import { api } from './services/api';
+import { startNativeAlarmSync } from './services/nativeAlarms';
+
+const LoginPage = lazy(() => import('./pages/LoginPage').then((module) => ({ default: module.LoginPage })));
+const RegisterPage = lazy(() => import('./pages/RegisterPage').then((module) => ({ default: module.RegisterPage })));
+const DashboardPage = lazy(() => import('./pages/DashboardPage').then((module) => ({ default: module.DashboardPage })));
+const InboxPage = lazy(() => import('./pages/InboxPage').then((module) => ({ default: module.InboxPage })));
+const SchedulePage = lazy(() => import('./pages/SchedulePage').then((module) => ({ default: module.SchedulePage })));
+const HistoryPage = lazy(() => import('./pages/HistoryPage').then((module) => ({ default: module.HistoryPage })));
+const RulesPage = lazy(() => import('./pages/RulesPage').then((module) => ({ default: module.RulesPage })));
+const IntegrationsPage = lazy(() => import('./pages/IntegrationsPage').then((module) => ({ default: module.IntegrationsPage })));
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((module) => ({ default: module.SettingsPage })));
+
+const PageLoader = () => <div className="grid min-h-[45vh] place-items-center text-sm font-bold text-slate-400">Loading Cue…</div>;
+
+const AppLayout: React.FC = () => {
+  const { pathname } = useLocation();
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(() => localStorage.getItem('cue:desktop-sidebar') !== 'closed');
+  const [pendingCount, setPendingCount] = useState(0);
+  const [reviewCount, setReviewCount] = useState(0);
+  const [backendOnline, setBackendOnline] = useState(true);
+  const [emailConnected, setEmailConnected] = useState(false);
+
+  const { user, logout } = useAuth();
+  // Global Alarms hook & listener
+  const { activeDueAlarm, alarmOptions, dismissDueAlarm, snoozeDueAlarm, previewAlarm } = useAlarms();
+  // Global WhatsApp status hook for Topbar badge
+  const { status: waStatus } = useWhatsAppStatus();
+  const usesCompactPageGutter = ['/rules', '/integrations', '/settings'].includes(pathname);
+
+  useEffect(() => {
+    localStorage.setItem('cue:desktop-sidebar', desktopSidebarOpen ? 'open' : 'closed');
+  }, [desktopSidebarOpen]);
+
+  useEffect(() => {
+    let disposed = false;
+    let stop = () => {};
+    void startNativeAlarmSync().then((cleanup) => { if (disposed) cleanup(); else stop = cleanup; }).catch((error) => console.warn('Native alarm sync unavailable:', error));
+    return () => { disposed = true; stop(); };
+  }, []);
+
+  useEffect(() => {
+    if (!mobileMoreOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileMoreOpen(false);
+    };
+    const handleResize = () => {
+      if (window.matchMedia('(min-width: 768px)').matches) setMobileMoreOpen(false);
+    };
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', handleResize);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', handleResize);
+    };
+  }, [mobileMoreOpen]);
+
+  // Load pending count periodically
+  useEffect(() => {
+    const updateInboxCount = () => {
+      api
+        .getInboxCount()
+        .then((res) => {
+          setPendingCount(res.pending_count);
+          setReviewCount(res.needs_review_count);
+          setBackendOnline(true);
+        })
+        .catch(() => setBackendOnline(false));
+      api
+        .getEmailAccounts()
+        .then((res) => setEmailConnected(res.accounts.some((account) => account.is_active)))
+        .catch(() => {});
+    };
+
+    updateInboxCount();
+    const interval = setInterval(updateInboxCount, 6000);
+    window.addEventListener('cue:counts-changed', updateInboxCount);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('cue:counts-changed', updateInboxCount);
+    };
+  }, []);
+
+  return (
+    <div className="flex min-h-[100dvh] bg-[#f7f8f6] font-sans text-slate-900">
+      {/* Sidebar Navigation */}
+      <Sidebar
+        desktopOpen={desktopSidebarOpen}
+        onToggleDesktop={() => setDesktopSidebarOpen((open) => !open)}
+        pendingCount={pendingCount + reviewCount}
+        user={user || undefined}
+        onLogout={logout}
+      />
+
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col min-w-0">
+        <Topbar
+          whatsappStatus={waStatus}
+          emailConnected={emailConnected}
+          pendingCount={pendingCount + reviewCount}
+          backendOnline={backendOnline}
+        />
+
+        <main className={`cue-mobile-main w-full flex-1 py-5 sm:py-6 xl:py-8 ${
+          usesCompactPageGutter
+            ? 'px-4 sm:px-6 lg:px-10 xl:px-12'
+            : 'px-5 sm:px-8 lg:px-12 xl:px-16 2xl:px-20'
+        }`}>
+          <Routes>
+            <Route path="/" element={<DashboardPage />} />
+            <Route path="/inbox" element={<InboxPage pendingCount={pendingCount} reviewCount={reviewCount} />} />
+            <Route path="/schedule" element={<SchedulePage />} />
+            <Route path="/upcoming" element={<Navigate to="/schedule" replace />} />
+            <Route path="/alarms" element={<Navigate to="/schedule" replace />} />
+            <Route path="/logs" element={<HistoryPage />} />
+            <Route path="/history" element={<Navigate to="/logs" replace />} />
+            <Route path="/rules" element={<RulesPage />} />
+            <Route path="/integrations" element={<IntegrationsPage />} />
+            <Route path="/settings" element={<SettingsPage onPreviewAlarm={previewAlarm} />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </main>
+      </div>
+
+      <MobileNavigation pendingCount={pendingCount + reviewCount} moreOpen={mobileMoreOpen} onMore={() => setMobileMoreOpen((open) => !open)} />
+      <MobileMoreSheet open={mobileMoreOpen} onClose={() => setMobileMoreOpen(false)} user={user || undefined} onLogout={logout} />
+
+      <Onboarding
+        user={user || undefined}
+        whatsappConnected={waStatus.connected}
+        emailConnected={emailConnected}
+      />
+
+      {/* Live Audio Alarm Modal */}
+      <AlarmModal
+        alarm={activeDueAlarm}
+        options={alarmOptions}
+        onDismiss={dismissDueAlarm}
+        onSnooze={snoozeDueAlarm}
+      />
+
+      {/* Floating Notifications */}
+      <ToastContainer />
+    </div>
+  );
+};
+
+export const App: React.FC = () => {
+  return (
+    <ToastProvider>
+      <AuthProvider>
+        <BrowserRouter>
+          <Suspense fallback={<PageLoader />}>
+            <Routes>
+              {/* Public Auth Routes */}
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<RegisterPage />} />
+
+              {/* Protected Dashboard & App Routes */}
+              <Route
+                path="/*"
+                element={
+                  <ProtectedRoute>
+                    <AppLayout />
+                  </ProtectedRoute>
+                }
+              />
+            </Routes>
+          </Suspense>
+        </BrowserRouter>
+      </AuthProvider>
+    </ToastProvider>
+  );
+};
+
+export default App;
