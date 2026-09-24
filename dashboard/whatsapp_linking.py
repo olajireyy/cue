@@ -12,7 +12,6 @@ import uuid
 from dashboard.worker_lock import worker_lock
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = Path(os.getenv('CUE_DATA_DIR', BASE_DIR)).resolve()
 START_TIMEOUT, LINK_TIMEOUT, ARTIFACT_TTL = 20, 90, 75
 
 
@@ -25,7 +24,9 @@ class LinkingError(Exception):
 def session_path(user_id):
     if isinstance(user_id, bool) or not str(user_id).isdigit() or int(user_id) < 1:
         raise ValueError('A valid user ID is required.')
-    root = DATA_DIR
+    # Resolve this per call so tests can isolate BASE_DIR and production can
+    # mount durable state through CUE_DATA_DIR.
+    root = Path(os.getenv('CUE_DATA_DIR') or BASE_DIR).resolve()
     root.mkdir(parents=True, exist_ok=True)
     path = root / f'whatsapp_session_{int(user_id)}'
     if path.is_symlink() or path.resolve().parent != root:

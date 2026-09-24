@@ -2,9 +2,9 @@ from datetime import datetime, timedelta, timezone as dt_timezone
 import json
 from io import StringIO
 from unittest.mock import patch
-from pathlib import Path
-from tempfile import TemporaryDirectory
+import uuid
 
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.management import call_command, CommandError
 from django.test import SimpleTestCase, TestCase, override_settings
@@ -20,14 +20,16 @@ from dashboard.worker_lock import worker_lock
 
 class WorkerLockTests(SimpleTestCase):
     def test_second_worker_excluded_and_lock_released(self):
-        with TemporaryDirectory() as directory:
-            path = Path(directory) / 'worker.lock'
-            with worker_lock(path) as first:
-                self.assertTrue(first)
-                with worker_lock(path) as second:
-                    self.assertFalse(second)
-            with worker_lock(path) as restarted:
-                self.assertTrue(restarted)
+        # Inherit workspace ACLs; private Windows temp directories can exclude
+        # sandboxed test processes before the lock code itself is exercised.
+        path = settings.BASE_DIR / f'.worker-lock-test-{uuid.uuid4().hex}'
+        self.addCleanup(path.unlink, missing_ok=True)
+        with worker_lock(path) as first:
+            self.assertTrue(first)
+            with worker_lock(path) as second:
+                self.assertFalse(second)
+        with worker_lock(path) as restarted:
+            self.assertTrue(restarted)
 
 
 @override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher'])

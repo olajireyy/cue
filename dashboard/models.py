@@ -646,8 +646,9 @@ class MeetingNotification(models.Model):
 
     @property
     def interval_display(self):
-        if self.meeting and self.meeting.starts_at_dt and self.remind_at_dt:
-            diff_mins = int((self.meeting.starts_at_dt - self.remind_at_dt).total_seconds() / 60)
+        alarm = self.meeting.alarms.order_by('remind_at', 'id').first() if self.meeting_id else None
+        if self.meeting and alarm and self.meeting.starts_at_dt and alarm.remind_at_dt:
+            diff_mins = int((self.meeting.starts_at_dt - alarm.remind_at_dt).total_seconds() / 60)
             if diff_mins >= 0:
                 return format_reminder_interval(diff_mins)
         return "15m before"
