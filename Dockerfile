@@ -13,16 +13,17 @@ FROM python:3.12-slim-bookworm AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
+    PIP_DEFAULT_TIMEOUT=300 \
     CUE_SERVE_FRONTEND=1 \
     CUE_DATA_DIR=/data \
     CUE_CHROMIUM_PATH=/usr/bin/chromium
 
 WORKDIR /app
 COPY requirements.txt ./
-RUN apt-get update \
+RUN apt-get -o Acquire::Retries=5 update \
     && apt-get install -y --no-install-recommends chromium \
-    && rm -rf /var/lib/apt/lists/* \
-    && pip install --no-cache-dir -r requirements.txt
+    && rm -rf /var/lib/apt/lists/*
+RUN pip install --retries 10 --no-cache-dir -r requirements.txt
 
 COPY . .
 COPY --from=frontend-build /app/frontend/dist /app/frontend/dist
