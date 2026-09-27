@@ -180,7 +180,11 @@ def get_whatsapp_status(user_id):
             return False
     if not connected:
         if not running:
-            if mode in ('qr', 'pair', 'restart') and 0 <= operation_age < START_TIMEOUT and status not in ('error', 'disconnected'):
+            if status == 'error' and detail:
+                # Preserve the worker's actual browser failure so the UI and
+                # Render logs point to the real cause instead of a generic retry.
+                pass
+            elif mode in ('qr', 'pair', 'restart') and 0 <= operation_age < START_TIMEOUT and status not in ('error', 'disconnected'):
                 status, detail = 'initializing', 'Starting WhatsApp…'
             elif mode in ('qr', 'pair', 'restart'):
                 status, detail = 'error', 'WhatsApp could not start or has stopped. Try again.'
