@@ -53,6 +53,7 @@ CONNECTED_FLAG = os.path.join(SESSION_DIR, "connected.flag")
 PHONE_REQUEST_FILE = os.path.join(SESSION_DIR, "phone_request.txt")
 STATUS_FILE = os.path.join(SESSION_DIR, "status.json")
 HEARTBEAT_FILE = os.path.join(SESSION_DIR, "heartbeat.txt")
+_LAST_QR_PAYLOAD = None
 
 
 def has_saved_session(user_data_dir: str) -> bool:
@@ -92,6 +93,7 @@ def update_status(status: str, detail: str = ""):
 
 def save_live_qr(page, qr_canvas) -> bool:
     """Persist the current WhatsApp QR without relying on a canvas screenshot."""
+    global _LAST_QR_PAYLOAD
     temporary = QR_PATH + ".tmp"
     try:
         container = page.locator(
@@ -99,11 +101,15 @@ def save_live_qr(page, qr_canvas) -> bool:
         )
         payload = container.first.get_attribute('data-ref') if container.count() else None
         if payload:
+            if payload == _LAST_QR_PAYLOAD and Path(QR_PATH).exists():
+                Path(QR_PATH).touch()
+                return True
             image = qrcode.make(payload)
             image.save(temporary, format='PNG')
         else:
             qr_canvas.first.screenshot(path=temporary, type='png')
         os.replace(temporary, QR_PATH)
+        _LAST_QR_PAYLOAD = payload
         print("[WHATSAPP DAEMON] Live QR code ready.", flush=True)
         return True
     except Exception as exc:
@@ -319,7 +325,7 @@ def _run_single_session():
                 user_data_dir=USER_DATA_DIR,
                 headless=True,
                 user_agent=chromium_user_agent(chromium_path),
-                viewport={"width": 1280, "height": 800},
+                viewport={"width": 1024, "height": 700},
                 args=[
                     "--disable-blink-features=AutomationControlled",
                     "--no-sandbox",
@@ -331,11 +337,21 @@ def _run_single_session():
                     "--disable-translate",
                     "--disable-component-update",
                     "--disable-crash-reporter",
+                    "--disable-breakpad",
+                    "--disable-default-apps",
+                    "--disable-domain-reliability",
+                    "--disable-notifications",
+                    "--disable-print-preview",
+                    "--disable-speech-api",
+                    "--disable-software-rasterizer",
+                    "--disk-cache-size=1048576",
+                    "--media-cache-size=1048576",
+                    "--js-flags=--max-old-space-size=160",
                     "--renderer-process-limit=1",
                     "--disable-background-timer-throttling",
                     "--disable-backgrounding-occluded-windows",
                     "--disable-renderer-backgrounding",
-                    "--disable-features=CalculateNativeWinOcclusion,IntensiveWakeUpThrottling,ThrottleDisplayableJavascript",
+                    "--disable-features=BackForwardCache,CalculateNativeWinOcclusion,InterestFeedContentSuggestions,IntensiveWakeUpThrottling,MediaRouter,OptimizationHints,Translate,ThrottleDisplayableJavascript",
                     "--no-first-run",
                     "--no-default-browser-check",
                     "--disable-infobars",

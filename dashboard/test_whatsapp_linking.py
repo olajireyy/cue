@@ -223,6 +223,8 @@ class LinkingSessionTests(TestCase):
         self.assertIn('chromium_user_agent(chromium_path)', code)
         self.assertIn('canvas[aria-label*="QR code" i]', code)
         self.assertIn("qrcode.make(payload)", code)
+        self.assertIn('"--js-flags=--max-old-space-size=160"', code)
+        self.assertIn('"--renderer-process-limit=1"', code)
 
 
 @override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher'])
