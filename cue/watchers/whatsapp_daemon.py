@@ -19,6 +19,7 @@ import time
 import json
 import hashlib
 import subprocess
+import qrcode
 from datetime import datetime
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -87,6 +88,31 @@ def update_status(status: str, detail: str = ""):
         'updated_at': datetime.now().isoformat(),
     })
     write_heartbeat()
+
+
+def save_live_qr(page, qr_canvas) -> bool:
+    """Persist the current WhatsApp QR without relying on a canvas screenshot."""
+    temporary = QR_PATH + ".tmp"
+    try:
+        container = page.locator(
+            '[data-testid="link-device-qr-code"][data-ref], div[data-ref]:has(canvas[aria-label*="QR code" i])'
+        )
+        payload = container.first.get_attribute('data-ref') if container.count() else None
+        if payload:
+            image = qrcode.make(payload)
+            image.save(temporary, format='PNG')
+        else:
+            qr_canvas.first.screenshot(path=temporary, type='png')
+        os.replace(temporary, QR_PATH)
+        print("[WHATSAPP DAEMON] Live QR code ready.", flush=True)
+        return True
+    except Exception as exc:
+        try:
+            Path(temporary).unlink(missing_ok=True)
+        except OSError:
+            pass
+        print(f"[WHATSAPP DAEMON] Could not save QR code: {type(exc).__name__}: {exc}", flush=True)
+        return False
 
 
 def click_first_with_dom(locator) -> bool:
@@ -828,14 +854,13 @@ def _run_single_session():
                 except Exception:
                     pass
 
-                # If QR canvas is present, take screenshot and save to both session dirs
+                # Prefer WhatsApp's live data-ref payload. Canvas screenshots can
+                # fail in headless Chromium even while the QR is visible.
                 if qr_present:
-                    try:
-                        qr_canvas.first.screenshot(path=QR_PATH + ".tmp", type="png")
-                        os.replace(QR_PATH + ".tmp", QR_PATH)
+                    if save_live_qr(page, qr_canvas):
                         update_status("qr_ready", "QR Code ready to scan")
-                    except Exception:
-                        pass
+                    else:
+                        update_status("qr_ready", "Generating live QR code...")
                 else:
                     update_status("qr_ready", "Generating live QR code...")
 

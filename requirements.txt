@@ -10,4 +10,5 @@ gunicorn>=23,<24
 whitenoise>=6.8,<7
 psycopg[binary]>=3.2,<4
 cryptography>=43,<51
+qrcode>=7.4,<9
 

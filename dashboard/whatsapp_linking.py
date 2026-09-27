@@ -289,6 +289,23 @@ def link_session(user_id, action, phone=None, pairing=None):
     with worker_lock(path / 'control.lock') as acquired:
         if not acquired:
             raise LinkingError('Another linking action is in progress. Please wait.', 409)
+        # A live login browser can accept a phone-pairing request directly.
+        # Restarting it here caused the healthy worker to time out during
+        # shutdown and returned HTTP 409 to the user.
+        if action == 'pair' and _daemon_running(path) and not (path / 'stop.flag').exists():
+            request_id = uuid.uuid4().hex
+            write_json(path / 'operation.json', dict(
+                mode=action, timestamp=time.time(), request_id=request_id,
+            ))
+            (path / 'pair_code.txt').unlink(missing_ok=True)
+            write_json(path / 'phone_request.txt', pairing)
+            write_json(path / 'status.json', dict(
+                status='pairing_requested',
+                detail='Requesting a code for your submitted phone number…',
+                timestamp=time.time(),
+            ))
+            return dict(success=True, status='starting', request_id=request_id,
+                        message='Pairing request accepted.')
         remote_unlinked = _request_remote_logout(path) if action == 'disconnect' else None
         _stop(path)
         transient_files = ['qr_code.png', 'pair_code.txt', 'phone_request.txt', 'heartbeat.txt', 'daemon.pid', 'daemon.started',

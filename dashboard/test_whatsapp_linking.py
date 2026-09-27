@@ -143,6 +143,22 @@ class LinkingSessionTests(TestCase):
         self.assertFalse((self.root / 'whatsapp_session').exists())
         self.assertFalse((self.root / 'whatsapp_session_1').exists())
 
+    def test_pair_request_reuses_running_worker(self):
+        (self.path / 'daemon.pid').write_text('123')
+        pairing = {
+            'country_iso': 'NG', 'country_name': 'Nigeria',
+            'country_calling_code': '234', 'national_number': '8012345678',
+        }
+        with patch.object(linking, '_daemon_running', return_value=True), \
+             patch.object(linking, '_stop') as stop, \
+             patch.object(linking.subprocess, 'Popen') as start:
+            result = linking.link_session(2, 'pair', '+2348012345678', pairing)
+        self.assertEqual(result['status'], 'starting')
+        self.assertEqual(linking.read_json(self.path / 'operation.json')['mode'], 'pair')
+        self.assertEqual(linking.read_json(self.path / 'phone_request.txt')['phone'], '+2348012345678')
+        stop.assert_not_called()
+        start.assert_not_called()
+
     def test_restart_preserves_saved_login_and_reports_restoring(self):
         profile = self.path / 'user_data/Default'
         profile.mkdir(parents=True)
@@ -206,6 +222,7 @@ class LinkingSessionTests(TestCase):
         self.assertIn('import subprocess', code)
         self.assertIn('chromium_user_agent(chromium_path)', code)
         self.assertIn('canvas[aria-label*="QR code" i]', code)
+        self.assertIn("qrcode.make(payload)", code)
 
 
 @override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher'])
