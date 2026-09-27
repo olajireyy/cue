@@ -322,17 +322,24 @@ def link_session(user_id, action, phone=None, pairing=None):
             write_json(path / 'phone_request.txt', pairing)
         script = Path(BASE_DIR) / 'cue' / 'watchers' / 'whatsapp_daemon.py'
         try:
-            with (path / 'daemon.log').open('a', encoding='utf-8') as log:
-                options = dict(cwd=str(BASE_DIR), stdout=log, stderr=log)
-                if os.name == 'nt':
-                    options['creationflags'] = subprocess.CREATE_NO_WINDOW
-                else:
-                    options['start_new_session'] = True
-                child = subprocess.Popen([sys.executable, '-u', str(script), str(user_id)], **options)
+            log = None
+            if os.getenv('CUE_WHATSAPP_LOG_STDOUT', '0') != '1':
+                log = (path / 'daemon.log').open('a', encoding='utf-8')
+            options = dict(cwd=str(BASE_DIR), stdout=log, stderr=subprocess.STDOUT)
+            if os.name == 'nt':
+                options['creationflags'] = subprocess.CREATE_NO_WINDOW
+            else:
+                options['start_new_session'] = True
+            print(f'[WHATSAPP] Starting browser worker for user id={user_id}.', flush=True)
+            child = subprocess.Popen([sys.executable, '-u', str(script), str(user_id)], **options)
+            if log:
+                log.close()
             write_process_record(path / 'daemon.pid', child.pid)
             if child.poll() is not None:
                 raise OSError('Worker exited during startup.')
         except OSError as exc:
+            if 'log' in locals() and log and not log.closed:
+                log.close()
             write_json(path / 'status.json', dict(status='error', detail='Could not start WhatsApp.'))
             raise LinkingError('Could not start WhatsApp. Check the worker log and retry.') from exc
         return dict(success=True, status='starting', request_id=request_id,

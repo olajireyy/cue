@@ -13,11 +13,14 @@ import {
 
 let backendRetryAt = 0;
 const apiOrigin = (import.meta.env.VITE_CUE_API_ORIGIN || '').replace(/\/$/, '');
+const backendUnavailableMessage = () => ['localhost', '127.0.0.1'].includes(window.location.hostname)
+  ? 'Cue backend is offline. Start Cue with run_app.bat and retry.'
+  : 'Cue is restarting or temporarily unavailable. Wait a moment and retry.';
 
 async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   const method = (options.method || 'GET').toUpperCase();
   if (method === 'GET' && Date.now() < backendRetryAt) {
-    throw new Error('Cue backend is offline. Start Cue with run_app.bat and retry.');
+    throw new Error(backendUnavailableMessage());
   }
   const defaultHeaders: Record<string, string> = {
     'Accept': 'application/json',
@@ -42,7 +45,7 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   } catch {
     if (method === 'GET') backendRetryAt = Date.now() + 30_000;
     if (controller.signal.aborted) throw new Error('Cue did not respond. Check the backend and retry.');
-    throw new Error('Cue backend is offline. Start Cue with run_app.bat and retry.');
+    throw new Error(backendUnavailableMessage());
   } finally {
     if (timeout !== undefined) window.clearTimeout(timeout);
   }
