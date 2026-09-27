@@ -114,13 +114,17 @@ class PreferenceKeyword(models.Model):
 
 
 class EmailAccount(models.Model):
-    """Configured IMAP email accounts."""
+    """Configured OAuth or IMAP email accounts."""
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='email_accounts')
     name = models.CharField(max_length=100, default='Personal Email')
     host = models.CharField(max_length=255)
     port = models.IntegerField(default=993)
     email = models.EmailField()
-    password = models.TextField()
+    password = models.TextField(blank=True, default='')
+    auth_type = models.CharField(max_length=16, default='imap', choices=(('imap', 'IMAP'), ('google', 'Google OAuth')))
+    oauth_access_token = models.TextField(blank=True, default='')
+    oauth_refresh_token = models.TextField(blank=True, default='')
+    oauth_expires_at = models.DateTimeField(blank=True, null=True)
     is_active = models.BooleanField(default=True)
     last_scanned_at = models.DateTimeField(blank=True, null=True)
     imap_uid_validity = models.CharField(max_length=100, default='', blank=True)
@@ -134,12 +138,24 @@ class EmailAccount(models.Model):
     def save(self, *args, **kwargs):
         from dashboard.credential_crypto import encrypt_credential
         self.password = encrypt_credential(self.password)
+        self.oauth_access_token = encrypt_credential(self.oauth_access_token)
+        self.oauth_refresh_token = encrypt_credential(self.oauth_refresh_token)
         super().save(*args, **kwargs)
 
     @property
     def decrypted_password(self):
         from dashboard.credential_crypto import decrypt_credential
         return decrypt_credential(self.password)
+
+    @property
+    def decrypted_access_token(self):
+        from dashboard.credential_crypto import decrypt_credential
+        return decrypt_credential(self.oauth_access_token)
+
+    @property
+    def decrypted_refresh_token(self):
+        from dashboard.credential_crypto import decrypt_credential
+        return decrypt_credential(self.oauth_refresh_token)
 
     def __str__(self):
         return f"{self.email} ({self.host})"
@@ -162,6 +178,18 @@ class EmailAccount(models.Model):
             return f"{dt.strftime('%b %d')} at {time_part}"
         else:
             return f"{dt.strftime('%b %d, %Y')} at {time_part}"
+
+
+class WhatsAppSessionBackup(models.Model):
+    """Encrypted Chromium profile snapshot used to survive stateless host restarts."""
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='whatsapp_session_backup')
+    encrypted_archive = models.TextField()
+    archive_sha256 = models.CharField(max_length=64)
+    uncompressed_size = models.PositiveBigIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'whatsapp_session_backups'
 
 
 class Message(models.Model):

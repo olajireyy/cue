@@ -23,7 +23,7 @@ class HostedWhatsAppAvailabilityTests(SimpleTestCase):
         self.assertEqual(error.exception.status, 503)
 
 
-class LinkingSessionTests(SimpleTestCase):
+class LinkingSessionTests(TestCase):
     def setUp(self):
         # Inherit workspace ACLs; Python's private temp ACL excludes Windows sandbox tokens.
         self.root = settings.BASE_DIR / ('.linking-test-' + uuid.uuid4().hex)

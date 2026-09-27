@@ -223,6 +223,10 @@ def _run_single_session():
             capture_status='preview',
         ).order_by('-id')[:100]
     ]
+    from dashboard.whatsapp_session_store import backup_profile, restore_profile
+    restored_profile = restore_profile(USER_ID, USER_DATA_DIR)
+    if restored_profile:
+        update_status("restoring_session", "Restoring encrypted WhatsApp session backup…")
     # Clean lock files to avoid Chromium lock crashes
     lock_names = ["SingletonLock", "SingletonCookie", "SingletonSocket", "lockfile"]
     for lock_name in lock_names:
@@ -276,6 +280,13 @@ def _run_single_session():
                     "--no-sandbox",
                     "--disable-setuid-sandbox",
                     "--disable-dev-shm-usage",
+                    "--disable-gpu",
+                    "--disable-extensions",
+                    "--disable-sync",
+                    "--disable-translate",
+                    "--disable-component-update",
+                    "--disable-crash-reporter",
+                    "--renderer-process-limit=1",
                     "--disable-background-timer-throttling",
                     "--disable-backgrounding-occluded-windows",
                     "--disable-renderer-backgrounding",
@@ -653,7 +664,7 @@ def _run_single_session():
     except Exception:
         pass
 
-    has_saved = has_saved_session(USER_DATA_DIR)
+    has_saved = restored_profile or has_saved_session(USER_DATA_DIR)
     if has_saved:
         print("[WHATSAPP DAEMON] Saved session detected. Restoring WhatsApp Web connection...", flush=True)
         update_status("restoring_session", "Restoring WhatsApp session and syncing chats...")
@@ -669,6 +680,7 @@ def _run_single_session():
 
     session_start_time = time.time()
     last_qr_reload_time = 0
+    last_profile_backup = 0
 
     try:
         while True:
@@ -974,6 +986,13 @@ def _run_single_session():
                                 pass
                     update_status("connected", "Connected and actively watching incoming messages in real-time")
                     print("[WHATSAPP DAEMON] Connected! Attaching real-time event observer...", flush=True)
+
+                # Render's filesystem is temporary. Keep one encrypted profile
+                # snapshot in Neon so restarts can restore the linked device.
+                if time.time() - last_profile_backup >= 600:
+                    if backup_profile(USER_ID, USER_DATA_DIR):
+                        last_profile_backup = time.time()
+                        print("[WHATSAPP DAEMON] Encrypted session backup updated.", flush=True)
 
                 # WhatsApp can cover the chat list with a post-login "What's
                 # new" dialog. Dismiss it before trying to open queued chats.

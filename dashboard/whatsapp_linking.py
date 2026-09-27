@@ -142,7 +142,10 @@ def _daemon_running(path):
 
 
 def has_saved_whatsapp_session(user_id=None):
-    return (session_path(user_id) / 'user_data' / 'Default').is_dir()
+    if (session_path(user_id) / 'user_data' / 'Default').is_dir():
+        return True
+    from dashboard.models import WhatsAppSessionBackup
+    return WhatsAppSessionBackup.objects.filter(user_id=user_id).exists()
 
 
 def get_whatsapp_status(user_id):
@@ -299,6 +302,8 @@ def link_session(user_id, action, phone=None, pairing=None):
                 if profile.is_symlink() or profile.resolve().parent != path.resolve():
                     raise LinkingError('Invalid WhatsApp profile directory.')
                 shutil.rmtree(profile)
+            from dashboard.whatsapp_session_store import delete_backup
+            delete_backup(user_id)
             if remote_unlinked:
                 detail = 'WhatsApp was disconnected and unlinked from your phone.'
             else:

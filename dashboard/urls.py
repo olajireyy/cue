@@ -53,6 +53,8 @@ urlpatterns = [
     path('email/auth/', views.email_auth_view, name='email_auth'),
     path('api/email/scan/', views.email_scan_now_view, name='api_email_scan'),
     path('api/email/auth/', views.email_auth_view, name='api_email_auth'),
+    path('api/email/google/connect/', views.google_email_connect_view, name='api_google_email_connect'),
+    path('api/email/google/callback/', views.google_email_callback_view, name='api_google_email_callback'),
     path('api/email/accounts/', views.api_email_accounts_list, name='api_email_accounts_list'),
     path('api/email/accounts/<int:account_id>/delete/', views.api_email_account_delete, name='api_email_account_delete'),
 

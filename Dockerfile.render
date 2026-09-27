@@ -15,12 +15,16 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PORT=10000 \
     CUE_DEBUG=0 \
-    CUE_SERVE_FRONTEND=1
+    CUE_SERVE_FRONTEND=1 \
+    CUE_CHROMIUM_PATH=/usr/bin/chromium
 
 WORKDIR /app
 
 COPY requirements.render.txt ./
-RUN pip install --no-cache-dir --timeout 120 --retries 5 -r requirements.render.txt
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends chromium \
+    && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-cache-dir --timeout 120 --retries 5 -r requirements.render.txt
 
 COPY . ./
 COPY --from=frontend-build /app/frontend/dist ./frontend/dist

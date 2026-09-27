@@ -72,14 +72,28 @@ export const IntegrationsPage: React.FC = () => {
 
   // Email form state
   const [emailForm, setEmailForm] = useState({
-    name: 'Personal Gmail',
-    host: 'imap.gmail.com',
+    name: 'Outlook / Office 365',
+    host: 'outlook.office365.com',
     port: 993,
     email: '',
     password: '',
   });
 
   const { showToast } = useToast();
+
+  const handleGoogleConnect = () => {
+    window.location.assign('/api/email/google/connect/');
+  };
+
+  useEffect(() => {
+    const result = new URLSearchParams(window.location.search).get('gmail');
+    if (!result) return;
+    if (result === 'connected') showToast('Gmail linked successfully.', 'success');
+    else if (result === 'cancelled') showToast('Gmail linking was cancelled.', 'info');
+    else showToast('Gmail could not be linked. Please try again.', 'error');
+    window.history.replaceState({}, '', '/integrations');
+    fetchEmailAccounts();
+  }, []);
 
   const fetchEmailAccounts = () => {
     api
@@ -274,6 +288,13 @@ export const IntegrationsPage: React.FC = () => {
                 </p>
               </div>
             ) : <>
+              {waStatus.has_saved && !waStatus.qr_image && (
+                <div className="relative rounded-2xl border border-emerald-300/20 bg-emerald-300/10 p-4">
+                  <p className="text-sm font-bold text-emerald-100">Saved WhatsApp connection found</p>
+                  <p className="mt-1 text-xs leading-5 text-slate-300">Cue can restore the encrypted connection automatically. If WhatsApp has revoked it, Cue will ask you to scan again.</p>
+                  <button type="button" onClick={() => { void restartWa(); }} disabled={waActionLoading || !!waPendingAction} className="mt-3 rounded-xl bg-emerald-300 px-4 py-2 text-sm font-bold text-emerald-950 disabled:opacity-50">Restore connection</button>
+                </div>
+              )}
               <div className="relative flex gap-2 rounded-xl bg-white/10 p-1" role="tablist" aria-label="Linking method">
                 <button type="button" role="tab" aria-selected={waTab === 'qr'} onClick={() => setWaTab('qr')} className={`flex-1 rounded-lg py-2 text-sm font-semibold ${waTab === 'qr' ? 'bg-emerald-300 text-emerald-950 shadow-sm' : 'text-slate-300'}`}>Scan QR</button>
                 <button type="button" role="tab" aria-selected={waTab === 'code'} onClick={() => setWaTab('code')} className={`flex-1 rounded-lg py-2 text-sm font-semibold ${waTab === 'code' ? 'bg-emerald-300 text-emerald-950 shadow-sm' : 'text-slate-300'}`}>Use phone number</button>
@@ -349,7 +370,7 @@ export const IntegrationsPage: React.FC = () => {
                   Email IMAP Integration
                 </h2>
                 <p className="text-slate-500 text-xs">
-                  Scan incoming emails & calendar invites via IMAP
+                  Link Gmail securely with Google, or connect another inbox via IMAP
                 </p>
               </div>
             </div>
@@ -369,7 +390,7 @@ export const IntegrationsPage: React.FC = () => {
 
           {/* Preset Buttons */}
           <div className="space-y-1.5">
-            <div className="text-xs font-bold text-slate-700">Quick Presets:</div>
+            <div className="text-xs font-bold text-slate-700">Connect a provider:</div>
             <div className="flex gap-2 flex-wrap">
               {[
                 { id: 'gmail', label: 'Gmail' },
@@ -380,10 +401,10 @@ export const IntegrationsPage: React.FC = () => {
                 <button
                   type="button"
                   key={p.id}
-                  onClick={() => handlePreset(p.id as any)}
+                  onClick={() => p.id === 'gmail' ? handleGoogleConnect() : handlePreset(p.id as any)}
                   className="px-2.5 py-1 rounded-full bg-white hover:bg-rose-100 text-slate-700 text-xs font-semibold border border-rose-100 transition-all"
                 >
-                  {p.label}
+                  {p.id === 'gmail' ? 'Link with Gmail' : p.label}
                 </button>
               ))}
             </div>
@@ -400,7 +421,7 @@ export const IntegrationsPage: React.FC = () => {
                   type="text"
                   value={emailForm.host}
                   onChange={(e) => setEmailForm({ ...emailForm, host: e.target.value })}
-                  placeholder="imap.gmail.com"
+                  placeholder="outlook.office365.com"
                   className="w-full bg-white text-xs p-2.5 rounded-xl border border-rose-200 focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10 outline-none font-mono"
                   required
                 />
@@ -449,7 +470,7 @@ export const IntegrationsPage: React.FC = () => {
                 required
               />
               <p className="text-[11px] text-slate-400 mt-1">
-                For Gmail & Outlook, use a dedicated <strong>App Password</strong> generated in account security settings.
+                For Outlook, Yahoo, or a custom provider, use a dedicated app password when the provider requires one.
               </p>
             </div>
 
@@ -477,7 +498,7 @@ export const IntegrationsPage: React.FC = () => {
                     <div className="min-w-0">
                       <div className="font-bold text-slate-900 truncate">{acc.email}</div>
                       <div className="text-[11px] text-slate-400 truncate">
-                        {acc.host}:{acc.port} &bull; {acc.last_scanned_at ? `Scanned ${formatScannedTime(acc.last_scanned_at, acc.last_scanned_display)}` : 'Active'}
+                        {acc.auth_type === 'google' ? 'Google OAuth' : `${acc.host}:${acc.port}`} &bull; {acc.last_scanned_at ? `Scanned ${formatScannedTime(acc.last_scanned_at, acc.last_scanned_display)}` : 'Active'}
                       </div>
                     </div>
                   </div>

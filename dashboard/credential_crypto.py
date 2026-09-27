@@ -30,3 +30,21 @@ def decrypt_credential(value):
         return _fernet().decrypt(value[len(PREFIX):].encode('ascii')).decode('utf-8')
     except InvalidToken as exc:
         raise ValueError('Cue cannot decrypt this credential. Check CUE_CREDENTIAL_KEY.') from exc
+
+
+def encrypt_bytes(value):
+    """Encrypt binary integration state for storage in a text database column."""
+    if not value:
+        return ''
+    return PREFIX + _fernet().encrypt(value).decode('ascii')
+
+
+def decrypt_bytes(value):
+    if not value:
+        return b''
+    if not value.startswith(PREFIX):
+        raise ValueError('Cue found an invalid encrypted archive.')
+    try:
+        return _fernet().decrypt(value[len(PREFIX):].encode('ascii'))
+    except InvalidToken as exc:
+        raise ValueError('Cue cannot decrypt this archive. Check CUE_CREDENTIAL_KEY.') from exc

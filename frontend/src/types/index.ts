@@ -160,6 +160,7 @@ export interface EmailAccount {
   email: string;
   host: string;
   port: number;
+  auth_type?: 'imap' | 'google';
   is_active: boolean;
   last_scanned_at?: string | null;
   last_scanned_display?: string | null;

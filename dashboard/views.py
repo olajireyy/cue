@@ -11,6 +11,7 @@ import json
 import base64
 import subprocess
 import re
+import httpx
 from datetime import datetime, timedelta, timezone as datetime_timezone
 
 from django.shortcuts import render, redirect, get_object_or_404
@@ -25,6 +26,7 @@ from django.db.models import Q
 from django.db import transaction
 from django.conf import settings as django_settings
 from django.utils import timezone
+from django.core.signing import BadSignature, SignatureExpired
 
 def _is_api_request(request):
     """Check if the incoming request expects a JSON API response."""
@@ -1031,6 +1033,54 @@ def email_auth_view(request):
     return redirect('integrations')
 
 
+@login_required
+def google_email_connect_view(request):
+    """Start Google's authorization-code flow for read-only Gmail access."""
+    from dashboard.gmail_oauth import authorization_url, configured
+    if not configured():
+        return JsonResponse({
+            'success': False,
+            'message': 'Google linking is not configured on this server yet.',
+        }, status=503)
+    redirect_uri = request.build_absolute_uri('/api/email/google/callback/')
+    return redirect(authorization_url(request.user.pk, redirect_uri))
+
+
+@login_required
+def google_email_callback_view(request):
+    """Exchange Google's code and store encrypted OAuth credentials for this user."""
+    from dashboard.gmail_oauth import exchange_code, gmail_profile, read_state
+    if request.GET.get('error'):
+        return redirect('/integrations?gmail=cancelled')
+    try:
+        state = read_state(request.GET.get('state', ''))
+        if state.get('user_id') != request.user.pk:
+            raise BadSignature('OAuth user mismatch.')
+        redirect_uri = request.build_absolute_uri('/api/email/google/callback/')
+        token = exchange_code(request.GET.get('code', ''), redirect_uri)
+        profile = gmail_profile(token['access_token'])
+        email_addr = profile['emailAddress'].strip().lower()
+        existing = EmailAccount.objects.filter(user=request.user, email=email_addr).first()
+        refresh_token = token.get('refresh_token') or (existing.decrypted_refresh_token if existing else '')
+        if not refresh_token:
+            return redirect('/integrations?gmail=missing_refresh_token')
+        expiry = timezone.now() + timedelta(seconds=max(60, int(token.get('expires_in', 3600)) - 60))
+        account = existing or EmailAccount(user=request.user, email=email_addr)
+        account.name = 'Gmail'
+        account.host = 'gmail.googleapis.com'
+        account.port = 443
+        account.password = ''
+        account.auth_type = 'google'
+        account.oauth_access_token = token['access_token']
+        account.oauth_refresh_token = refresh_token
+        account.oauth_expires_at = expiry
+        account.is_active = True
+        account.save()
+    except (BadSignature, SignatureExpired, KeyError, ValueError, httpx.HTTPError):
+        return redirect('/integrations?gmail=failed')
+    return redirect('/integrations?gmail=connected')
+
+
 @csrf_exempt
 def email_scan_now_view(request):
     from dashboard.email_scanner import scan_accounts
@@ -1058,6 +1108,7 @@ def api_email_accounts_list(request):
             'email': acc.email,
             'host': acc.host,
             'port': acc.port,
+            'auth_type': acc.auth_type,
             'is_active': acc.is_active,
             'last_scanned_at': last_scanned,
             'last_scanned_display': acc.last_scanned_display,

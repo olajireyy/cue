@@ -12,11 +12,18 @@ logger = logging.getLogger(__name__)
 def scan_account(account):
     if not account.is_active or not account.user_id or not account.user.is_active:
         return 0
-    batch = fetch_email_batch(host=account.host, email_address=account.email,
-        password=account.decrypted_password, port=account.port, since_datetime=account.created_at,
-        uid_validity=account.imap_uid_validity, last_uid=account.imap_last_uid)
+    if account.auth_type == 'google':
+        from dashboard.gmail_oauth import fetch_gmail_messages
+        messages = fetch_gmail_messages(account)
+        next_validity, next_uid = account.imap_uid_validity, account.imap_last_uid
+    else:
+        batch = fetch_email_batch(host=account.host, email_address=account.email,
+            password=account.decrypted_password, port=account.port, since_datetime=account.created_at,
+            uid_validity=account.imap_uid_validity, last_uid=account.imap_last_uid)
+        messages = batch.messages
+        next_validity, next_uid = batch.uid_validity, batch.last_uid
     count = 0
-    for raw in batch.messages:
+    for raw in messages:
         # Adopt exact pre-cursor records so upgrading does not replay history.
         key = ingestion_key(account.user_id, f'email:{account.pk}', raw.message_id)
         if not Message.objects.filter(ingestion_key=key).exists():
@@ -37,7 +44,7 @@ def scan_account(account):
     EmailAccount.objects.filter(pk=account.pk, is_active=True,
         imap_uid_validity=account.imap_uid_validity,
         imap_last_uid=account.imap_last_uid).update(
-            imap_uid_validity=batch.uid_validity, imap_last_uid=batch.last_uid,
+            imap_uid_validity=next_validity, imap_last_uid=next_uid,
             last_scanned_at=_to_aware_dt(local_now()))
     return count
 
