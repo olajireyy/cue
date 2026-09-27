@@ -62,6 +62,7 @@ export const IntegrationsPage: React.FC = () => {
   const [emailAccounts, setEmailAccounts] = useState<EmailAccount[]>([]);
   const [emailLoading, setEmailLoading] = useState(false);
   const [emailScanning, setEmailScanning] = useState(false);
+  const [emailProvider, setEmailProvider] = useState<'gmail' | 'outlook' | 'yahoo' | 'custom'>('gmail');
   const waConnectionProgress = !waStatus.connected && !!waStatus.alive && [
     'initializing', 'retrying', 'navigating', 'restoring_session',
     'connecting', 'syncing_chats', 'reconnecting',
@@ -122,6 +123,7 @@ export const IntegrationsPage: React.FC = () => {
   }, []);
 
   const handlePreset = (provider: 'gmail' | 'outlook' | 'yahoo' | 'custom') => {
+    setEmailProvider(provider);
     switch (provider) {
       case 'gmail':
         setEmailForm((prev) => ({
@@ -401,8 +403,8 @@ export const IntegrationsPage: React.FC = () => {
                 <button
                   type="button"
                   key={p.id}
-                  onClick={() => p.id === 'gmail' ? handleGoogleConnect() : handlePreset(p.id as any)}
-                  className="px-2.5 py-1 rounded-full bg-white hover:bg-rose-100 text-slate-700 text-xs font-semibold border border-rose-100 transition-all"
+                  onClick={() => handlePreset(p.id as 'gmail' | 'outlook' | 'yahoo' | 'custom')}
+                  className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-all ${emailProvider === p.id ? 'border-[#EA4335] bg-[#EA4335] text-white shadow-sm' : 'border-rose-100 bg-white text-slate-700 hover:bg-rose-100'}`}
                 >
                   {p.id === 'gmail' ? 'Link with Gmail' : p.label}
                 </button>
@@ -410,7 +412,18 @@ export const IntegrationsPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Email Setup Form */}
+          {/* Email Setup */}
+          {emailProvider === 'gmail' ? (
+            <div className="rounded-2xl border border-rose-100 bg-white p-5 text-center shadow-sm">
+              <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-rose-50 text-[#EA4335]"><EmailIcon className="h-6 w-6" title="Gmail" /></div>
+              <h3 className="mt-3 text-sm font-black text-slate-900">Connect your Gmail inbox</h3>
+              <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-slate-500">Continue to Google to grant Cue read-only access. Cue never asks for or stores your Gmail password.</p>
+              <button type="button" onClick={handleGoogleConnect} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#101b2d] px-4 py-3 text-sm font-black text-white shadow-md shadow-slate-900/15 transition hover:bg-slate-800">
+                <EmailIcon className="h-4 w-4" title="Gmail" />
+                Continue with Gmail
+              </button>
+            </div>
+          ) : (
           <form onSubmit={handleEmailAuth} className="space-y-3 pt-1">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -483,6 +496,7 @@ export const IntegrationsPage: React.FC = () => {
               <span>{emailLoading ? 'Authenticating...' : 'Link Email Account'}</span>
             </button>
           </form>
+          )}
 
           {/* Connected Email Accounts List */}
           {emailAccounts.length > 0 && (
