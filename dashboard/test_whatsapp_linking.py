@@ -12,6 +12,17 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from dashboard import whatsapp_linking as linking
 
 
+@override_settings(CUE_WHATSAPP_BROWSER_ENABLED=False)
+class HostedWhatsAppAvailabilityTests(SimpleTestCase):
+    def test_hosted_server_reports_companion_requirement_without_starting_worker(self):
+        status = linking.get_whatsapp_status(1)
+        self.assertEqual(status['daemon_status'], 'unavailable')
+        self.assertIn('desktop companion', status['status_detail'])
+        with self.assertRaises(linking.LinkingError) as error:
+            linking.link_session(1, 'qr')
+        self.assertEqual(error.exception.status, 503)
+
+
 class LinkingSessionTests(SimpleTestCase):
     def setUp(self):
         # Inherit workspace ACLs; Python's private temp ACL excludes Windows sandbox tokens.

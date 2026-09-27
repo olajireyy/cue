@@ -11,6 +11,8 @@ services:
         value: "0"
       - key: CUE_SERVE_FRONTEND
         value: "1"
+      - key: CUE_WHATSAPP_BROWSER_ENABLED
+        value: "0"
       - key: CUE_SECURE_SSL_REDIRECT
         value: "1"
       - key: CUE_ALLOWED_HOSTS

@@ -41,7 +41,7 @@ export function useWhatsAppStatus(pollingInterval = 2000) {
       }
       setStatus(data);
       if (data.connected) actionError.current = '';
-      const failed = ['error', 'pairing_failed'].includes(data.daemon_status || '');
+      const failed = ['error', 'pairing_failed', 'unavailable'].includes(data.daemon_status || '');
       setError(failed ? data.status_detail || 'WhatsApp linking failed. Please retry.' : actionError.current);
       if (active) {
         const ready = data.connected ||

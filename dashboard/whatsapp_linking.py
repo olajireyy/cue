@@ -9,6 +9,7 @@ import subprocess
 import sys
 import time
 import uuid
+from django.conf import settings
 from dashboard.worker_lock import worker_lock
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -146,6 +147,15 @@ def has_saved_whatsapp_session(user_id=None):
 
 def get_whatsapp_status(user_id):
     """Read only. Artifacts must belong to the current request and still be fresh."""
+    if not settings.CUE_WHATSAPP_BROWSER_ENABLED:
+        return dict(
+            connected=False, alive=False, has_saved=False, has_qr=False,
+            qr_image=None, pairing_code=None, daemon_running=False,
+            daemon_status='unavailable',
+            status_detail=('WhatsApp linking needs the Cue desktop companion because this '
+                           'server cannot run a persistent WhatsApp browser.'),
+            heartbeat_age=None, request_id=None, linking_mode=None,
+        )
     path, now = session_path(user_id), time.time()
     state, operation = read_json(path / 'status.json'), read_json(path / 'operation.json')
     try:
@@ -244,6 +254,11 @@ def _request_remote_logout(path, timeout=15):
 def link_session(user_id, action, phone=None, pairing=None):
     if action not in ('qr', 'pair', 'restart', 'disconnect'):
         raise ValueError('Unknown WhatsApp action.')
+    if not settings.CUE_WHATSAPP_BROWSER_ENABLED:
+        raise LinkingError(
+            'WhatsApp linking needs the Cue desktop companion. This hosted server cannot run a persistent WhatsApp browser.',
+            503,
+        )
     if action == 'pair':
         if not isinstance(phone, str):
             raise LinkingError('Enter your phone number with its country code.', 400)

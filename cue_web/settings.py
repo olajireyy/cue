@@ -24,6 +24,7 @@ VAPID_PRIVATE_KEY = os.getenv('CUE_VAPID_PRIVATE_KEY', '')
 VAPID_PUBLIC_KEY = os.getenv('CUE_VAPID_PUBLIC_KEY', '')
 VAPID_SUBJECT = os.getenv('CUE_VAPID_SUBJECT', 'mailto:admin@cue.local')
 CUE_CREDENTIAL_KEY = os.getenv('CUE_CREDENTIAL_KEY', '')
+CUE_WHATSAPP_BROWSER_ENABLED = os.getenv('CUE_WHATSAPP_BROWSER_ENABLED', '1') == '1'
 
 
 # Quick-start development settings - unsuitable for production
