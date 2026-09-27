@@ -17,4 +17,12 @@ frontend/dist
 frontend/android
 frontend/ios
 product-previews
+academic
+*.docx
+*.md
+cue/tests
+dashboard/test*.py
+frontend/scripts
+run_app.py
+run_app.bat
 work

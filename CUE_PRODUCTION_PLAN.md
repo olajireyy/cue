@@ -24,15 +24,16 @@ Force stopping an app disables its background delivery until the user opens it a
 
 ## Go live sequence
 
-1. Provision the web domain, API domain, managed PostgreSQL database, HTTPS, and automated database backups.
-2. Copy `.env.production.example` into the deployment secret manager and replace every example value.
-3. Generate production VAPID keys for browser push.
-4. Create the Firebase project, add `google-services.json` to the Android app, and provide the server service account through `GOOGLE_APPLICATION_CREDENTIALS`.
-5. Create the APNs key, enable Push Notifications and Time Sensitive Notifications for the iOS App ID, and provide the APNs environment values.
-6. Run `python manage.py migrate` and `python manage.py collectstatic --noinput`.
-7. Deploy the `web` and `worker` processes from the `Procfile`. Both must remain running; the worker performs scans and background notification delivery.
-8. Build and sign Android from `frontend/android` and iOS from `frontend/ios`, then complete physical device acceptance checks.
-9. Publish privacy policy, terms, support contact, data deletion instructions, and store privacy disclosures before App Store and Play Store submission.
+1. Create the persistent PostgreSQL database on Neon Free and keep its pooled connection string private.
+2. Deploy the repository to Render Free through `render.yaml`, providing `DATABASE_URL` and `CUE_VAPID_SUBJECT` when prompted.
+3. Generate production VAPID keys and add them to the Render environment for browser push.
+4. Configure cron-job.org to POST to `/api/internal/cron/tick/` every minute with the Render `CUE_CRON_TOKEN` bearer token. This delivers due notifications, scans connected email accounts, and keeps the free web service responsive.
+5. Create the Firebase project, add `google-services.json` to the Android app, and provide its service account to the backend when remote Android delivery is enabled.
+6. Create the APNs key, enable Push Notifications and Time Sensitive Notifications for the iOS App ID, and provide the APNs environment values when iOS signing is available.
+7. Build and sign Android from `frontend/android` and iOS from `frontend/ios`, then complete physical device acceptance checks.
+8. Publish privacy policy, terms, support contact, data deletion instructions, and store privacy disclosures before App Store and Play Store submission.
+
+The free cloud service does not include Chromium or a durable WhatsApp browser profile. WhatsApp browser capture therefore runs through the local Cue companion until it is replaced with an official server API integration.
 
 ## Acceptance checks before public launch
 

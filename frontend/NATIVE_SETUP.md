@@ -6,7 +6,7 @@ On Windows, `run_app.bat` also starts the local alarm worker. While that launche
 
 ## Backend connection
 
-Native devices need a reachable HTTPS Cue backend. Set `VITE_CUE_API_ORIGIN` to its origin before building, for example `https://api.example.com`. Keep the server's `cue_worker` running so newly detected alarms and browser push notifications continue to be processed. For cross-site native WebView sessions, set `CUE_NATIVE_SESSION_COOKIES=1` on the HTTPS backend and verify sign-in on physical devices.
+Native devices need a reachable HTTPS Cue backend. Set `VITE_CUE_API_ORIGIN` to its origin before building, for example `https://cue.onrender.com`. The production scheduler calls the protected cron endpoint every minute so newly detected alarms and browser push notifications continue to be processed. For cross-site native WebView sessions, set `CUE_NATIVE_SESSION_COOKIES=1` on the HTTPS backend and verify sign-in on physical devices.
 
 ```
 cd frontend
@@ -20,7 +20,7 @@ Native notifications are scheduled when Cue opens, returns to the foreground, or
 
 ## Remote native delivery
 
-The Cue worker now sends a remote alert for an alarm that was not already scheduled on a registered phone. Run `python manage.py cue_worker` on the reachable backend. Cue sends Android tokens through Firebase Cloud Messaging and iOS tokens directly through APNs. No push provider credentials are stored in this repository.
+The Cue scheduler sends a remote alert for an alarm that was not already scheduled on a registered phone. Render uses the authenticated `/api/internal/cron/tick/` endpoint; a server with background-process support can run `python manage.py cue_worker` instead. Cue sends Android tokens through Firebase Cloud Messaging and iOS tokens directly through APNs. No push provider credentials are stored in this repository.
 
 For Android, register `app.cue.reminders` in a Firebase project and place its `google-services.json` at `frontend/android/app/google-services.json`. Configure the backend with a Firebase service account through `GOOGLE_APPLICATION_CREDENTIALS` and enable the FCM HTTP v1 API. Grant notifications in Cue Settings. The Capacitor plugin registers the token; Cue's messaging service renders meeting actions and full screen alarm intents from high priority data messages.
 

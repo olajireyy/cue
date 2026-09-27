@@ -5,7 +5,11 @@ import wave
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-TARGETS = [ROOT / 'android/app/src/main/res/raw', ROOT / 'ios/App/App', ROOT / 'sounds']
+TARGETS = [
+    ROOT / 'public/sounds',
+    ROOT / 'android/app/src/main/res/raw',
+    ROOT / 'ios/App/App',
+]
 RATE = 22050
 PATTERNS = {
     'cue': [(587.33, 0.0, .35), (880, .22, .35), (1174.66, .44, .55)],
