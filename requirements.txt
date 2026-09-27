@@ -1,4 +1,4 @@
-django>=5.1
+django>=5.1,<6
 django-cors-headers>=4.0
 playwright>=1.40.0
 winotify>=1.1.0

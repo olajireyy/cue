@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: cue
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile.render
+    healthCheckPath: /api/health/
+    autoDeployTrigger: commit
+    envVars:
+      - key: CUE_DEBUG
+        value: "0"
+      - key: CUE_SERVE_FRONTEND
+        value: "1"
+      - key: CUE_SECURE_SSL_REDIRECT
+        value: "1"
+      - key: CUE_ALLOWED_HOSTS
+        value: .onrender.com
+      - key: CUE_CSRF_TRUSTED_ORIGINS
+        value: https://*.onrender.com
+      - key: CUE_SECRET_KEY
+        generateValue: true
+      - key: CUE_CREDENTIAL_KEY
+        generateValue: true
+      - key: CUE_CRON_TOKEN
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: CUE_VAPID_SUBJECT
+        sync: false

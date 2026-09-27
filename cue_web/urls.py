@@ -3,6 +3,7 @@ from django.conf import settings
 from django.db import connection
 from django.http import FileResponse, JsonResponse
 from django.urls import path, include
+from dashboard.cron import cron_tick
 
 
 def health_view(_request):
@@ -23,6 +24,7 @@ def spa_view(_request):
 
 urlpatterns = [
     path('api/health/', health_view, name='health'),
+    path('api/internal/cron/tick/', cron_tick, name='cron_tick'),
     path('admin/', admin.site.urls),
 ]
 

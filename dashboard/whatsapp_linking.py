@@ -92,7 +92,9 @@ def process_running(pid, started_at=None):
         kernel.CloseHandle.argtypes = [wintypes.HANDLE]
         handle = kernel.OpenProcess(0x00100000, False, pid)
         if not handle:
-            return ctypes.get_last_error() == 5
+            if ctypes.get_last_error() != 5:
+                return False
+            return started_at is None or _process_started_at(pid) == started_at
         try:
             running = kernel.WaitForSingleObject(handle, 0) == 258
         finally:
@@ -104,7 +106,7 @@ def process_running(pid, started_at=None):
     except ProcessLookupError:
         return False
     except PermissionError:
-        return True
+        return started_at is None or _process_started_at(pid) == started_at
 
 
 def _process_record(path):
