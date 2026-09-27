@@ -209,6 +209,24 @@ def _hash_msg(sender: str, text: str) -> str:
     return hashlib.md5(f"{sender}:{text}".encode('utf-8')).hexdigest()
 
 
+def chromium_user_agent(executable_path: str = '') -> str:
+    """Use the installed Chromium version without its automation-only Headless token."""
+    version = '154.0.0.0'
+    if executable_path:
+        try:
+            output = subprocess.check_output(
+                [executable_path, '--version'], stderr=subprocess.DEVNULL,
+                text=True, timeout=5,
+            )
+            candidates = re.findall(r'\b\d{3}\.\d+\.\d+\.\d+\b', output)
+            if candidates:
+                version = candidates[-1]
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return (f'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+            f'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{version} Safari/537.36')
+
+
 def _run_single_session():
     os.makedirs(SESSION_DIR, exist_ok=True)
     # Read startup state before Playwright starts its event loop. Django's
@@ -273,7 +291,7 @@ def _run_single_session():
             browser = pw_context.chromium.launch_persistent_context(
                 user_data_dir=USER_DATA_DIR,
                 headless=True,
-                user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+                user_agent=chromium_user_agent(chromium_path),
                 viewport={"width": 1280, "height": 800},
                 args=[
                     "--disable-blink-features=AutomationControlled",
@@ -721,7 +739,7 @@ def _run_single_session():
                     return
 
             # 2. Check for QR Code canvas or landing page (NOT logged in!)
-            qr_canvas = page.locator('div[data-ref] canvas, [data-testid="link-device-qr-code"] canvas, [data-testid="qrcode"] canvas, div._ak96 canvas, [data-testid="qrcode"]')
+            qr_canvas = page.locator('canvas[aria-label*="QR code" i], div[data-ref] canvas, [data-testid="link-device-qr-code"] canvas, [data-testid="qrcode"] canvas, div._ak96 canvas, [data-testid="qrcode"]')
             qr_present = False
             try:
                 qr_present = qr_canvas.count() > 0

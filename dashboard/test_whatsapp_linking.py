@@ -202,6 +202,9 @@ class LinkingSessionTests(TestCase):
         self.assertIn("groupMatch && !/\\d/.test(groupMatch[1])", code)
         self.assertIn("m_auth and not re.search(r'\\d', m_auth.group(1))", code)
         self.assertIn("combined = re.sub(r'(?<=\\d):\\s+(?=\\d)', ':', combined)", code)
+        self.assertNotIn('Chrome/122.0.0.0', code)
+        self.assertIn('chromium_user_agent(chromium_path)', code)
+        self.assertIn('canvas[aria-label*="QR code" i]', code)
 
 
 @override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher'])
