@@ -102,6 +102,10 @@ async function open() {
   activeSocket.ev.on('connection.update', update => {
     void (async () => {
       if (stopping || current !== generation) return;
+      if (update.isNewLogin) {
+        remove('qr_code.png'); remove('pair_code.txt');
+        status('connecting', 'Finishing WhatsApp setup…');
+      }
       if (update.qr) {
         loginReady = true;
         if (read('operation.json').mode === 'pair') await requestPairing();
@@ -132,7 +136,10 @@ async function open() {
           return finish('WhatsApp was unlinked. Generate a new QR code to reconnect.', true);
         }
         if (++reconnects > 5) return finish('WhatsApp could not reconnect. Try linking again.', true);
-        status('reconnecting', 'Reconnecting to WhatsApp…');
+        const finishingSetup = reason === DisconnectReason.restartRequired;
+        if (finishingSetup) { remove('qr_code.png'); remove('pair_code.txt'); }
+        status(finishingSetup ? 'connecting' : 'reconnecting',
+          finishingSetup ? 'Finishing WhatsApp setup…' : 'Reconnecting to WhatsApp…');
         clearTimeout(reconnectTimer);
         // WhatsApp requires a new socket after the initial QR scan (515).
         reconnectTimer = setTimeout(() => void open().catch(() => finish('WhatsApp startup failed. Retry linking.', true)),

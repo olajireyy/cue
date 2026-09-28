@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Sparkles, Loader2, ArrowUpRight } from 'lucide-react';
 import { api } from '../services/api';
 import { useToast } from '../hooks/useToast';
@@ -16,15 +17,19 @@ export const QuickScanBox: React.FC<QuickScanBoxProps> = ({
 }) => {
   const [text, setText] = useState('');
   const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<{ count: number; message: string } | null>(null);
   const { showToast } = useToast();
 
   const handleScan = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!text.trim()) return;
+    if (!text.trim() || loading) return;
 
     setLoading(true);
+    setResult(null);
     try {
       const res = await api.scanText(text);
+      setResult({ count: res.extracted_count, message: res.message || (res.extracted_count > 0 ? `${res.extracted_count} meeting(s) added to your Inbox.` : 'No meetings detected. Check the date and time, or review your detection rules.') });
+      window.dispatchEvent(new Event('cue:counts-changed'));
       if (res.extracted_count > 0) {
         showToast(
           res.message || `Detected ${res.extracted_count} meeting(s)! Added to Inbox.`,
@@ -52,14 +57,15 @@ export const QuickScanBox: React.FC<QuickScanBoxProps> = ({
           <Sparkles className="h-4 w-4" />
         </div>
         <div>
-          <p className="text-xs font-black text-slate-900">Message scanner</p>
+          <label htmlFor="scan-message-text" className="text-sm font-black text-slate-900">Paste your message</label>
           <p className="text-[11px] text-slate-500">Use a complete message for the most reliable result.</p>
         </div>
       </div>
 
       <form onSubmit={handleScan} className="space-y-2.5">
         <textarea
-          rows={3}
+          id="scan-message-text"
+          rows={7}
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder={placeholder}
@@ -76,9 +82,10 @@ export const QuickScanBox: React.FC<QuickScanBoxProps> = ({
           ) : (
             <ArrowUpRight className="w-4 h-4" />
           )}
-          <span>{loading ? 'Checking…' : 'Run extraction'}</span>
+          <span>{loading ? 'Checking…' : 'Scan message'}</span>
         </button>
       </form>
+      {result && <div role="status" className="mt-4 rounded-xl bg-teal-50 p-4 text-sm leading-6 text-teal-950"><p>{result.message}</p><Link to={result.count > 0 ? '/inbox' : '/logs'} className="mt-2 inline-block font-bold underline underline-offset-4">{result.count > 0 ? 'Review in Inbox' : 'View scan details'}</Link></div>}
     </div>
   );
 };

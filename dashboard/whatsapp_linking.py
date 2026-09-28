@@ -209,8 +209,13 @@ def get_whatsapp_status(user_id):
                 status, detail = 'error', 'WhatsApp is not responding. Try restarting it.'
         elif (path / 'stop.flag').exists():
             status, detail = 'stopping', 'Waiting for WhatsApp to close…'
+        elif status in ('connecting', 'syncing_chats', 'restoring_session', 'reconnecting'):
+            # A code can remain on disk after the phone accepts it. Do not let
+            # that artifact replace the worker's connection progress.
+            if now - state.get('timestamp', operation.get('timestamp', 0)) >= LINK_TIMEOUT:
+                status, detail = 'error', 'WhatsApp did not finish connecting. Please retry linking.'
         elif mode == 'pair':
-            if fresh('pair_code.txt') and status != 'pairing_failed':
+            if fresh('pair_code.txt') and status not in ('pairing_failed', 'error'):
                 try:
                     code = (path / 'pair_code.txt').read_text().strip()
                     if re.fullmatch(r'[A-Z0-9]{4}-?[A-Z0-9]{4}', code):
@@ -374,10 +379,18 @@ def link_session(user_id, action, phone=None, pairing=None):
             with worker_lock(path.parent / '.whatsapp-launch.lock') as admitted:
                 if not admitted:
                     raise LinkingError('Another WhatsApp session is starting. Retry shortly.', 409)
-                active = sum(_daemon_running(item) for item in path.parent.glob('whatsapp_session_*') if item.is_dir())
-                if active >= settings.CUE_WHATSAPP_MAX_SESSIONS:
-                    write_json(path / 'status.json', dict(status='error', detail='WhatsApp connection capacity reached. Disconnect another session before retrying.'))
-                    raise LinkingError('WhatsApp connection capacity reached. Disconnect another session before retrying.', 409)
+                limit = settings.CUE_WHATSAPP_MAX_SESSIONS
+                if settings.CUE_WHATSAPP_TRANSPORT != 'socket':
+                    limit = max(1, limit)
+                # Zero disables the account cap for socket connections. Each
+                # user's own control lock still prevents duplicate workers.
+                if limit > 0:
+                    active = sum(_daemon_running(item) for item in path.parent.glob('whatsapp_session_*') if item.is_dir())
+                    if active >= limit:
+                        detail = ('All WhatsApp connection slots on this server are in use. '
+                                  'The server administrator can adjust the connection limit.')
+                        write_json(path / 'status.json', dict(status='error', detail=detail))
+                        raise LinkingError(detail, 409)
                 child = subprocess.Popen(command, **options)
                 write_process_record(path / 'daemon.pid', child.pid)
             if log:

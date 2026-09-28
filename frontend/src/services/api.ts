@@ -43,6 +43,7 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
       headers: { ...defaultHeaders, ...options.headers },
     });
   } catch {
+    if (options.signal?.aborted) throw new DOMException('Request cancelled', 'AbortError');
     if (method === 'GET') backendRetryAt = Date.now() + 30_000;
     if (controller.signal.aborted) throw new Error('Cue did not respond. Check the backend and retry.');
     throw new Error(backendUnavailableMessage());
@@ -72,6 +73,9 @@ export const api = {
     backendRetryAt = 0;
   },
   // Auth
+  async updateOnboarding(action: 'manual' | 'complete'): Promise<Pick<UserProfile, 'onboarding_completed' | 'onboarding_manual' | 'rules_reviewed'>> {
+    return request('/api/onboarding/', { method: 'POST', body: JSON.stringify({ action }) });
+  },
   async getMe(): Promise<{ authenticated: boolean; user: UserProfile; preferences: UserPreferences }> {
     return request('/api/auth/me/');
   },
@@ -92,8 +96,8 @@ export const api = {
   },
 
   // Dashboard Stats
-  async getDashboardStats(): Promise<DashboardStats> {
-    return request<DashboardStats>('/api/dashboard/stats/');
+  async getDashboardStats(signal?: AbortSignal): Promise<DashboardStats> {
+    return request<DashboardStats>('/api/dashboard/stats/', { signal });
   },
   async getInboxCount(): Promise<{ pending_count: number; needs_review_count: number }> {
     return request('/api/inbox/count/');

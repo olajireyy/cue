@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Inbox, Calendar, Sparkles, Link2, Settings, LogOut, X, FileText, MoreHorizontal, PanelLeftClose, PanelLeftOpen, ChevronRight } from 'lucide-react';
+import { LayoutDashboard, Inbox, Calendar, Sparkles, Link2, Settings, LogOut, X, FileText, MoreHorizontal, PanelLeftClose, PanelLeftOpen, ChevronRight, ClipboardPaste } from 'lucide-react';
 import { UserProfile } from '../types';
 import { CueLogo } from './CueLogo';
 
@@ -15,6 +15,7 @@ interface SidebarProps {
 const navItems = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/inbox', label: 'Inbox', icon: Inbox },
+  { to: '/scan', label: 'Scan message', icon: ClipboardPaste },
   { to: '/schedule', label: 'Schedule & Alarms', icon: Calendar },
   { to: '/logs', label: 'Scan Logs', icon: FileText },
   { to: '/rules', label: 'Rules', icon: Sparkles },
@@ -77,7 +78,7 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({ pendingCount
     { to: '/inbox', label: 'Inbox', icon: Inbox },
     { to: '/schedule', label: 'Schedule', icon: Calendar },
   ];
-  const moreActive = moreOpen || ['/logs', '/rules', '/integrations', '/settings'].some((path) => location.pathname.startsWith(path));
+  const moreActive = moreOpen || ['/scan', '/setup', '/logs', '/rules', '/integrations', '/settings'].some((path) => location.pathname.startsWith(path));
   return (
     <nav aria-label="Mobile navigation" className="cue-mobile-nav fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 bg-[#fbfcfa]/95 px-2 pt-1.5 shadow-[0_-10px_35px_rgba(15,23,42,0.07)] backdrop-blur-xl md:hidden">
       {items.map(({ to, label, icon: Icon }) => (
@@ -102,7 +103,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({ open, onClose,
   useEffect(() => { if (open) closeButtonRef.current?.focus(); }, [open]);
   if (!open) return null;
   const sections = [
-    { title: 'Activity', items: [{ to: '/logs', label: 'Scan logs', description: 'Messages Cue has checked', icon: FileText }] },
+    { title: 'Activity', items: [{ to: '/scan', label: 'Scan message', description: 'Paste a message to find events', icon: ClipboardPaste }, { to: '/logs', label: 'Scan logs', description: 'Messages Cue has checked', icon: FileText }] },
     { title: 'Set up', items: [
       { to: '/rules', label: 'Detection rules', description: 'Choose what Cue looks for', icon: Sparkles },
       { to: '/integrations', label: 'Integrations', description: 'Connect your accounts', icon: Link2 },

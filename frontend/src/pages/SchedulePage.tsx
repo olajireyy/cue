@@ -399,9 +399,9 @@ export const SchedulePage: React.FC = () => {
                   exit={{ opacity: 0, scale: 0.95 }}
                   className={`rounded-2xl bg-white p-4 shadow-sm transition-shadow hover:shadow-md sm:p-5 ${isPassed ? 'opacity-75' : ''}`}
                 >
-                  <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                  <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
                     {/* Left: WhatsApp/Email Avatar + Meeting Info */}
-                    <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                    <div className="flex w-full items-start gap-3.5 min-w-0 flex-1">
                       {/* WhatsApp / Email Channel Icon Avatar on Left */}
                       <div className="mt-0.5 flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
                         <ChannelIcon channel={meeting.channel} className="h-5 w-5" />
@@ -454,7 +454,7 @@ export const SchedulePage: React.FC = () => {
                         </div>
 
                         {/* Title */}
-                        <h3 className="text-base font-extrabold text-slate-900 truncate">
+                        <h3 className="text-base font-extrabold leading-snug text-slate-900">
                           {meeting.title}
                         </h3>
 
@@ -466,9 +466,9 @@ export const SchedulePage: React.FC = () => {
                           </span>
 
                           {meeting.location && (
-                            <span className="inline-flex items-center gap-1 text-slate-600 font-medium truncate max-w-xs">
+                            <span className="inline-flex min-w-0 max-w-full items-start gap-1 text-slate-600 font-medium">
                               <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                              {meeting.location}
+                              <span className="min-w-0">{meeting.location}</span>
                             </span>
                           )}
                         </div>
@@ -476,9 +476,9 @@ export const SchedulePage: React.FC = () => {
                     </div>
 
                     {/* Right: Top Row (Countdown + Alarm Toggle), Bottom Row (Actions) */}
-                    <div className="flex flex-col items-end justify-between gap-2.5 w-full sm:w-auto flex-shrink-0">
+                    <div className="flex flex-row flex-wrap items-center justify-between gap-2.5 w-full lg:w-auto lg:flex-col lg:items-end flex-shrink-0">
                       {/* Top sub-row: Time left to meeting countdown + Alarm activate/deactivate icon button */}
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         {countdown && (
                           <span className={`text-xs font-bold px-2.5 py-1 rounded-lg border shadow-sm ${countdown.color}`}>
                             {countdown.label}
@@ -510,7 +510,7 @@ export const SchedulePage: React.FC = () => {
                       </div>
 
                       {/* Bottom sub-row: Actions (Join, Details, Edit) */}
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         {linkUrl && (
                           isPassed ? (
                             <button

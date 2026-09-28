@@ -183,6 +183,9 @@ export interface UserPreferences {
 }
 
 export interface UserProfile {
+  onboarding_completed?: boolean;
+  onboarding_manual?: boolean;
+  rules_reviewed?: boolean;
   id?: number | null;
   username: string;
   email: string;

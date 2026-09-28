@@ -16,7 +16,7 @@ Push these changes to the repository/branch your existing service deploys from. 
 ```text
 CUE_WHATSAPP_TRANSPORT=socket
 CUE_WHATSAPP_BROWSER_ENABLED=0
-CUE_WHATSAPP_MAX_SESSIONS=2
+CUE_WHATSAPP_MAX_SESSIONS=5
 CUE_WHATSAPP_LOG_STDOUT=1
 CUE_ALLOWED_HOSTS=.onrender.com,127.0.0.1
 ```
@@ -33,7 +33,9 @@ Verify a `[WHATSAPP SOCKET] ... status=connected` log, then receive a new meetin
 
 Linked-device credentials and signal keys are encrypted in PostgreSQL. The Node worker calls a loopback endpoint using a rotating token unique to its user. The database is also used to discover saved sessions when Render restarts; local files are not required for restoration. Messages go through the existing per-user ingestion/deduplication logic. The worker does not send chat messages, download media, or sync chat history.
 
-The Free configuration admits at most **two active WhatsApp accounts on the instance**, not two website visitors. Each account currently uses one small Node worker. Further accounts receive a capacity error instead of starting unlimited workers. Reduce the limit to 1 if real traffic approaches the memory ceiling. Login screens close after three minutes; network reconnection attempts are bounded. This is a small-deployment configuration, not unlimited free multi-user capacity.
+The deployment configuration uses `CUE_WHATSAPP_MAX_SESSIONS=5` for a temporary five-worker test. This is a server-wide cap, not a per-user limit, and unfinished linking attempts also occupy slots. Five is a test setting, not a measured safe capacity. Existing Render services must explicitly change their environment value from `2` to `5` and redeploy. The existing deployed code already supports a positive cap of five.
+
+In this code version, `0` removes the socket account cap. Removing or raising the cap does not increase host memory: each simultaneous account still starts a Node worker. High concurrency can exhaust the free instance and cause restarts or 502s. No unlimited-capacity guarantee is implied. Login screens close after three minutes and network reconnection attempts are bounded. The legacy Chromium transport remains capped at at least one slot even when this value is zero.
 
 ## Staying online without a laptop
 

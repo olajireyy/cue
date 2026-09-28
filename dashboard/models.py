@@ -41,6 +41,11 @@ def iso_datetime(value):
 class UserPreference(models.Model):
     """Stores user specific keyword preferences, lead times, and sound options."""
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='cue_preference')
+    # Existing accounts (including those without preferences yet) skip setup.
+    # Registration explicitly opts new accounts into the guided flow.
+    onboarding_completed = models.BooleanField(default=True)
+    onboarding_manual = models.BooleanField(default=False)
+    rules_reviewed = models.BooleanField(default=False)
     reminder_minutes_before = models.IntegerField(default=15)
     default_reminder_tier = models.CharField(max_length=20, default='standard', blank=True)
     default_custom_advance = models.CharField(max_length=20, blank=True, null=True, default='weekly')

@@ -128,11 +128,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <div className="w-14 h-14 rounded-2xl bg-[#101b2d] text-teal-300 font-extrabold text-lg flex items-center justify-center shadow-md">
+            <div className="flex min-w-0 items-start gap-4">
+              <div className="w-14 h-14 shrink-0 rounded-2xl bg-[#101b2d] text-teal-300 font-extrabold text-lg flex items-center justify-center shadow-md">
                 {profile?.initials || 'CU'}
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="text-base font-extrabold text-slate-900">
                   {profile?.display_name || 'Cue User'}
                 </div>

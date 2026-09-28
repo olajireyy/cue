@@ -17,7 +17,7 @@ services:
       - key: CUE_WHATSAPP_TRANSPORT
         value: socket
       - key: CUE_WHATSAPP_MAX_SESSIONS
-        value: "2"
+        value: "5"
       - key: CUE_WHATSAPP_LOG_STDOUT
         value: "1"
       - key: CUE_SECURE_SSL_REDIRECT

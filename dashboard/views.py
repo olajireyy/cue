@@ -271,7 +271,8 @@ def login_view(request):
                         'username': user_obj.username,
                         'email': user_obj.email,
                         'display_name': name,
-                        'initials': initials
+                        'initials': initials,
+                        **_onboarding_state(pref),
                     },
                     'message': f'Welcome back, {name}!'
                 })
@@ -330,7 +331,9 @@ def register_view(request):
             last_name=last_name
         )
 
-        _get_or_create_user_prefs(user)
+        pref = _get_or_create_user_prefs(user)
+        pref.onboarding_completed = False
+        pref.save(update_fields=['onboarding_completed'])
         login(request, user)
         display_name = user.get_full_name() or user.username
         initials = "".join([part[0].upper() for part in display_name.split()[:2]]) if display_name else "CU"
@@ -343,7 +346,8 @@ def register_view(request):
                     'username': user.username,
                     'email': user.email,
                     'display_name': display_name,
-                    'initials': initials
+                    'initials': initials,
+                    **_onboarding_state(pref),
                 },
                 'message': f'Account created successfully! Welcome to Cue, {first_name}.'
             })
@@ -364,6 +368,41 @@ def logout_view(request):
     return redirect('login')
 
 
+def _onboarding_state(pref):
+    return {field: getattr(pref, field) for field in (
+        'onboarding_completed', 'onboarding_manual', 'rules_reviewed',
+    )}
+
+
+@csrf_exempt
+@require_POST
+def api_onboarding(request):
+    if not request.user.is_authenticated:
+        return JsonResponse({'error': 'Please sign in to continue.'}, status=401)
+    data = _get_request_json(request)
+    action = data.get('action') if isinstance(data, dict) else None
+    if action not in ('manual', 'complete'):
+        return JsonResponse({'error': 'Choose a valid setup action.'}, status=400)
+    pref = _get_or_create_user_prefs(request.user)
+    if action == 'manual':
+        pref.onboarding_manual = True
+        pref.save(update_fields=['onboarding_manual'])
+    elif not pref.onboarding_completed:
+        if not pref.rules_reviewed:
+            return JsonResponse({'error': 'Review and save your detection rules first.'}, status=400)
+        has_source = pref.onboarding_manual or EmailAccount.objects.filter(
+            user=request.user, is_active=True,
+        ).exists()
+        if not has_source:
+            from dashboard.whatsapp_linking import get_whatsapp_status
+            has_source = get_whatsapp_status(request.user.pk).get('connected', False)
+        if not has_source:
+            return JsonResponse({'error': 'Connect email or WhatsApp, or choose to paste a message.'}, status=400)
+        pref.onboarding_completed = True
+        pref.save(update_fields=['onboarding_completed'])
+    return JsonResponse(_onboarding_state(pref))
+
+
 def api_auth_me(request):
     """Return current authenticated user profile and preferences."""
     if request.user.is_authenticated:
@@ -379,6 +418,7 @@ def api_auth_me(request):
                 'email': user.email,
                 'display_name': name,
                 'initials': initials,
+                **_onboarding_state(pref),
             },
             'preferences': {
                 'reminder_minutes_before': pref.reminder_minutes_before,
@@ -747,9 +787,9 @@ def settings_view(request):
         sound_enabled = data.get('sound_enabled', True) in ['on', 'true', True]
 
         if pref:
-            if trigger_raw:
+            if 'trigger_keywords' in data:
                 pref.trigger_keywords = trigger_raw
-            if ignore_raw:
+            if 'ignore_keywords' in data:
                 pref.ignore_keywords = ignore_raw
             try:
                 pref.reminder_minutes_before = int(reminder)
@@ -2059,9 +2099,9 @@ def api_rules_view(request):
             return JsonResponse({'success': False, 'error': 'Invalid alarm display preference.'}, status=400)
 
         if pref:
-            if trigger_raw:
+            if 'trigger_keywords' in data:
                 pref.trigger_keywords = trigger_raw
-            if ignore_raw:
+            if 'ignore_keywords' in data:
                 pref.ignore_keywords = ignore_raw
             if default_tier:
                 pref.default_reminder_tier = default_tier
@@ -2079,6 +2119,7 @@ def api_rules_view(request):
             pref.snooze_minutes = int(snooze_minutes)
             pref.repeat_chime = repeat_chime
             pref.immersive_alarm = immersive_alarm
+            pref.rules_reviewed = True
             pref.save()
 
         return JsonResponse({

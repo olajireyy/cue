@@ -32,7 +32,7 @@ urlpatterns = [
 
 if settings.CUE_SERVE_FRONTEND:
     for route in ('', 'login', 'register', 'inbox', 'schedule', 'upcoming', 'alarms',
-                  'logs', 'history', 'rules', 'integrations', 'settings'):
+                  'logs', 'history', 'rules', 'integrations', 'settings', 'setup', 'scan'):
         urlpatterns.append(path(route, spa_view, name=f'spa_{route or "home"}'))
 
 urlpatterns.append(path('', include('dashboard.urls')))

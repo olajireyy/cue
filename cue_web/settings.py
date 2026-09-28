@@ -26,7 +26,8 @@ VAPID_SUBJECT = os.getenv('CUE_VAPID_SUBJECT', 'mailto:admin@cue.local')
 CUE_CREDENTIAL_KEY = os.getenv('CUE_CREDENTIAL_KEY', '')
 CUE_WHATSAPP_BROWSER_ENABLED = os.getenv('CUE_WHATSAPP_BROWSER_ENABLED', '1') == '1'
 CUE_WHATSAPP_TRANSPORT = os.getenv('CUE_WHATSAPP_TRANSPORT', 'browser')
-CUE_WHATSAPP_MAX_SESSIONS = max(1, int(os.getenv('CUE_WHATSAPP_MAX_SESSIONS', '1')))
+# Zero means no application account cap for the socket transport.
+CUE_WHATSAPP_MAX_SESSIONS = max(0, int(os.getenv('CUE_WHATSAPP_MAX_SESSIONS', '0' if CUE_WHATSAPP_TRANSPORT == 'socket' else '1')))
 GOOGLE_OAUTH_CLIENT_ID = os.getenv('GOOGLE_OAUTH_CLIENT_ID', '')
 GOOGLE_OAUTH_CLIENT_SECRET = os.getenv('GOOGLE_OAUTH_CLIENT_SECRET', '')
 

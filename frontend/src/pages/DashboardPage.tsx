@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   ArrowUpRight,
+  AlertCircle,
   Bell,
   CalendarDays,
   Check,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useDashboardStats } from '../hooks/useDashboardStats';
 import { ChannelIcon, EmailIcon, WhatsAppIcon } from '../components/ChannelIcon';
+import { DashboardSkeleton } from '../components/DashboardSkeleton';
 
 const sourceTone = (source: string) => {
   if (source === 'WhatsApp') return 'bg-emerald-100 text-emerald-800';
@@ -21,7 +23,7 @@ const sourceTone = (source: string) => {
 };
 
 export const DashboardPage: React.FC = () => {
-  const { stats, loading } = useDashboardStats();
+  const { stats, loading, error, refetch } = useDashboardStats();
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const firstName = (stats?.user?.display_name || 'Cue user').split(' ')[0];
@@ -33,8 +35,19 @@ export const DashboardPage: React.FC = () => {
   const reviewAngle = reviewRate == null ? 0 : Math.max(0, Math.min(100, reviewRate)) * 3.6;
   const pendingTotal = (stats?.pending_count || 0) + (stats?.needs_review_count || 0);
 
+  if (loading && !stats) return <DashboardSkeleton />;
+  if (!stats) return (
+    <section role="alert" className="flex min-h-[45vh] flex-col items-center justify-center rounded-[2rem] border border-slate-200/70 bg-white px-6 py-12 text-center shadow-sm">
+      <div className="grid h-14 w-14 place-items-center rounded-2xl bg-amber-50 text-amber-600"><AlertCircle className="h-6 w-6" /></div>
+      <h1 className="mt-5 text-xl font-black tracking-tight text-slate-950">Your dashboard couldn’t load</h1>
+      <p className="mt-2 max-w-md text-sm leading-6 text-slate-500">{error || 'Please try again in a moment.'}</p>
+      <button type="button" onClick={refetch} className="mt-6 rounded-xl bg-teal-700 px-5 py-3 text-sm font-bold text-white transition hover:bg-teal-800">Try again</button>
+    </section>
+  );
+
   return (
     <div className="space-y-5 pb-8">
+      {error && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"><span>Updates are paused. Showing your last loaded dashboard.</span><button type="button" onClick={refetch} className="font-bold underline underline-offset-4">Retry</button></div>}
       <section className="relative overflow-hidden rounded-[2rem] bg-[#101b2d] px-6 py-7 text-white shadow-xl shadow-slate-900/10 sm:px-8 sm:py-9">
         <div className="cue-orb cue-orb-one" />
         <div className="cue-orb cue-orb-two" />
@@ -65,6 +78,7 @@ export const DashboardPage: React.FC = () => {
             <Link to="/integrations" className="col-span-2 flex items-center justify-between rounded-2xl bg-teal-300 px-4 py-3 text-sm font-extrabold text-slate-950 transition hover:bg-teal-200">
               Manage sources <ArrowUpRight className="h-4 w-4" />
             </Link>
+            <Link to="/scan" className="col-span-2 flex items-center justify-between rounded-2xl border border-white/25 px-4 py-3 text-sm font-bold text-white transition hover:bg-white/10">Scan message <MessageSquareText className="h-4 w-4" /></Link>
           </div>
         </div>
       </section>

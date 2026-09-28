@@ -97,7 +97,7 @@ export const MessageDetailsModal: React.FC<MessageDetailsModalProps> = ({
     <AnimatePresence>
       <div
         onClick={onClose}
-        className="fixed inset-0 top-0 left-0 right-0 bottom-0 w-screen h-screen min-h-screen bg-slate-950/60 backdrop-blur-md z-[100] flex items-center justify-center p-4 overflow-y-auto"
+        className="fixed inset-0 !m-0 h-[100dvh] bg-slate-950/60 backdrop-blur-md z-[100] flex items-center justify-center p-4 overflow-y-auto"
       >
         <motion.div
           role="dialog"
@@ -109,7 +109,7 @@ export const MessageDetailsModal: React.FC<MessageDetailsModalProps> = ({
           className="cue-modal bg-[#f8faf9] rounded-[2rem] max-w-lg w-full p-0 shadow-2xl shadow-slate-950/30 border border-white/70 flex flex-col max-h-[85vh] overflow-y-auto"
         >
           {/* Header */}
-          <div className="sticky top-0 z-10 flex items-start justify-between gap-3 bg-[#101b2d] px-6 py-5 text-white">
+          <div className="sm:sticky top-0 z-10 flex items-start justify-between gap-3 bg-[#101b2d] px-4 py-5 sm:px-6 text-white">
             <div className="space-y-1.5 min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs font-bold px-2.5 py-0.5 rounded-md bg-teal-300 text-slate-950 inline-flex items-center gap-1">
@@ -233,7 +233,7 @@ export const MessageDetailsModal: React.FC<MessageDetailsModalProps> = ({
           </div>
 
           {/* Footer */}
-          <div className="mx-6 pb-6 pt-4 border-t border-slate-200 flex items-center justify-between gap-2">
+          <div className="mx-6 pb-6 pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
             {onDismissReview && (!message.extracted_meetings || message.extracted_meetings.length === 0) && (
               <button type="button" disabled={saving || reviewBusy} onClick={() => onDismissReview(message.id)} className="rounded-xl border border-rose-200 px-3 py-2 text-xs font-bold text-rose-800 hover:bg-rose-50 disabled:opacity-60">{reviewBusy ? 'Dismissing…' : 'Dismiss'}</button>
             )}

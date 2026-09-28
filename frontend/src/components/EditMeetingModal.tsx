@@ -206,7 +206,7 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
     <AnimatePresence>
       <div
         onClick={onClose}
-        className="fixed inset-0 top-0 left-0 right-0 bottom-0 w-screen h-screen min-h-screen bg-slate-950/60 backdrop-blur-md z-[100] flex items-center justify-center p-4 overflow-y-auto"
+        className="fixed inset-0 !m-0 h-[100dvh] bg-slate-950/60 backdrop-blur-md z-[100] flex items-center justify-center p-4 overflow-y-auto"
       >
         <motion.div
           role="dialog"
@@ -218,9 +218,9 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
           className="cue-modal bg-[#f8faf9] rounded-[2rem] max-w-lg w-full p-0 shadow-2xl shadow-slate-950/30 border border-white/70 flex flex-col max-h-[90vh] overflow-y-auto"
         >
           {/* Header */}
-          <div className="sticky top-0 z-10 flex items-center justify-between bg-[#101b2d] px-6 py-5 text-white">
-            <div className="flex items-center gap-2">
-              <div className="w-9 h-9 rounded-xl bg-teal-300 text-slate-950 flex items-center justify-center font-bold">
+          <div className="sm:sticky top-0 z-10 flex items-start justify-between gap-3 bg-[#101b2d] px-4 py-5 sm:px-6 text-white">
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="w-9 h-9 shrink-0 rounded-xl bg-teal-300 text-slate-950 flex items-center justify-center font-bold">
                 <Edit className="w-4 h-4" />
               </div>
               <h2 className="text-base sm:text-lg font-extrabold text-white">
@@ -320,7 +320,7 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
               </div>
 
               {/* 3 Presets + Custom Grid */}
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {/* Standard (Medium - Default) */}
                 <button
                   type="button"
@@ -417,7 +417,7 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
                   animate={{ opacity: 1, height: 'auto' }}
                   className="pt-2 border-t border-slate-200/80 space-y-2"
                 >
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
                       <label className="block text-[10px] font-bold text-slate-600 mb-1">
                         Advance Interval (Days Before)

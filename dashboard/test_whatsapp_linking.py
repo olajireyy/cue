@@ -91,6 +91,30 @@ class LinkingSessionTests(TestCase):
         self.assertIsNone(self.status()['pairing_code'])
         self.assertEqual(self.status()['daemon_status'], 'pairing_failed')
 
+    def test_phone_linking_progress_replaces_code_even_after_code_expires(self):
+        for stage in ('connecting', 'syncing_chats', 'reconnecting'):
+            for has_code in (True, False):
+                with self.subTest(stage=stage, has_code=has_code):
+                    self.state(mode='pair', status=stage, elapsed=200)
+                    linking.write_json(self.path / 'status.json', dict(
+                        status=stage, detail='Finishing WhatsApp setup…', timestamp=time.time(),
+                    ))
+                    if has_code:
+                        (self.path / 'pair_code.txt').write_text('ABCD-1234')
+                    else:
+                        (self.path / 'pair_code.txt').unlink(missing_ok=True)
+                    result = self.status()
+                    self.assertEqual(result['daemon_status'], stage)
+                    self.assertIsNone(result['pairing_code'])
+                    self.assertEqual(result['linking_mode'], 'pair')
+
+    def test_stalled_connection_progress_reports_error(self):
+        self.state(mode='pair', status='connecting', elapsed=400)
+        linking.write_json(self.path / 'status.json', dict(
+            status='connecting', timestamp=time.time() - 400,
+        ))
+        self.assertEqual(self.status()['daemon_status'], 'error')
+
     def test_stalled_qr_generation_reports_error(self):
         self.state(elapsed=200, status='initializing')
         self.assertEqual(self.status()['daemon_status'], 'error')

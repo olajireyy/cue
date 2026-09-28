@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Sparkles,
   Save,
@@ -15,9 +16,14 @@ import { api } from '../services/api';
 import { UserPreferences } from '../types';
 import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
-import { QuickScanBox } from '../components/QuickScanBox';
+import { useAuth } from '../hooks/useAuth';
 
 export const RulesPage: React.FC = () => {
+  const { user, refreshAuth } = useAuth();
+  const navigate = useNavigate();
+  const needsSetup = user?.onboarding_completed === false;
+  const [error, setError] = useState('');
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [prefs, setPrefs] = useState<UserPreferences>({
     trigger_keywords: '',
     ignore_keywords: '',
@@ -33,6 +39,8 @@ export const RulesPage: React.FC = () => {
   const { showToast } = useToast();
 
   useEffect(() => {
+    setLoading(true);
+    setError('');
     api
       .getRules()
       .then((data) => {
@@ -44,16 +52,21 @@ export const RulesPage: React.FC = () => {
         });
         setLoading(false);
       })
-      .catch(() => setLoading(false));
-  }, []);
+      .catch((err) => { setError(err.message || 'Could not load your rules.'); setLoading(false); });
+  }, [loadAttempt]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading || error || saving) return;
     setSaving(true);
     try {
       const res = await api.updateRules(prefs);
       window.dispatchEvent(new Event('cue:alarm-preferences-changed'));
       showToast(res.message || 'Detection rules saved successfully!', 'success');
+      if (needsSetup) {
+        await refreshAuth();
+        navigate('/setup');
+      }
     } catch (err: any) {
       showToast(err.message || 'Failed to save rules', 'error');
     } finally {
@@ -75,7 +88,10 @@ export const RulesPage: React.FC = () => {
         tone="plum"
       />
 
-      <form onSubmit={handleSave} className="space-y-6">
+      {loading && <p role="status" className="text-sm text-slate-500">Loading your rules…</p>}
+      {error && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-rose-50 p-4 text-sm text-rose-800"><span>{error}</span><button type="button" onClick={() => { api.retryNow(); setLoadAttempt((value) => value + 1); }} className="font-bold underline">Retry</button></div>}
+      <form onSubmit={handleSave}>
+        <fieldset disabled={loading || !!error || saving} className="min-w-0 space-y-6 disabled:opacity-50">
         {/* Trigger Keywords */}
         <section className="rounded-2xl bg-white p-6 shadow-sm space-y-4">
           <div>
@@ -88,6 +104,7 @@ export const RulesPage: React.FC = () => {
           </div>
 
           <textarea
+            aria-label="Trigger keywords"
             rows={3}
             value={prefs.trigger_keywords}
             onChange={(e) => setPrefs({ ...prefs, trigger_keywords: e.target.value })}
@@ -126,6 +143,7 @@ export const RulesPage: React.FC = () => {
           </div>
 
           <textarea
+            aria-label="Ignore filter keywords"
             rows={2}
             value={prefs.ignore_keywords}
             onChange={(e) => setPrefs({ ...prefs, ignore_keywords: e.target.value })}
@@ -349,20 +367,11 @@ export const RulesPage: React.FC = () => {
             className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-black text-sm shadow-md shadow-teal-500/20 transition-all disabled:opacity-50"
           >
             <Save className="w-4 h-4" />
-            <span>{saving ? 'Saving...' : 'Save All Rules & Preferences'}</span>
+            <span>{saving ? 'Saving...' : needsSetup ? 'Save rules and continue' : 'Save All Rules & Preferences'}</span>
           </button>
         </div>
+        </fieldset>
       </form>
-
-      <section className="relative overflow-hidden rounded-[1.75rem] bg-[#101b2d] p-5 text-white shadow-lg shadow-slate-900/10 sm:p-6">
-        <div className="pointer-events-none absolute -right-16 -top-16 h-44 w-44 rounded-full bg-fuchsia-300/10" />
-        <div className="relative mb-4">
-          <p className="text-[10px] font-black uppercase tracking-[0.2em] text-fuchsia-300">Live extraction</p>
-          <h2 className="mt-1 text-lg font-black">Try Cue on a message</h2>
-          <p className="mt-1 text-xs leading-5 text-slate-300">This uses the same backend pipeline as WhatsApp and email. Successful detections are added to your Inbox.</p>
-        </div>
-        <QuickScanBox className="relative border-0 !bg-white shadow-none" placeholder="Paste a real message with its date and time…" />
-      </section>
     </div>
   );
 };

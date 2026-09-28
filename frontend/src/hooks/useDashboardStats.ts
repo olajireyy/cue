@@ -5,21 +5,45 @@ import { DashboardStats } from '../types';
 export function useDashboardStats(pollInterval = 10000) {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const isMounted = useRef(true);
+  const request = useRef<AbortController | null>(null);
+  const hasData = useRef(false);
 
   const fetchStats = useCallback(async () => {
+    if (request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    const timeout = window.setTimeout(() => controller.abort(), 30000);
     try {
-      const data = await api.getDashboardStats();
-      if (isMounted.current) {
+      const data = await api.getDashboardStats(controller.signal);
+      if (isMounted.current && request.current === controller) {
         setStats(data);
-        setLoading(false);
+        hasData.current = true;
+        setError('');
       }
     } catch (err) {
-      if (isMounted.current) {
-        setLoading(false);
+      if (isMounted.current && request.current === controller) {
+        setError(controller.signal.aborted
+          ? 'Your dashboard is taking longer than expected. Please try again.'
+          : err instanceof Error ? err.message : 'Unable to load your dashboard. Please try again.');
+      }
+    } finally {
+      window.clearTimeout(timeout);
+      if (request.current === controller) {
+        request.current = null;
+        if (isMounted.current) setLoading(false);
       }
     }
   }, []);
+
+  const retry = useCallback(() => {
+    if (!request.current) {
+      api.retryNow();
+      if (!hasData.current) setLoading(true);
+      void fetchStats();
+    }
+  }, [fetchStats]);
 
   useEffect(() => {
     isMounted.current = true;
@@ -27,6 +51,8 @@ export function useDashboardStats(pollInterval = 10000) {
     const interval = setInterval(fetchStats, pollInterval);
     return () => {
       isMounted.current = false;
+      request.current?.abort();
+      request.current = null;
       clearInterval(interval);
     };
   }, [fetchStats, pollInterval]);
@@ -34,6 +60,7 @@ export function useDashboardStats(pollInterval = 10000) {
   return {
     stats,
     loading,
-    refetch: fetchStats,
+    error,
+    refetch: retry,
   };
 }

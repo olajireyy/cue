@@ -112,6 +112,25 @@ class SocketApiTests(TestCase):
             self.assertEqual(error.exception.status, 409)
             start.assert_not_called()
 
+    @override_settings(CUE_WHATSAPP_MAX_SESSIONS=0)
+    def test_zero_cap_allows_another_user_with_many_active_workers(self):
+        occupied = []
+        for user_id in range(100, 110):
+            path = linking.session_path(user_id)
+            path.mkdir()
+            occupied.append(path)
+        process = MagicMock(pid=456)
+        process.poll.return_value = None
+        with patch.object(linking, '_daemon_running', side_effect=lambda path: path in occupied), \
+             patch.object(linking, 'write_process_record') as record, \
+             patch.object(linking.shutil, 'which', return_value='node'), \
+             patch.object(linking.subprocess, 'Popen', return_value=process) as start:
+            result = linking.link_session(self.user.pk, 'qr')
+        self.assertTrue(result['success'])
+        start.assert_called_once()
+        self.assertEqual(start.call_args.args[0][-2], str(self.user.pk))
+        record.assert_called_once_with(self.path / 'daemon.pid', 456)
+
     def test_restore_finds_database_session_without_local_profile(self):
         self.save()
         with patch('dashboard.management.commands.cue_restore_whatsapp.link_session') as start:

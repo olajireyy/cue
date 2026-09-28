@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Inbox as InboxIcon,
@@ -165,6 +165,7 @@ export const InboxPage: React.FC<{ pendingCount?: number; reviewCount?: number }
         icon={InboxIcon}
         tone="amber"
       >
+        <Link to="/scan" className="inline-flex items-center rounded-xl bg-teal-700 px-4 py-3 text-sm font-bold text-white hover:bg-teal-800">Scan message</Link>
         <div className="border-l-2 border-amber-500 pl-4">
           <p className="text-2xl font-semibold tabular-nums">{pendingCount + reviewCount}</p>
           <p className="text-xs text-slate-500">waiting for review</p>
@@ -237,8 +238,8 @@ export const InboxPage: React.FC<{ pendingCount?: number; reviewCount?: number }
                   className="rounded-2xl bg-white p-5 shadow-sm transition-shadow hover:shadow-md sm:p-6"
                 >
                   {/* Top Row: Info & Actions */}
-                  <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                    <div className="flex items-start gap-3.5 flex-1 min-w-0">
+                  <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
+                    <div className="flex w-full items-start gap-3.5 flex-1 min-w-0">
                       {/* Channel Icon Badge */}
                       <div className="mt-0.5 flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
                         <ChannelIcon channel={meeting.channel} className="h-5 w-5" />
@@ -302,7 +303,7 @@ export const InboxPage: React.FC<{ pendingCount?: number; reviewCount?: number }
                         </div>
 
                         {/* Title */}
-                        <h3 className="text-base font-extrabold text-slate-900 truncate">
+                        <h3 className="text-base font-extrabold leading-snug text-slate-900">
                           {meeting.title}
                         </h3>
 
@@ -316,9 +317,9 @@ export const InboxPage: React.FC<{ pendingCount?: number; reviewCount?: number }
                           {/* Location Display or Add Location Button */}
                           {!isEditingLoc ? (
                             meeting.location ? (
-                              <div className="inline-flex items-center gap-1 text-xs text-slate-600">
+                              <div className="inline-flex min-w-0 max-w-full items-start gap-1 text-xs text-slate-600">
                                 <MapPin className="w-3 h-3 text-slate-500 flex-shrink-0" />
-                                <span className="font-semibold truncate max-w-xs">{meeting.location}</span>
+                                <span className="min-w-0 font-semibold">{meeting.location}</span>
                                 <button
                                   type="button"
                                   onClick={() => handleStartEditLocation(meeting.id, meeting.location)}
@@ -344,7 +345,7 @@ export const InboxPage: React.FC<{ pendingCount?: number; reviewCount?: number }
                         {/* Inline Location Editor Input */}
                         {isEditingLoc && (
                           <div className="flex items-center gap-2 pt-1 flex-wrap">
-                            <div className="relative flex-1 min-w-[200px] max-w-md">
+                            <div className="relative w-full min-w-0 flex-auto max-w-md">
                               <MapPin className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                               <input
                                 type="text"

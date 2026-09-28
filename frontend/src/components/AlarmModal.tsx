@@ -43,17 +43,19 @@ export const AlarmModal: React.FC<AlarmModalProps> = ({ alarm, options, onDismis
         initial={{ opacity: 0, scale: 0.97, y: 16 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: 0.25 }}
-        className={`relative flex w-full flex-col items-center justify-center overflow-y-auto text-center text-white ${immersive ? 'min-h-[100dvh] px-5 py-10' : 'max-w-lg rounded-[2rem] bg-[#101b2d] px-6 py-10 shadow-2xl sm:px-10'}`}
+        className={`relative flex min-w-0 w-full flex-col items-center overflow-y-auto text-center text-white ${immersive ? 'h-[100dvh] px-5 py-10' : 'max-h-[calc(100dvh-2rem)] max-w-lg rounded-[2rem] bg-[#101b2d] px-6 py-10 shadow-2xl sm:px-10'}`}
       >
-        <div className="pointer-events-none absolute -left-24 -top-28 h-72 w-72 rounded-full bg-teal-300/[0.08] blur-2xl" />
-        <div className="pointer-events-none absolute -bottom-40 -right-20 h-80 w-80 rounded-full bg-amber-300/[0.07] blur-2xl" />
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div className="absolute -left-24 -top-28 h-72 w-72 rounded-full bg-teal-300/[0.08] blur-2xl" />
+          <div className="absolute -bottom-40 -right-20 h-80 w-80 rounded-full bg-amber-300/[0.07] blur-2xl" />
+        </div>
 
-        <div className="relative z-10 mx-auto w-full max-w-xl">
+        <div className="relative z-10 mx-auto my-auto w-full max-w-xl shrink-0">
           <div className="mb-8 flex justify-center"><CueLogo showWord={false} markClassName="h-16 w-16 sm:h-20 sm:w-20" /></div>
           <p className="mb-3 text-[11px] font-bold uppercase tracking-[0.23em] text-teal-200">{alarm.is_preview ? 'Alarm preview' : 'Cue reminder'}</p>
           <h2 id="cue-alarm-title" className="mx-auto max-w-lg text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">{alarm.title}</h2>
           <div id="cue-alarm-time" className="mt-5 flex items-center justify-center gap-2 text-base font-semibold text-slate-200 sm:text-lg"><Clock className="h-5 w-5 text-teal-300" /><span>{alarm.starts_at_display}</span></div>
-          {alarm.location && <div className="mx-auto mt-2 flex max-w-md items-center justify-center gap-2 text-sm text-slate-400"><MapPin className="h-4 w-4 shrink-0" /><span className="truncate">{alarm.location}</span></div>}
+          {alarm.location && <div className="mx-auto mt-2 flex max-w-md items-start justify-center gap-2 text-sm text-slate-400"><MapPin className="h-4 w-4 shrink-0" /><span className="min-w-0">{alarm.location}</span></div>}
 
           <div className="mx-auto mt-10 grid max-w-md gap-3 sm:grid-cols-2">
             {!alarm.is_preview && <div className="flex min-w-0 gap-1 rounded-2xl bg-white/10 p-1">

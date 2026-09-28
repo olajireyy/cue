@@ -31,7 +31,7 @@ def browser_unavailable_reason():
 @contextmanager
 def browser_slot(root):
     """Hold an OS lock for the entire browser lifetime, across all user IDs."""
-    for index in range(settings.CUE_WHATSAPP_MAX_SESSIONS):
+    for index in range(max(1, settings.CUE_WHATSAPP_MAX_SESSIONS)):
         with worker_lock(Path(root) / f'.whatsapp-browser-{index}.lock') as acquired:
             if acquired:
                 yield True

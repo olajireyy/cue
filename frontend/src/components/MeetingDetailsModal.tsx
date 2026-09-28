@@ -134,7 +134,7 @@ export const MeetingDetailsModal: React.FC<MeetingDetailsModalProps> = ({
     <AnimatePresence>
       <div
         onClick={onClose}
-        className="fixed inset-0 top-0 left-0 right-0 bottom-0 w-screen h-screen min-h-screen bg-slate-950/60 backdrop-blur-md z-[100] flex items-center justify-center p-4 overflow-y-auto"
+        className="fixed inset-0 !m-0 h-[100dvh] bg-slate-950/60 backdrop-blur-md z-[100] flex items-center justify-center p-4 overflow-y-auto"
       >
         <motion.div
           role="dialog"
@@ -146,7 +146,7 @@ export const MeetingDetailsModal: React.FC<MeetingDetailsModalProps> = ({
           className={`cue-modal bg-[#f8faf9] rounded-[2rem] ${conflict ? 'max-w-4xl' : 'max-w-2xl'} w-full p-0 shadow-2xl shadow-slate-950/30 border border-white/70 flex flex-col max-h-[90vh] overflow-y-auto relative`}
         >
           {/* Header Bar */}
-          <div className="sticky top-0 z-10 flex items-start justify-between gap-3 bg-[#101b2d] px-6 py-5 text-white">
+          <div className="sm:sticky top-0 z-10 flex items-start justify-between gap-3 bg-[#101b2d] px-4 py-5 sm:px-6 text-white">
             <div className="space-y-1.5 flex-1 min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <span
@@ -246,8 +246,8 @@ export const MeetingDetailsModal: React.FC<MeetingDetailsModalProps> = ({
 
             {/* Location & Links */}
             {meeting.location ? (
-              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-start justify-between gap-3">
-                <div className="flex items-start gap-3 min-w-0 flex-1">
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex flex-col sm:flex-row items-start justify-between gap-3">
+                <div className="flex w-full items-start gap-3 min-w-0 flex-1">
                   <div className="w-9 h-9 rounded-xl bg-slate-200 text-slate-700 flex items-center justify-center flex-shrink-0">
                     <MapPin className="w-4 h-4" />
                   </div>
@@ -331,7 +331,7 @@ export const MeetingDetailsModal: React.FC<MeetingDetailsModalProps> = ({
             )}
 
             {/* Unified Alarm & Reminder Cadence Card */}
-            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3">
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0 flex-1">
                 <div
                   className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${
@@ -347,7 +347,7 @@ export const MeetingDetailsModal: React.FC<MeetingDetailsModalProps> = ({
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
                       {meeting.status === 'pending' ? 'Reminder plan' : 'Alarm & Reminders'}
                     </span>
@@ -372,10 +372,10 @@ export const MeetingDetailsModal: React.FC<MeetingDetailsModalProps> = ({
                     </span>
                   </div>
 
-                  <div className="text-xs font-extrabold text-slate-900 mt-0.5 truncate">
+                  <div className="text-xs font-extrabold text-slate-900 mt-0.5">
                     {meeting.reminder_tier_display || 'Standard Cadence'}
                   </div>
-                  <div className="text-[11px] text-slate-600 font-medium truncate">
+                  <div className="text-[11px] text-slate-600 font-medium">
                     {meeting.reminder_schedule_summary || '7d, 3d, 1d, 2h & 30m before'}
                   </div>
                 </div>
@@ -398,7 +398,7 @@ export const MeetingDetailsModal: React.FC<MeetingDetailsModalProps> = ({
 
             {/* Each source message appears once, even when sources were merged. */}
             {!conflict && <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs font-bold text-slate-500 gap-2 flex-wrap sm:flex-nowrap">
+              <div className="flex items-center justify-between text-xs font-bold text-slate-500 gap-2 flex-wrap">
                 <div className="flex items-center gap-1.5 whitespace-nowrap flex-shrink-0">
                   <MessageSquare className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
                   <span className="whitespace-nowrap">{showEvidence ? `Source messages (${evidence.length})` : 'Captured Message Text'}</span>
@@ -406,10 +406,10 @@ export const MeetingDetailsModal: React.FC<MeetingDetailsModalProps> = ({
                 {!showEvidence && meeting.sender && (
                   <div className="flex items-center gap-1.5 text-slate-700 flex-wrap justify-end">
                     <User className="w-3.5 h-3.5 text-slate-500 flex-shrink-0" />
-                    <span className="font-bold whitespace-nowrap">{meeting.sender}</span>
-                    {meeting.group && <span className="text-slate-500 font-medium whitespace-nowrap">({meeting.group})</span>}
+                    <span className="min-w-0 font-bold">{meeting.sender}</span>
+                    {meeting.group && <span className="min-w-0 text-slate-500 font-medium">({meeting.group})</span>}
                     {(meeting.received_at || meeting.received_at_display) && (
-                      <span className="text-slate-400 font-normal text-[11px] whitespace-nowrap">
+                      <span className="text-slate-400 font-normal text-[11px]">
                         (Received at: {meeting.received_at || meeting.received_at_display})
                       </span>
                     )}
@@ -435,7 +435,7 @@ export const MeetingDetailsModal: React.FC<MeetingDetailsModalProps> = ({
 
           {/* Footer Action Buttons */}
           <div className="mx-6 pb-6 pt-4 border-t border-slate-200 flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {onEdit && (
                 <button
                   type="button"

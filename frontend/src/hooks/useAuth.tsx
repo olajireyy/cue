@@ -13,6 +13,7 @@ interface AuthContextType {
   register: (data: { full_name?: string; username: string; email: string; password: string }) => Promise<void>;
   logout: () => Promise<void>;
   refreshAuth: () => Promise<void>;
+  updateOnboarding: (action: 'manual' | 'complete') => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -109,6 +110,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         register,
         logout,
         refreshAuth: checkAuth,
+        updateOnboarding: async (action) => {
+          const state = await api.updateOnboarding(action);
+          setUser((current) => current ? { ...current, ...state } : current);
+        },
       }}
     >
       {children}

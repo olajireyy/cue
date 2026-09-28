@@ -70,6 +70,8 @@ export const IntegrationsPage: React.FC = () => {
   const waFinishingSetup = [
     'restoring_session', 'connecting', 'syncing_chats', 'reconnecting',
   ].includes(waStatus.daemon_status || '');
+  const waRestoring = waPendingAction === 'restart' || waStatus.linking_mode === 'restart';
+  const waLinking = !!waPendingAction || (!!waStatus.alive && !['error', 'pairing_failed', 'disconnected'].includes(waStatus.daemon_status || ''));
 
   // Email form state
   const [emailForm, setEmailForm] = useState({
@@ -284,7 +286,7 @@ export const IntegrationsPage: React.FC = () => {
                   <Loader2 className="h-7 w-7 animate-spin" />
                 </div>
                 <h3 className="mt-5 text-lg font-black">
-                  {waFinishingSetup ? 'Finishing WhatsApp setup…' : 'Starting WhatsApp…'}
+                  {waRestoring ? 'Restoring WhatsApp connection…' : waFinishingSetup ? 'Finishing WhatsApp setup…' : 'Starting WhatsApp…'}
                 </h3>
                 <p className="mt-2 max-w-sm text-sm text-slate-200">
                   {waStatus.status_detail || 'WhatsApp is preparing your connection.'}
@@ -294,7 +296,7 @@ export const IntegrationsPage: React.FC = () => {
                 </p>
               </div>
             ) : <>
-              {waStatus.has_saved && !waStatus.qr_image && (
+              {waStatus.has_saved && !waStatus.qr_image && !waLinking && (
                 <div className="relative rounded-2xl border border-emerald-300/20 bg-emerald-300/10 p-4">
                   <p className="text-sm font-bold text-emerald-100">Saved WhatsApp connection found</p>
                   <p className="mt-1 text-xs leading-5 text-slate-300">Cue can restore the encrypted connection automatically. If WhatsApp has revoked it, Cue will ask you to scan again.</p>

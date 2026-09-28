@@ -1,11 +1,11 @@
 import React, { lazy, Suspense, useState, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
 import { Sidebar, MobileNavigation, MobileMoreSheet } from './components/Sidebar';
 import { Topbar } from './components/Topbar';
 import { ToastContainer } from './components/ToastContainer';
 import { AlarmModal } from './components/AlarmModal';
 import { ProtectedRoute } from './components/ProtectedRoute';
-import { Onboarding } from './components/Onboarding';
+import { DashboardSkeleton } from './components/DashboardSkeleton';
 import { ToastProvider } from './hooks/useToast';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 import { useAlarms } from './hooks/useAlarms';
@@ -22,6 +22,8 @@ const HistoryPage = lazy(() => import('./pages/HistoryPage').then((module) => ({
 const RulesPage = lazy(() => import('./pages/RulesPage').then((module) => ({ default: module.RulesPage })));
 const IntegrationsPage = lazy(() => import('./pages/IntegrationsPage').then((module) => ({ default: module.IntegrationsPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((module) => ({ default: module.SettingsPage })));
+const SetupPage = lazy(() => import('./pages/SetupPage').then((module) => ({ default: module.SetupPage })));
+const ScanPage = lazy(() => import('./pages/ScanPage').then((module) => ({ default: module.ScanPage })));
 
 const PageLoader = () => <div className="grid min-h-[45vh] place-items-center text-sm font-bold text-slate-400">Loading Cue…</div>;
 
@@ -35,6 +37,8 @@ const AppLayout: React.FC = () => {
   const [emailConnected, setEmailConnected] = useState(false);
 
   const { user, logout } = useAuth();
+  const needsSetup = user?.onboarding_completed === false;
+  const setupRouteAllowed = ['/setup', '/integrations', '/rules'].includes(pathname);
   // Global Alarms hook & listener
   const { activeDueAlarm, alarmOptions, dismissDueAlarm, snoozeDueAlarm, previewAlarm } = useAlarms();
   // Global WhatsApp status hook for Topbar badge
@@ -122,7 +126,11 @@ const AppLayout: React.FC = () => {
             ? 'px-4 sm:px-6 lg:px-10 xl:px-12'
             : 'px-5 sm:px-8 lg:px-12 xl:px-16 2xl:px-20'
         }`}>
+          {needsSetup && pathname !== '/setup' && setupRouteAllowed && <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-teal-50 px-4 py-3 text-sm text-teal-900"><span>Set up Cue · Choose a source and save your detection rules.</span><Link to="/setup" className="font-bold underline underline-offset-4">Back to setup</Link></div>}
+          {needsSetup && !setupRouteAllowed ? <Navigate to="/setup" replace /> : <Suspense fallback={pathname === '/' ? <DashboardSkeleton /> : <PageLoader />}>
           <Routes>
+            <Route path="/setup" element={<SetupPage sourceConnected={waStatus.connected || emailConnected} />} />
+            <Route path="/scan" element={<ScanPage />} />
             <Route path="/" element={<DashboardPage />} />
             <Route path="/inbox" element={<InboxPage pendingCount={pendingCount} reviewCount={reviewCount} />} />
             <Route path="/schedule" element={<SchedulePage />} />
@@ -135,17 +143,12 @@ const AppLayout: React.FC = () => {
             <Route path="/settings" element={<SettingsPage onPreviewAlarm={previewAlarm} />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </Suspense>}
         </main>
       </div>
 
       <MobileNavigation pendingCount={pendingCount + reviewCount} moreOpen={mobileMoreOpen} onMore={() => setMobileMoreOpen((open) => !open)} />
       <MobileMoreSheet open={mobileMoreOpen} onClose={() => setMobileMoreOpen(false)} user={user || undefined} onLogout={logout} />
-
-      <Onboarding
-        user={user || undefined}
-        whatsappConnected={waStatus.connected}
-        emailConnected={emailConnected}
-      />
 
       {/* Live Audio Alarm Modal */}
       <AlarmModal
