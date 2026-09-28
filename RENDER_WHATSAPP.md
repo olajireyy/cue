@@ -49,6 +49,8 @@ Render Free sleeps after 15 minutes without incoming requests. Its browser-free 
 
 The existing `/api/internal/cron/tick/` endpoint can be called every minute by an online scheduler such as cron-job.org for email scans and notification delivery. Configure an HTTPS **POST** to your deployed URL and an `Authorization: Bearer <CUE_CRON_TOKEN>` header in the scheduler. Do not put the token in the URL. These requests also count as inbound traffic while the scheduler is operating. No personal computer is involved.
 
+The endpoint responds immediately after queuing one tick, so cron-job.org's 30-second request limit does not interrupt slow inbox connections. A second tick cannot overlap a running one. Alarm delivery is attempted every minute; inbox scans default to once every five minutes to reduce database and provider traffic. `CUE_EMAIL_SCAN_INTERVAL_SECONDS` can change the interval, with a minimum of 60 seconds. Background completion and failures are recorded in Render logs as `Cron tick complete` or `Cron tick failed`.
+
 Free hosting and a free scheduler still have quotas and interruptions; they do not guarantee uninterrupted operation. Do not advertise guaranteed 24/7 delivery from this setup. Baileys is an unofficial WhatsApp client and can need updates when WhatsApp changes its protocol. A real phone-linking and message-receipt test is required before sharing this as a verified service.
 
 References: [Render Free limits](https://render.com/docs/free), [Render compute limits](https://render.com/docs/compute-plans), [Baileys](https://github.com/WhiskeySockets/Baileys).

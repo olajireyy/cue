@@ -141,7 +141,11 @@ if database_url:
         'HOST': parsed_db.hostname,
         'PORT': parsed_db.port or 5432,
         'CONN_MAX_AGE': 60,
-        'OPTIONS': {'sslmode': os.getenv('CUE_DATABASE_SSLMODE', 'prefer')},
+        'OPTIONS': {
+            'sslmode': os.getenv('CUE_DATABASE_SSLMODE', 'prefer'),
+            # Fail promptly when a hosted database is suspended/unavailable.
+            'connect_timeout': max(1, int(os.getenv('CUE_DATABASE_CONNECT_TIMEOUT', '5'))),
+        },
     }}
 else:
     sqlite_root = Path(os.getenv('CUE_DATA_DIR', BASE_DIR)).resolve()
