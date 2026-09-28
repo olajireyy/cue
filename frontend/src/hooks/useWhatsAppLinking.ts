@@ -46,12 +46,12 @@ export function useWhatsAppStatus(pollingInterval = 2000) {
       if (active) {
         const ready = data.connected ||
           (active.action === 'pair' && !!data.pairing_code) ||
-          (active.action === 'qr' && !!data.qr_image) ||
+          (['qr', 'restart'].includes(active.action) && !!data.qr_image) ||
           (active.action === 'disconnect' && data.daemon_status === 'disconnected');
         if (ready || failed) {
           setPendingAction(null);
           operation.current = null;
-        } else if (Date.now() - active.started > 95000) {
+        } else if (Date.now() - active.started > 185000) {
           setStatus(emptyStatus());
           setError(active.action === 'restart'
             ? 'The saved WhatsApp session could not be restored. Disconnect and link WhatsApp again.'

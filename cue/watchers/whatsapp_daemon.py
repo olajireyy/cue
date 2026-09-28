@@ -19,15 +19,14 @@ import time
 import json
 import hashlib
 import subprocess
+import traceback
 import qrcode
-from datetime import datetime
+from datetime import datetime, timedelta
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
-from cue.extractor import extract_meetings, should_scan
-from cue.extractor.preferences import UserPreferences
 # Playwright invokes exposed callbacks on its event-loop thread. Django's
 # sync ORM is safe here because callbacks are serialized by this sync worker.
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'cue_web.settings')
@@ -35,7 +34,6 @@ import django
 django.setup()
 from dashboard.services import (ingest_whatsapp_message, mark_whatsapp_capture_checked,
                                 sanitize_whatsapp_capture, strip_whatsapp_trailing_author)
-from cue.alarms.notifier import send_meeting_alert
 from cue.watchers.whatsapp_pairing import extract_pairing_code, sanitize_provider_error
 
 if len(sys.argv) != 2 or not sys.argv[1].isdigit() or int(sys.argv[1]) < 1:
@@ -43,6 +41,7 @@ if len(sys.argv) != 2 or not sys.argv[1].isdigit() or int(sys.argv[1]) < 1:
 USER_ID = int(sys.argv[1])
 from dashboard.whatsapp_linking import session_path, write_json, read_json, write_process_record
 from dashboard.worker_lock import worker_lock
+from dashboard.whatsapp_runtime import browser_slot, browser_unavailable_reason
 from pathlib import Path
 
 SESSION_DIR = str(session_path(USER_ID))
@@ -274,7 +273,7 @@ def _run_single_session():
             capture_status='preview',
         ).order_by('-id')[:100]
     ]
-    from dashboard.whatsapp_session_store import backup_profile, restore_profile
+    from dashboard.whatsapp_session_store import BrowserProfileBackup, restore_profile
     restored_profile = restore_profile(USER_ID, USER_DATA_DIR)
     if restored_profile:
         update_status("restoring_session", "Restoring encrypted WhatsApp session backup…")
@@ -346,7 +345,6 @@ def _run_single_session():
                     "--disable-software-rasterizer",
                     "--disk-cache-size=1048576",
                     "--media-cache-size=1048576",
-                    "--js-flags=--max-old-space-size=160",
                     "--renderer-process-limit=1",
                     "--disable-background-timer-throttling",
                     "--disable-backgrounding-occluded-windows",
@@ -388,7 +386,7 @@ def _run_single_session():
 
             update_status("navigating", "Connecting to WhatsApp Web...")
             page.goto("https://web.whatsapp.com/", wait_until="domcontentloaded", timeout=60000)
-            print(f"[WHATSAPP DAEMON] Successfully connected to WhatsApp Web (attempt {attempt + 1}).", flush=True)
+            print(f"[WHATSAPP DAEMON] WhatsApp page loaded (attempt {attempt + 1}); waiting for QR or authenticated chats.", flush=True)
             break  # Success — exit retry loop
 
         except Exception as e:
@@ -741,10 +739,16 @@ def _run_single_session():
 
     session_start_time = time.time()
     last_qr_reload_time = 0
-    last_profile_backup = 0
+    profile_backup = BrowserProfileBackup()
 
     try:
         while True:
+            # Close abandoned linking screens instead of keeping Chromium in
+            # memory indefinitely. A new explicit request gets a fresh window.
+            operation = read_json(Path(SESSION_DIR) / 'operation.json')
+            if not logged_in and time.time() - max(session_start_time, operation.get('timestamp', 0)) > 180:
+                update_status('error', 'WhatsApp linking expired. Generate a new QR code or pairing code to retry.')
+                return
             # 0. Revoke the linked device before a user-requested disconnect.
             logout_request = os.path.join(SESSION_DIR, "logout.flag")
             if os.path.exists(logout_request):
@@ -948,6 +952,7 @@ def _run_single_session():
                             pair_code = None
                             error_msg = None
                             for _poll in range(23):
+                                write_heartbeat()
                                 time.sleep(2)
                                 pair_code = extract_pairing_code(page)
                                 if pair_code:
@@ -1005,23 +1010,10 @@ def _run_single_session():
                 # delay the connected state or erase a freshly issued pair code.
                 if loading_indicators.count() > 0 and not logged_in and chat_pane_count == 0:
                     elapsed = time.time() - session_start_time
-                    if elapsed > 45:
-                        print("[WHATSAPP DAEMON] Loading chats timed out (>45s). Reverting to QR scan...", flush=True)
-                        for s_dir in [SESSION_DIR]:
-                            for sf in ["connected.flag", "pair_code.txt"]:
-                                cf = os.path.join(s_dir, sf)
-                                if os.path.exists(cf):
-                                    try:
-                                        os.remove(cf)
-                                    except Exception:
-                                        pass
-                        has_saved = False
-                        update_status("qr_ready", "Session timed out. Please scan QR code.")
+                    if has_saved:
+                        update_status("syncing_chats", "Loading WhatsApp chats & messages...")
                     else:
-                        if has_saved:
-                            update_status("syncing_chats", "Loading WhatsApp chats & messages...")
-                        else:
-                            update_status("connecting", "Connecting to WhatsApp Web...")
+                        update_status("connecting", "Connecting to WhatsApp Web...")
                     write_heartbeat()
                     time.sleep(1.5)
                     continue
@@ -1049,10 +1041,8 @@ def _run_single_session():
 
                 # Render's filesystem is temporary. Keep one encrypted profile
                 # snapshot in Neon so restarts can restore the linked device.
-                if time.time() - last_profile_backup >= 600:
-                    if backup_profile(USER_ID, USER_DATA_DIR):
-                        last_profile_backup = time.time()
-                        print("[WHATSAPP DAEMON] Encrypted session backup updated.", flush=True)
+                if profile_backup.run_if_due(USER_ID, USER_DATA_DIR):
+                    print("[WHATSAPP DAEMON] Encrypted session backup updated.", flush=True)
 
                 # WhatsApp can cover the chat list with a post-login "What's
                 # new" dialog. Dismiss it before trying to open queued chats.
@@ -1435,6 +1425,7 @@ def _run_single_session():
             write_heartbeat()
             time.sleep(1.5)
     except Exception as e:
+        traceback.print_exc()
         update_status('error', 'WhatsApp connection interrupted. Retry linking.')
     finally:
         try:
@@ -1452,7 +1443,7 @@ def _run_single_session():
 def run_whatsapp_daemon():
     """Supervisor watchdog loop: keeps WhatsApp running 24/7 with automatic self-healing and graceful shutdown."""
     print("[WHATSAPP SUPERVISOR] Starting persistent 24/7 watchdog supervisor...", flush=True)
-    while True:
+    for attempt in range(3):
         # Check stop flag before starting session
         for s_dir in [SESSION_DIR]:
             stop_file = os.path.join(s_dir, "stop.flag")
@@ -1462,8 +1453,13 @@ def run_whatsapp_daemon():
 
         try:
             _run_single_session()
+            # Failed startup and abandoned login screens need an explicit retry.
+            # Never endlessly relaunch a crashing browser alongside the web app.
+            if read_json(Path(STATUS_FILE)).get('status') == 'error':
+                return
         except Exception as e:
-            print(f"[WHATSAPP SUPERVISOR] Engine closed ({e}). Reconnecting in 3 seconds...", flush=True)
+            traceback.print_exc()
+            print(f"[WHATSAPP SUPERVISOR] Engine closed; retry {attempt + 1}/3.", flush=True)
             update_status("reconnecting", "Reconnecting to WhatsApp Web...")
 
         # Check stop flag after session ends
@@ -1473,7 +1469,8 @@ def run_whatsapp_daemon():
                 print("[WHATSAPP SUPERVISOR] Stop flag detected. Exiting supervisor permanently.", flush=True)
                 return
 
-        time.sleep(3)
+        time.sleep(3 * (attempt + 1))
+    update_status('error', 'WhatsApp could not stay running. Check the worker log and retry linking.')
 
 
 if __name__ == "__main__":
@@ -1484,10 +1481,19 @@ if __name__ == "__main__":
         write_process_record(Path(SESSION_DIR) / 'daemon.pid')
         update_status('initializing', 'Opening WhatsApp…')
         try:
-            run_whatsapp_daemon()
+            unavailable = browser_unavailable_reason()
+            if unavailable:
+                update_status('error', unavailable)
+            else:
+                with browser_slot(Path(SESSION_DIR).parent) as available:
+                    if available:
+                        run_whatsapp_daemon()
+                    else:
+                        update_status('error', 'All WhatsApp browser slots are in use. Disconnect another session before retrying.')
         finally:
             Path(SESSION_DIR, 'daemon.pid').unlink(missing_ok=True)
             Path(SESSION_DIR, 'daemon.started').unlink(missing_ok=True)
             Path(HEARTBEAT_FILE).unlink(missing_ok=True)
-            update_status('disconnected', 'WhatsApp worker stopped.')
+            if read_json(Path(STATUS_FILE)).get('status') != 'error':
+                update_status('disconnected', 'WhatsApp worker stopped.')
 

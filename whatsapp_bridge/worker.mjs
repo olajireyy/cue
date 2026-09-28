@@ -1,0 +1,205 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import makeWASocket, { Browsers, DisconnectReason } from '@whiskeysockets/baileys';
+import pino from 'pino';
+import QRCode from 'qrcode';
+import { createAuth, incomingMessage } from './session.mjs';
+
+const [userId, directory] = process.argv.slice(2);
+if (!/^[1-9]\d*$/.test(userId || '') || !directory) throw new Error('Expected a user ID and session directory.');
+const file = name => path.join(directory, name);
+const token = fs.readFileSync(file('socket.token'), 'utf8').trim();
+const port = Number(process.env.PORT || 8000);
+const endpoint = `http://127.0.0.1:${port}/api/internal/whatsapp/socket/${userId}/`;
+const logger = pino({ level: 'silent' }); // Never log encryption keys, QR tokens, or message bodies.
+let socket, auth, connected = false, stopping = false, controlBusy = false, loggingOut = false;
+let reconnects = 0, generation = 0, pairingOperation = '', loginReady = false;
+let started = Date.now(), reconnectTimer;
+const groups = new Map();
+let messageQueue = Promise.resolve(), queueSize = 0;
+
+function read(name) {
+  try { return JSON.parse(fs.readFileSync(file(name), 'utf8')); } catch { return {}; }
+}
+function write(name, value) {
+  const temporary = file(`${name}.${randomUUID()}.tmp`);
+  fs.writeFileSync(temporary, value);
+  fs.renameSync(temporary, file(name));
+}
+function remove(name) { fs.rmSync(file(name), { force: true }); }
+function heartbeat() { write('heartbeat.txt', String(Date.now() / 1000)); }
+function status(state, detail) {
+  write('status.json', JSON.stringify({ status: state, detail, timestamp: Date.now() / 1000 }));
+  heartbeat();
+  console.log(`[WHATSAPP SOCKET] user=${userId} status=${state}`);
+}
+
+async function api(method, data) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      const response = await fetch(endpoint, {
+        method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: data === undefined ? undefined : JSON.stringify(data), signal: AbortSignal.timeout(10000),
+      });
+      if (!response.ok) {
+        if (response.status < 500) throw Object.assign(new Error(`Persistence rejected (${response.status})`), { permanent: true });
+        throw new Error(`Persistence unavailable (${response.status})`);
+      }
+      return await response.json();
+    } catch (error) {
+      if (error.permanent || attempt === 4) throw error;
+      await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
+    }
+  }
+}
+
+function finish(detail, failed = false) {
+  if (stopping) return;
+  stopping = true;
+  connected = false;
+  clearInterval(controlTimer);
+  clearTimeout(reconnectTimer);
+  remove('connected.flag'); remove('qr_code.png'); remove('pair_code.txt');
+  status(failed ? 'error' : 'disconnected', detail);
+  socket?.end(new Error('Cue worker stopped'));
+  // Do not remove daemon.pid: the parent owns process identity and may still
+  // be recording it. process_running validates it after this process exits.
+  setTimeout(() => process.exit(failed ? 1 : 0), 100).unref();
+}
+
+async function requestPairing() {
+  if (!socket || !loginReady || connected || stopping || auth.state.creds.registered) return;
+  const operation = read('operation.json');
+  if (operation.mode !== 'pair' || pairingOperation === operation.request_id) return;
+  const request = read('phone_request.txt');
+  if (!request.phone) return;
+  pairingOperation = operation.request_id;
+  remove('phone_request.txt'); remove('qr_code.png');
+  status('pairing_requested', 'Requesting your WhatsApp linking code…');
+  try {
+    const code = await socket.requestPairingCode(request.phone.replace(/\D/g, ''));
+    if (stopping || read('operation.json').request_id !== pairingOperation) return;
+    write('pair_code.txt', code.replace(/(.{4})(.{4})/, '$1-$2'));
+    status('pair_code_ready', 'Enter this code in WhatsApp on your phone.');
+  } catch {
+    status('pairing_failed', 'WhatsApp could not issue a pairing code. Check the number or try QR linking.');
+  }
+}
+
+async function open() {
+  if (stopping) return;
+  const current = ++generation;
+  loginReady = false;
+  socket = makeWASocket({
+    auth: auth.state, logger, browser: Browsers.ubuntu('Chrome'),
+    syncFullHistory: false, shouldSyncHistoryMessage: () => false,
+    markOnlineOnConnect: false, enableRecentMessageCache: false,
+    getMessage: async () => undefined,
+  });
+  const activeSocket = socket;
+  activeSocket.ev.on('creds.update', () => auth.save().catch(() => finish('Could not save WhatsApp session keys. Retry linking.', true)));
+  activeSocket.ev.on('connection.update', update => {
+    void (async () => {
+      if (stopping || current !== generation) return;
+      if (update.qr) {
+        loginReady = true;
+        if (read('operation.json').mode === 'pair') await requestPairing();
+        else {
+          const image = await QRCode.toBuffer(update.qr, { type: 'png', margin: 2, width: 280 });
+          if (stopping || current !== generation || read('operation.json').mode === 'pair') return;
+          write('qr_code.png', image);
+          status('qr_ready', 'Scan this QR code from Linked devices in WhatsApp.');
+        }
+      }
+      if (update.connection === 'open') {
+        await auth.save();
+        if (stopping || current !== generation) return;
+        connected = true; reconnects = 0;
+        write('connected.flag', 'connected');
+        remove('qr_code.png'); remove('pair_code.txt');
+        status('connected', 'Connected and listening for new WhatsApp messages.');
+        console.log(`[WHATSAPP SOCKET] memory_rss_mb=${Math.round(process.memoryUsage().rss / 1024 / 1024)}`);
+      }
+      if (update.connection === 'close') {
+        connected = false; loginReady = false; remove('connected.flag');
+        if (loggingOut) return;
+        started = Date.now();
+        const reason = update.lastDisconnect?.error?.output?.statusCode;
+        console.log(`[WHATSAPP SOCKET] user=${userId} connection_closed code=${Number(reason) || 'unknown'}`);
+        if (reason === DisconnectReason.loggedOut) {
+          await api('DELETE');
+          return finish('WhatsApp was unlinked. Generate a new QR code to reconnect.', true);
+        }
+        if (++reconnects > 5) return finish('WhatsApp could not reconnect. Try linking again.', true);
+        status('reconnecting', 'Reconnecting to WhatsApp…');
+        clearTimeout(reconnectTimer);
+        // WhatsApp requires a new socket after the initial QR scan (515).
+        reconnectTimer = setTimeout(() => void open().catch(() => finish('WhatsApp startup failed. Retry linking.', true)),
+          reason === DisconnectReason.restartRequired ? 500 : Math.min(30000, 2000 * reconnects));
+      }
+    })().catch(() => finish('WhatsApp connection failed. Check the service logs and retry.', true));
+  });
+  activeSocket.ev.on('messages.upsert', ({ messages, type }) => {
+    if (type !== 'notify' || stopping || current !== generation) return;
+    for (const message of messages) {
+      const payload = incomingMessage(message);
+      if (!payload) continue;
+      if (queueSize >= 100) {
+        finish('Incoming traffic exceeded this instance’s capacity. Retry after reducing active sessions.', true);
+        break;
+      }
+      queueSize++;
+      messageQueue = messageQueue.then(async () => {
+        if (payload.group) {
+          if (!groups.has(payload.group)) {
+            const metadata = await activeSocket.groupMetadata(payload.group).catch(() => null);
+            if (groups.size >= 100) groups.delete(groups.keys().next().value);
+            groups.set(payload.group, metadata?.subject || payload.group);
+          }
+          payload.group = groups.get(payload.group).slice(0, 255);
+        }
+        await api('POST', payload);
+      }).catch(() => finish('A WhatsApp message could not be saved. Check the database connection.', true))
+        .finally(() => { queueSize--; });
+    }
+  });
+}
+
+const controlTimer = setInterval(() => {
+  heartbeat();
+  if (controlBusy || stopping) return;
+  controlBusy = true;
+  void (async () => {
+    if (fs.existsSync(file('logout.flag'))) {
+      loggingOut = true;
+      try {
+        await socket?.logout();
+        await api('DELETE');
+        write('logout_complete.flag', 'done');
+      } catch { write('logout_failed.flag', 'failed'); }
+      remove('logout.flag');
+      return finish('WhatsApp disconnected.');
+    }
+    if (fs.existsSync(file('stop.flag'))) return finish('WhatsApp worker stopped.');
+    const operation = read('operation.json');
+    if (!connected && Date.now() - Math.max(started, (operation.timestamp || 0) * 1000) > 180000) {
+      return finish('WhatsApp linking expired. Generate a new QR code to retry.', true);
+    }
+    await requestPairing();
+  })().catch(() => finish('WhatsApp control request failed. Retry linking.', true))
+    .finally(() => { controlBusy = false; });
+}, 1000);
+
+process.on('SIGTERM', () => finish('WhatsApp worker stopped.'));
+process.on('SIGINT', () => finish('WhatsApp worker stopped.'));
+process.on('uncaughtException', () => finish('WhatsApp worker failed. Retry linking.', true));
+process.on('unhandledRejection', () => finish('WhatsApp worker failed. Retry linking.', true));
+status('initializing', 'Starting WhatsApp connection…');
+try {
+  const { state } = await api('GET');
+  auth = createAuth(state, state => api('PUT', { state }));
+  await open();
+} catch {
+  finish('Could not initialize WhatsApp. Check the database, Node dependencies, and service logs.', true);
+}

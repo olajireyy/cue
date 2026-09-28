@@ -33,7 +33,7 @@ Force stopping an app disables its background delivery until the user opens it a
 7. Build and sign Android from `frontend/android` and iOS from `frontend/ios`, then complete physical device acceptance checks.
 8. Publish privacy policy, terms, support contact, data deletion instructions, and store privacy disclosures before App Store and Play Store submission.
 
-The free cloud service does not include Chromium or a durable WhatsApp browser profile. WhatsApp browser capture therefore runs through the local Cue companion until it is replaced with an official server API integration.
+The Render image uses a browser-free WhatsApp linked-device worker. Chromium is not installed. See `RENDER_WHATSAPP.md` for the environment values, encrypted session restoration, and free-tier limits. This is an unofficial linked-device integration, not the WhatsApp Business Cloud API.
 
 ## Acceptance checks before public launch
 

@@ -5,6 +5,8 @@ import logging
 from pathlib import Path
 import shutil
 import zipfile
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 from django.db import close_old_connections
 
@@ -12,6 +14,23 @@ from dashboard.credential_crypto import decrypt_bytes, encrypt_bytes
 from dashboard.models import WhatsAppSessionBackup
 
 logger = logging.getLogger(__name__)
+
+
+class BrowserProfileBackup:
+    """Throttle every attempt and keep Django ORM off Playwright's loop thread."""
+    def __init__(self, interval=600):
+        self.interval = interval
+        self.next_attempt = 0
+
+    def run_if_due(self, user_id, profile_dir):
+        now = time.monotonic()
+        if now < self.next_attempt:
+            return False
+        self.next_attempt = now + self.interval
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            return pool.submit(backup_profile, user_id, profile_dir).result()
+
+
 MAX_FILE_SIZE = 20 * 1024 * 1024
 MAX_ARCHIVE_INPUT = 80 * 1024 * 1024
 EXCLUDED_PARTS = {

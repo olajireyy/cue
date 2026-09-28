@@ -17,7 +17,7 @@ class HostedWhatsAppAvailabilityTests(SimpleTestCase):
     def test_hosted_server_reports_companion_requirement_without_starting_worker(self):
         status = linking.get_whatsapp_status(1)
         self.assertEqual(status['daemon_status'], 'unavailable')
-        self.assertIn('desktop companion', status['status_detail'])
+        self.assertIn('disabled', status['status_detail'])
         with self.assertRaises(linking.LinkingError) as error:
             linking.link_session(1, 'qr')
         self.assertEqual(error.exception.status, 503)
@@ -85,14 +85,14 @@ class LinkingSessionTests(TestCase):
         self.assertEqual(self.status()['pairing_code'], 'ABCD-1234')
 
     def test_expired_code_is_not_reused(self):
-        self.state(mode='pair', elapsed=100)
+        self.state(mode='pair', elapsed=200)
         (self.path / 'pair_code.txt').write_text('ABCD-1234')
         os.utime(self.path / 'pair_code.txt', (time.time() - 80, time.time() - 80))
         self.assertIsNone(self.status()['pairing_code'])
         self.assertEqual(self.status()['daemon_status'], 'pairing_failed')
 
     def test_stalled_qr_generation_reports_error(self):
-        self.state(elapsed=100, status='initializing')
+        self.state(elapsed=200, status='initializing')
         self.assertEqual(self.status()['daemon_status'], 'error')
 
     def test_dead_process_never_reports_connected(self):
@@ -102,6 +102,13 @@ class LinkingSessionTests(TestCase):
         self.assertFalse(self.status(False)['connected'])
         # Reading status does not erase saved state.
         self.assertTrue((self.path / 'connected.flag').exists())
+
+    def test_reconnecting_session_is_not_expired_by_its_original_link_request(self):
+        self.state(status='reconnecting', elapsed=3600)
+        linking.write_json(self.path / 'status.json', dict(
+            status='reconnecting', detail='Reconnecting to WhatsApp…', timestamp=time.time(),
+        ))
+        self.assertEqual(self.status()['daemon_status'], 'reconnecting')
 
     def test_reused_pid_is_not_treated_as_the_daemon(self):
         (self.path / 'daemon.pid').write_text('7152')
@@ -223,7 +230,7 @@ class LinkingSessionTests(TestCase):
         self.assertIn('chromium_user_agent(chromium_path)', code)
         self.assertIn('canvas[aria-label*="QR code" i]', code)
         self.assertIn("qrcode.make(payload)", code)
-        self.assertIn('"--js-flags=--max-old-space-size=160"', code)
+        self.assertNotIn('"--js-flags=--max-old-space-size=160"', code)
         self.assertIn('"--renderer-process-limit=1"', code)
 
 

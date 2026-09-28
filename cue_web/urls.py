@@ -4,6 +4,7 @@ from django.db import connection
 from django.http import FileResponse, JsonResponse
 from django.urls import path, include
 from dashboard.cron import cron_tick
+from dashboard.whatsapp_socket_api import socket_event
 
 
 def health_view(_request):
@@ -25,6 +26,7 @@ def spa_view(_request):
 urlpatterns = [
     path('api/health/', health_view, name='health'),
     path('api/internal/cron/tick/', cron_tick, name='cron_tick'),
+    path('api/internal/whatsapp/socket/<int:user_id>/', socket_event, name='whatsapp_socket_event'),
     path('admin/', admin.site.urls),
 ]
 

@@ -261,11 +261,15 @@ export const IntegrationsPage: React.FC = () => {
           <div className="flex items-center justify-between gap-3">
             <div className="relative flex items-center gap-3"><div className="grid h-11 w-11 place-items-center rounded-2xl bg-[#25D366] text-white shadow-lg shadow-emerald-950/20"><WhatsAppIcon className="h-6 w-6" title="WhatsApp" /></div><div><p className="text-[10px] font-bold uppercase tracking-[0.18em] text-emerald-300">Message source</p><h2 className="text-base font-black">WhatsApp</h2></div></div>
             <span className={`relative text-xs font-semibold rounded-full px-3 py-1 ${waStatus.connected ? 'bg-emerald-300 text-emerald-950' : 'bg-white/10 text-slate-200'}`}>
-              {waLoading ? 'Checking connection…' : waStatus.connected ? 'Connected' : waStatus.daemon_status === 'unavailable' ? 'Desktop companion required' : waConnectionProgress ? (waFinishingSetup ? 'Finishing setup…' : 'Starting WhatsApp…') : waPendingAction === 'pair' ? 'Requesting code' : waStatus.daemon_status === 'pairing_failed' ? 'Pairing failed' : waStatus.daemon_status === 'error' && !waStatus.alive ? 'Connection unavailable' : waStatus.daemon_running || waStatus.alive ? 'Ready to link' : 'Not connected'}
+              {waLoading ? 'Checking connection…' : waStatus.connected ? 'Connected' : waStatus.daemon_status === 'unavailable' ? 'Connection unavailable' : waConnectionProgress ? (waFinishingSetup ? 'Finishing setup…' : 'Starting WhatsApp…') : waPendingAction === 'pair' ? 'Requesting code' : waStatus.daemon_status === 'pairing_failed' ? 'Pairing failed' : waStatus.daemon_status === 'error' && !waStatus.alive ? 'Connection unavailable' : waStatus.daemon_running || waStatus.alive ? 'Ready to link' : 'Not connected'}
             </span>
           </div>
           {waError && <div role="alert" className="relative rounded-xl border border-rose-300/30 bg-rose-400/10 p-3 text-sm text-rose-100">{waError}</div>}
-          {waStatus.connected ? (
+          {waStatus.daemon_status === 'unavailable' ? (
+            <div className="relative space-y-2 text-sm text-slate-300">
+              <p>WhatsApp linking is unavailable on this server. Contact the Cue administrator to check the connection service.</p>
+            </div>
+          ) : waStatus.connected ? (
             <div className="space-y-4">
               <p className="text-sm text-slate-300">Cue is listening for new messages that match your saved rules.</p>
               <div className="flex gap-3">
@@ -286,7 +290,7 @@ export const IntegrationsPage: React.FC = () => {
                   {waStatus.status_detail || 'WhatsApp is preparing your connection.'}
                 </p>
                 <p className="mt-4 max-w-sm text-xs leading-5 text-slate-400">
-                  This can take up to a minute while WhatsApp loads your chats. Keep this page open—you do not need to generate another QR code or pairing code.
+                  This can take up to three minutes while WhatsApp loads. Keep this page open while Cue prepares your connection.
                 </p>
               </div>
             ) : <>

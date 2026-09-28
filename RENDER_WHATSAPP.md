@@ -1,0 +1,46 @@
+# WhatsApp on Render Free
+
+Cue's Render image now uses a Node.js linked-device connection (Baileys) instead of a Python worker running Chromium for each user. QR and phone-code linking stay in the website. No laptop or paid WhatsApp provider is required.
+
+## Why the old deployment failed
+
+- Django, the Python WhatsApp worker, Playwright and Chromium all shared Render Free's 512 MB. Chromium's 160 MB JavaScript heap flag did not cap its total memory. Memory exhaustion is consistent with the reported memory limit and 502s; the pasted access logs alone do not prove an OOM kill.
+- “Successfully connected to WhatsApp Web” only meant that page navigation finished. It did not mean a QR was generated or the account was authenticated.
+- Browser startup and pairing could exceed heartbeat deadlines. Unused login browsers and retry loops could retain resources indefinitely.
+- Browser profile backups called Django's synchronous ORM on Playwright's event-loop thread and retried failed compression/encryption every second.
+
+## Apply to your existing Render service
+
+Push these changes to the repository/branch your existing service deploys from. In **Render → service → Environment**, set:
+
+```text
+CUE_WHATSAPP_TRANSPORT=socket
+CUE_WHATSAPP_BROWSER_ENABLED=0
+CUE_WHATSAPP_MAX_SESSIONS=2
+CUE_WHATSAPP_LOG_STDOUT=1
+CUE_ALLOWED_HOSTS=.onrender.com,127.0.0.1
+```
+
+If you use a custom domain, retain it in `CUE_ALLOWED_HOSTS`. Remove `CUE_CHROMIUM_PATH`; the new image has no Chromium. Keep the existing `DATABASE_URL`, `CUE_SECRET_KEY`, and `CUE_CREDENTIAL_KEY` unchanged. The credential key is required to decrypt saved WhatsApp state. Do not paste secrets into chat or commit them.
+
+Deploy with `Dockerfile.render` and `start_render.sh`. Render runs migration 0021 automatically. No extra Render worker service is needed. Updating `render.yaml` alone does not necessarily update a manually created service's environment.
+
+After deployment, open **Integrations → Generate QR**, then scan using **WhatsApp → Linked devices → Link a device**. Existing Chromium sessions cannot be converted into socket sessions: link once again. Remove any old unused Cue linked device from the phone.
+
+Verify a `[WHATSAPP SOCKET] ... status=connected` log, then receive a new meeting message and check Inbox. Restart the Render service once to check encrypted session restoration. The service logs memory RSS after authentication; compare that with Render's total memory graph under real traffic. A local library-load check is not a production memory benchmark.
+
+## Persistence and resource limits
+
+Linked-device credentials and signal keys are encrypted in PostgreSQL. The Node worker calls a loopback endpoint using a rotating token unique to its user. The database is also used to discover saved sessions when Render restarts; local files are not required for restoration. Messages go through the existing per-user ingestion/deduplication logic. The worker does not send chat messages, download media, or sync chat history.
+
+The Free configuration admits at most **two active WhatsApp accounts on the instance**, not two website visitors. Each account currently uses one small Node worker. Further accounts receive a capacity error instead of starting unlimited workers. Reduce the limit to 1 if real traffic approaches the memory ceiling. Login screens close after three minutes; network reconnection attempts are bounded. This is a small-deployment configuration, not unlimited free multi-user capacity.
+
+## Staying online without a laptop
+
+Render Free sleeps after 15 minutes without incoming requests. Its browser-free socket connection does not itself count as incoming HTTP traffic. While Render sleeps, Cue cannot process messages or run alarms.
+
+The existing `/api/internal/cron/tick/` endpoint can be called every minute by an online scheduler such as cron-job.org for email scans and notification delivery. Configure an HTTPS **POST** to your deployed URL and an `Authorization: Bearer <CUE_CRON_TOKEN>` header in the scheduler. Do not put the token in the URL. These requests also count as inbound traffic while the scheduler is operating. No personal computer is involved.
+
+Free hosting and a free scheduler still have quotas and interruptions; they do not guarantee uninterrupted operation. Do not advertise guaranteed 24/7 delivery from this setup. Baileys is an unofficial WhatsApp client and can need updates when WhatsApp changes its protocol. A real phone-linking and message-receipt test is required before sharing this as a verified service.
+
+References: [Render Free limits](https://render.com/docs/free), [Render compute limits](https://render.com/docs/compute-plans), [Baileys](https://github.com/WhiskeySockets/Baileys).

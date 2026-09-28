@@ -767,6 +767,16 @@ class MeetingNotification(models.Model):
         return "15m before"
 
 
+class WhatsAppSocketSession(models.Model):
+    """Encrypted linked-device keys for the browser-free WhatsApp worker."""
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='whatsapp_socket_session')
+    encrypted_state = models.TextField()
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'whatsapp_socket_sessions'
+
+
 class PushSubscription(models.Model):
     """A browser push endpoint owned by one signed-in Cue user."""
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='push_subscriptions')

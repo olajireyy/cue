@@ -8,6 +8,9 @@ cue.db
 .cue-backups
 .test_tmp
 .cue-worker.lock
+.whatsapp-browser-*.lock
+.whatsapp-launch.lock
+whatsapp_bridge/node_modules
 whatsapp_session*
 email_accounts.json
 wa_debug_login.png
