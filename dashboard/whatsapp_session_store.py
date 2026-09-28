@@ -77,11 +77,16 @@ def backup_profile(user_id, profile_dir):
         payload = stream.getvalue()
         if not payload:
             return False
-        WhatsAppSessionBackup.objects.update_or_create(user_id=user_id, defaults={
-            'encrypted_archive': encrypt_bytes(payload),
-            'archive_sha256': hashlib.sha256(payload).hexdigest(),
-            'uncompressed_size': total,
-        })
+        digest = hashlib.sha256(payload).hexdigest()
+        # Check only the tiny digest, never fetch a potentially 80 MB archive
+        # to decide whether to replace it.
+        if WhatsAppSessionBackup.objects.filter(user_id=user_id, archive_sha256=digest).exists():
+            return True
+        WhatsAppSessionBackup.objects.bulk_create([
+            WhatsAppSessionBackup(user_id=user_id, encrypted_archive=encrypt_bytes(payload),
+                                  archive_sha256=digest, uncompressed_size=total),
+        ], update_conflicts=True, unique_fields=['user'],
+            update_fields=['encrypted_archive', 'archive_sha256', 'uncompressed_size', 'updated_at'])
         return True
     except Exception:
         logger.warning('WhatsApp session backup failed for user id=%s.', user_id)

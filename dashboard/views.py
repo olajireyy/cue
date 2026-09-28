@@ -361,6 +361,9 @@ def register_view(request):
 @csrf_exempt
 def logout_view(request):
     """Log out user."""
+    endpoint = _get_request_json(request).get('push_endpoint')
+    if request.user.is_authenticated and isinstance(endpoint, str):
+        PushSubscription.objects.filter(user=request.user, endpoint=endpoint).delete()
     logout(request)
     if _is_api_request(request):
         return JsonResponse({'success': True, 'message': 'You have been logged out.'})
@@ -1307,11 +1310,13 @@ def api_alarm_toggle(request, alarm_id):
 
 
 def push_config_api(request):
+    from django.middleware.csrf import get_token
     from dashboard.push_notifications import get_vapid_config
     _, public_key = get_vapid_config(create=True)
     return JsonResponse({
         'supported': bool(public_key),
         'public_key': public_key,
+        'csrf_token': get_token(request),
         'subscription_count': PushSubscription.objects.filter(user=request.user, is_active=True).count(),
     })
 
@@ -1334,17 +1339,22 @@ def push_subscribe_api(request):
 
 
 def push_unsubscribe_api(request):
-    endpoint = _get_request_json(request).get('endpoint')
+    endpoint = (_get_request_json(request) if request.content_type == 'application/json' else request.POST).get('endpoint')
     if isinstance(endpoint, str):
         PushSubscription.objects.filter(user=request.user, endpoint=endpoint).delete()
     return JsonResponse({'success': True})
 
 
 def push_test_api(request):
-    from dashboard.push_notifications import send_test_pushes
-    sent = send_test_pushes(request.user)
+    from dashboard.push_notifications import get_vapid_config, send_test_pushes
+    if not get_vapid_config(create=True)[1]:
+        return JsonResponse({'success': False, 'error': 'Push notifications are not configured on the server yet.'}, status=503)
+    endpoint = (_get_request_json(request) if request.content_type == 'application/json' else request.POST).get('endpoint')
+    if endpoint is not None and (not isinstance(endpoint, str) or not endpoint.startswith('https://')):
+        return JsonResponse({'success': False, 'error': 'Invalid device endpoint.'}, status=400)
+    sent = send_test_pushes(request.user, endpoint=endpoint)
     if not sent:
-        return JsonResponse({'success': False, 'error': 'No active push-enabled device is available.'}, status=409)
+        return JsonResponse({'success': False, 'error': 'The push service did not accept the notification. Try disabling and enabling push on this device, then test again.'}, status=409)
     return JsonResponse({'success': True, 'sent_count': sent})
 
 

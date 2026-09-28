@@ -10,6 +10,8 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.test import TestCase, SimpleTestCase, override_settings
 from django.core.management import call_command
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 
 from dashboard import whatsapp_linking as linking
 from dashboard.credential_crypto import decrypt_bytes
@@ -66,6 +68,19 @@ class SocketApiTests(TestCase):
     def test_unlinked_attempts_are_not_restored_after_restart(self):
         self.assertEqual(self.save(registered=False).status_code, 200)
         self.assertFalse(WhatsAppSocketSession.objects.exists())
+
+    def test_repeated_save_never_downloads_old_session(self):
+        self.save()
+        original = WhatsAppSocketSession.objects.get(user=self.user)
+        with CaptureQueriesContext(connection) as captured:
+            self.assertEqual(self.save().status_code, 200)
+        session_queries = [query['sql'].upper() for query in captured if 'whatsapp_socket_sessions' in query['sql']]
+        self.assertTrue(session_queries)
+        self.assertFalse(any(query.lstrip().startswith('SELECT') for query in session_queries))
+        saved = WhatsAppSocketSession.objects.get(user=self.user)
+        self.assertEqual(saved.pk, original.pk)
+        self.assertGreaterEqual(saved.updated_at, original.updated_at)
+        self.assertEqual(json.loads(self.client.get(self.url, **self.headers).json()['state'])['creds']['privateKey'], 'private-test-key')
 
     def test_incoming_messages_use_existing_ingestion_and_deduplication(self):
         payload = {'sender': 'Ada', 'text': 'Team meeting tomorrow at 10am', 'group': 'Team',

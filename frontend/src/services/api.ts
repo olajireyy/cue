@@ -12,6 +12,7 @@ import {
 } from '../types';
 
 let backendRetryAt = 0;
+let pushCsrfToken = '';
 const apiOrigin = (import.meta.env.VITE_CUE_API_ORIGIN || '').replace(/\/$/, '');
 const backendUnavailableMessage = () => ['localhost', '127.0.0.1'].includes(window.location.hostname)
   ? 'Cue backend is offline. Start Cue with run_app.bat and retry.'
@@ -92,7 +93,18 @@ export const api = {
     });
   },
   async logout(): Promise<{ success: boolean }> {
-    return request('/api/auth/logout/', { method: 'POST' });
+    let subscription: PushSubscription | null = null;
+    try {
+      const registration = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration('/') : undefined;
+      subscription = await registration?.pushManager?.getSubscription() || null;
+    } catch { /* Signing out still works when the browser's push API is unavailable. */ }
+    const result = await request<{ success: boolean }>('/api/auth/logout/', {
+      method: 'POST', body: JSON.stringify({ push_endpoint: subscription?.endpoint }),
+    });
+    try { await subscription?.unsubscribe(); } catch { /* The server subscription has been removed. */ }
+    localStorage.removeItem('cue_push_enabled');
+    pushCsrfToken = '';
+    return result;
   },
 
   // Dashboard Stats
@@ -173,17 +185,27 @@ export const api = {
   },
 
   // Web Push
-  async getPushConfig(): Promise<{ supported: boolean; public_key: string; subscription_count: number }> {
-    return request('/api/push/config/');
+  async testPush(endpoint: string): Promise<{ success: boolean; sent_count: number }> {
+    if (!pushCsrfToken) await api.getPushConfig();
+    return request('/api/push/test/', { method: 'POST', headers: { 'X-CSRFToken': pushCsrfToken }, body: JSON.stringify({ endpoint }) });
+  },
+  async getPushConfig(): Promise<{ supported: boolean; public_key: string | null; subscription_count: number }> {
+    const config = await request<{ supported: boolean; public_key: string | null; subscription_count: number; csrf_token: string }>('/api/push/config/');
+    pushCsrfToken = config.csrf_token;
+    return config;
   },
   async savePushSubscription(subscription: PushSubscriptionJSON): Promise<{ success: boolean }> {
+    if (!pushCsrfToken) await api.getPushConfig();
     return request('/api/push/subscribe/', {
+      headers: { 'X-CSRFToken': pushCsrfToken },
       method: 'POST',
       body: JSON.stringify(subscription),
     });
   },
   async removePushSubscription(endpoint: string): Promise<{ success: boolean }> {
+    if (!pushCsrfToken) await api.getPushConfig();
     return request('/api/push/unsubscribe/', {
+      headers: { 'X-CSRFToken': pushCsrfToken },
       method: 'POST',
       body: JSON.stringify({ endpoint }),
     });

@@ -37,6 +37,12 @@ The deployment configuration uses `CUE_WHATSAPP_MAX_SESSIONS=5` for a temporary 
 
 In this code version, `0` removes the socket account cap. Removing or raising the cap does not increase host memory: each simultaneous account still starts a Node worker. High concurrency can exhaust the free instance and cause restarts or 502s. No unlimited-capacity guarantee is implied. Login screens close after three minutes and network reconnection attempts are bounded. The legacy Chromium transport remains capped at at least one slot even when this value is zero.
 
+## Database transfer usage
+
+Session saves now use an atomic upsert without reading back the previous encrypted blob. The socket worker skips unchanged snapshots and combines queued saves of identical state; each changed snapshot is still durably saved before its caller completes, and failed writes remain retryable. Legacy browser backups check only their digest and skip unchanged archives. Existing saved sessions remain compatible; no data deletion or migration is required.
+
+This reduces unnecessary database egress and repeated writes. Changed socket state is still saved as a complete encrypted snapshot, so this is not a guarantee of unlimited free-tier capacity. Compare Neon's network-transfer growth after deployment under similar activity; historical transfer counters do not reset when records are deleted. Do not delete users or sessions to try to reset usage.
+
 ## Staying online without a laptop
 
 Render Free sleeps after 15 minutes without incoming requests. Its browser-free socket connection does not itself count as incoming HTTP traffic. While Render sleeps, Cue cannot process messages or run alarms.

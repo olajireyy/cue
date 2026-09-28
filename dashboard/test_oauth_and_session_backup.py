@@ -61,3 +61,24 @@ class WhatsAppSessionBackupTests(TestCase):
         self.assertTrue(restore_profile(self.user.pk, target))
         restored = target / 'Default' / 'IndexedDB' / 'session.leveldb'
         self.assertEqual(restored.read_bytes(), b'private-session-state')
+
+    def test_repeated_backup_reads_no_archive_and_skips_unchanged_writes(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        source = self.root / 'source'
+        (source / 'Default').mkdir(parents=True)
+        content = source / 'Default' / 'session'
+        content.write_bytes(b'first-state')
+        self.assertTrue(backup_profile(self.user.pk, source))
+        with CaptureQueriesContext(connection) as queries:
+            self.assertTrue(backup_profile(self.user.pk, source))
+        statements = [entry['sql'].upper() for entry in queries]
+        self.assertFalse(any('INSERT' in sql or 'UPDATE' in sql for sql in statements))
+        self.assertFalse(any('ENCRYPTED_ARCHIVE' in sql for sql in statements))
+        content.write_bytes(b'new-state')
+        with CaptureQueriesContext(connection) as queries:
+            self.assertTrue(backup_profile(self.user.pk, source))
+        self.assertFalse(any('ENCRYPTED_ARCHIVE' in entry['sql'].upper() and entry['sql'].lstrip().upper().startswith('SELECT') for entry in queries))
+        target = self.root / 'restored'
+        self.assertTrue(restore_profile(self.user.pk, target))
+        self.assertEqual((target / 'Default' / 'session').read_bytes(), b'new-state')

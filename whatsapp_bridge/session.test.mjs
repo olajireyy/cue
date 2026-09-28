@@ -22,6 +22,41 @@ test('failed auth writes propagate, and subsequent saves can recover', async () 
   assert.equal(attempt, 2);
 });
 
+test('unchanged saves and restored sessions do not write again', async () => {
+  const snapshots = [];
+  const auth = createAuth(null, async value => snapshots.push(value));
+  await Promise.all([auth.save(), auth.save(), auth.save()]);
+  assert.equal(snapshots.length, 1);
+  const restored = createAuth(snapshots[0], async value => snapshots.push(value));
+  await restored.save();
+  assert.equal(snapshots.length, 1);
+  await restored.state.keys.set({ session: { contact: Buffer.from([1, 2, 3]) } });
+  await restored.state.keys.set({ session: { contact: Buffer.from([1, 2, 3]) } });
+  assert.equal(snapshots.length, 2);
+});
+
+test('changes during an in-flight save wait for their own durable snapshot', async () => {
+  let release;
+  let entered;
+  const started = new Promise(resolve => { entered = resolve; });
+  const snapshots = [];
+  const auth = createAuth(null, async value => {
+    snapshots.push(value);
+    if (snapshots.length === 1) { entered(); await new Promise(resolve => { release = resolve; }); }
+  });
+  const first = auth.save();
+  await started;
+  let finished = false;
+  const second = auth.state.keys.set({ session: { contact: Buffer.from([42]) } }).then(() => { finished = true; });
+  await Promise.resolve();
+  assert.equal(finished, false);
+  release();
+  await Promise.all([first, second]);
+  assert.equal(snapshots.length, 2);
+  const restored = createAuth(snapshots[1], async () => {});
+  assert.deepEqual((await restored.state.keys.get('session', ['contact'])).contact, Buffer.from([42]));
+});
+
 const message = {
   key: { remoteJid: 'group@g.us', participant: '2348012345678@s.whatsapp.net', id: 'test-message', fromMe: false },
   pushName: 'Ada', messageTimestamp: 1790553600,

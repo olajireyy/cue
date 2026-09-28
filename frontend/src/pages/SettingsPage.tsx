@@ -294,24 +294,42 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
               <div>
                 <div className="text-sm font-bold text-slate-900">Background push reminders</div>
                 <div className="text-xs text-slate-500">Allow Cue to notify this device after the app tab is closed. The device controls the notification sound and how it appears over other apps.</div>
+                {push.message && <p role="status" className="mt-2 text-xs text-amber-800">{push.message}</p>}
               </div>
+              <div className="flex shrink-0 flex-wrap gap-2 sm:max-w-56">
               <button
                 type="button"
-                disabled={push.busy || push.status === 'unsupported' || push.status === 'denied'}
+                disabled={push.busy || push.status === 'loading' || push.status === 'unsupported' || push.status === 'denied'}
                 onClick={async () => {
-                  if (push.status === 'enabled') {
-                    await push.disable();
-                    showToast('Push reminders disabled on this device.', 'info');
-                  } else {
-                    const result = await push.enable();
-                    showToast(result.enabled ? 'Push reminders enabled on this device.' : result.message || 'Cue could not enable push.', result.enabled ? 'success' : 'warning');
+                  try {
+                    if (push.status === 'enabled') {
+                      await push.disable();
+                      showToast('Push reminders disabled on this device.', 'info');
+                    } else {
+                      const result = await push.enable();
+                      showToast(result.enabled ? 'Push reminders enabled on this device.' : result.message || 'Cue could not enable push.', result.enabled ? 'success' : 'warning');
+                    }
+                  } catch (error) {
+                    showToast(error instanceof Error ? error.message : 'Could not update push reminders.', 'warning');
                   }
                 }}
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-black text-white transition hover:bg-teal-700 disabled:opacity-50"
               >
                 {push.busy && <Loader2 className="h-4 w-4 animate-spin" />}
-                {push.status === 'enabled' ? 'Disable push' : push.status === 'denied' ? 'Blocked in browser' : 'Enable push'}
+                {push.status === 'loading' ? 'Checking…' : push.status === 'enabled' ? 'Disable push' : push.status === 'denied' ? 'Blocked in browser' : push.needsInstall ? 'Add to Home Screen first' : 'Enable push'}
               </button>
+              {push.status === 'enabled' && <button type="button" disabled={push.busy}
+                onClick={async () => {
+                  try {
+                    await push.test();
+                    showToast('Test sent. Check this device’s notifications.', 'success');
+                  } catch (error) {
+                    showToast(error instanceof Error ? error.message : 'The test notification failed.', 'warning');
+                  }
+                }}
+                className="rounded-xl border border-teal-600 px-4 py-2.5 text-xs font-black text-teal-700 disabled:opacity-50"
+              >Test notification</button>}
+              </div>
             </div>
             }
           </div>

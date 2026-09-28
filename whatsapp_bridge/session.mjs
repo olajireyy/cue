@@ -1,4 +1,5 @@
 import { BufferJSON, initAuthCreds, proto, normalizeMessageContent } from '@whiskeysockets/baileys';
+import { createHash } from 'node:crypto';
 
 // Persist keys in Cue's encrypted PostgreSQL row, never in Render's temporary
 // filesystem. Signal key writes must finish before their caller continues.
@@ -7,8 +8,20 @@ export function createAuth(serialized, persist) {
   const creds = saved.creds || initAuthCreds();
   const records = saved.keys || {};
   let pending = Promise.resolve();
+  const encode = () => JSON.stringify({ creds, keys: records }, BufferJSON.replacer);
+  const digest = value => createHash('sha256').update(value).digest('hex');
+  let persistedHash = serialized ? digest(encode()) : null;
   function save() {
-    const write = pending.then(() => persist(JSON.stringify({ creds, keys: records }, BufferJSON.replacer)));
+    const write = pending.then(async () => {
+      // Read the latest state when this queued save runs. Overlapping updates
+      // can share a durable snapshot, and unchanged events need no DB write.
+      const snapshot = encode();
+      const hash = digest(snapshot);
+      if (hash === persistedHash) return;
+      await persist(snapshot);
+      // Failed saves must remain retryable; acknowledge only durable state.
+      persistedHash = hash;
+    });
     pending = write.catch(() => {});
     return write;
   }

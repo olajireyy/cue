@@ -11,6 +11,8 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from django.conf import settings
 from django.utils import timezone
 from pywebpush import WebPushException, webpush
+from py_vapid import VapidException
+from requests.exceptions import RequestException
 
 from dashboard.models import Alarm, MeetingNotification, PushSubscription, UserPreference, _to_aware_dt
 from dashboard.services import local_now
@@ -27,6 +29,10 @@ def get_vapid_config(create=False):
     """Load production VAPID env values or a stable local development keypair."""
     if settings.VAPID_PRIVATE_KEY and settings.VAPID_PUBLIC_KEY:
         return settings.VAPID_PRIVATE_KEY, settings.VAPID_PUBLIC_KEY
+    # Render's filesystem is ephemeral. Never silently create deployment keys
+    # that invalidate every subscription when the instance is replaced.
+    if not settings.DEBUG or settings.VAPID_PRIVATE_KEY or settings.VAPID_PUBLIC_KEY:
+        return None, None
     private_path, public_path = _local_vapid_paths()
     if private_path.exists() and public_path.exists():
         return str(private_path), public_path.read_text(encoding='ascii').strip()
@@ -66,6 +72,9 @@ def _payload(alarm):
 
 def send_push(subscription, payload):
     private_key, _ = get_vapid_config(create=True)
+    if not private_key:
+        logger.warning('Web push is not configured; set both CUE_VAPID keys.')
+        return False
     try:
         webpush(
             subscription_info={
@@ -78,8 +87,8 @@ def send_push(subscription, payload):
             ttl=3600,
             timeout=10,
         )
-    except WebPushException as exc:
-        status = getattr(exc.response, 'status_code', None)
+    except (WebPushException, VapidException, RequestException, ValueError) as exc:
+        status = getattr(getattr(exc, 'response', None), 'status_code', None)
         subscription.failure_count += 1
         if status in (404, 410):
             subscription.is_active = False
@@ -154,13 +163,15 @@ def dispatch_meeting_pushes(now=None):
     return sent
 
 
-def send_test_pushes(user):
-    """Backend diagnostic used by API checks; the production UI uses the local preview."""
+def send_test_pushes(user, endpoint=None):
+    """Send a real push, optionally restricted to the requesting device."""
     payload = json.dumps({
         'title': 'Cue notifications are working',
         'body': 'This device can receive reminders while Cue is closed.',
         'url': '/settings',
         'tag': 'cue-push-diagnostic',
     })
-    return sum(send_push(subscription, payload) for subscription in
-               PushSubscription.objects.filter(user=user, is_active=True))
+    subscriptions = PushSubscription.objects.filter(user=user, is_active=True)
+    if endpoint is not None:
+        subscriptions = subscriptions.filter(endpoint=endpoint)
+    return sum(send_push(subscription, payload) for subscription in subscriptions)

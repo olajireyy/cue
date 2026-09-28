@@ -49,9 +49,13 @@ def socket_event(request, user_id):
                 raise ValueError()
             # Do not retain unlinked login attempts for automatic restoration.
             if decoded['creds'].get('registered'):
-                WhatsAppSocketSession.objects.update_or_create(user_id=user_id, defaults={
-                    'encrypted_state': encrypt_bytes(state.encode('utf-8')),
-                })
+                # Atomic UPSERT: update_or_create first downloads the entire
+                # old encrypted session. Never return that blob on a save.
+                WhatsAppSocketSession.objects.bulk_create([
+                    WhatsAppSocketSession(user_id=user_id,
+                                          encrypted_state=encrypt_bytes(state.encode('utf-8'))),
+                ], update_conflicts=True, unique_fields=['user'],
+                    update_fields=['encrypted_state', 'updated_at'])
         else:
             text, sender, identity = data['text'], data['sender'], data['id']
             group = data.get('group', '')

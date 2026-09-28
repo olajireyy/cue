@@ -36,3 +36,7 @@ services:
         sync: false
       - key: CUE_VAPID_SUBJECT
         sync: false
+      - key: CUE_VAPID_PUBLIC_KEY
+        sync: false
+      - key: CUE_VAPID_PRIVATE_KEY
+        sync: false
