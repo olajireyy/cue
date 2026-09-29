@@ -30,3 +30,23 @@ __pycache__/
 # IDE
 .vscode/
 .idea/
+
+# Private owner documentation and academic material
+/private-docs/
+/academic/
+/work/
+/product-previews/
+*.docx
+*.pdf
+
+# Local configuration and generated native outputs
+.env
+.env.*
+!.env.example
+frontend/android/.gradle/
+frontend/android/build/
+frontend/android/app/build/
+frontend/android/local.properties
+frontend/ios/App/Pods/
+*.jks
+*.keystore

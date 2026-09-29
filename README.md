@@ -1,0 +1,85 @@
+# Cue
+
+Cue turns meeting and event details in messages into reviewable reminders. It combines a React interface, a Django backend, rule-based text extraction, and WhatsApp and email connections.
+
+**Built by Jibril Olajuwon Olajire.** For architecture, maintenance, deployment, and transfer of ownership, read [README_HANDOVER.md](README_HANDOVER.md).
+
+## What Cue does
+
+- Scan pasted text, connected Gmail mailboxes through read-only OAuth, other supported mailboxes through IMAP, and incoming WhatsApp text through a linked device.
+- Extract event titles, dates, times, venues, and meeting links using deterministic rules.
+- Keep source evidence, merge strong duplicates, recognize explicit reschedules, and leave uncertain matches for review.
+- Approve, edit, dismiss, search, and manage events; optionally enable Auto Alarm for eligible future detections.
+- Deliver in-app alarms, browser push, Windows companion alerts, and supported native Android/iOS notifications.
+- Store account-specific rules, onboarding progress, encrypted integration credentials, and delivery state.
+
+Cue does not use a trained AI model. A notification accepted by a push provider is not proof that a device displayed it. The WhatsApp integration uses an unofficial linked-device library, not the WhatsApp Business Cloud API.
+
+## Stack
+
+| Area | Implementation |
+| --- | --- |
+| Web interface | React 18, TypeScript, Vite, Tailwind CSS |
+| Backend | Python, Django 5.x, Django ORM |
+| Database | SQLite locally; PostgreSQL through `CUE_DATABASE_URL` or `DATABASE_URL` |
+| WhatsApp | Node.js 22 and Baileys socket worker; legacy local Playwright transport retained |
+| Notifications | Web Push, Capacitor local notifications, FCM, APNs, Windows helper |
+| Hosting | Docker, Gunicorn, WhiteNoise, Render configuration |
+
+## Run locally on Windows
+
+Use Python 3.13 and Node.js 22 to match the container runtimes. These commands use PowerShell from the repository root:
+
+```powershell
+py -3.13 -m venv venv
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
+npm --prefix frontend ci
+npm --prefix whatsapp_bridge ci
+.\venv\Scripts\python.exe manage.py migrate
+$env:CUE_WHATSAPP_TRANSPORT = 'socket'
+$env:CUE_WHATSAPP_BROWSER_ENABLED = '0'
+.\venv\Scripts\python.exe run_app.py
+```
+
+Open `http://localhost:5173`, register, then follow setup. Manual scanning works without connecting a provider. The launcher supervises Django, Vite, and the local worker. Keep it running for local background processing. `run_app.bat` is the Windows shortcut once dependencies are installed.
+
+Environment values must be set in the process environment; Cue does not automatically load a `.env` file. Without a database URL, migrations create local `cue.db`. For the legacy browser transport, install Chromium with `python -m playwright install chromium` using the virtual environment and explicitly enable the browser transport.
+
+## Verify changes
+
+```powershell
+.\venv\Scripts\python.exe manage.py check
+.\venv\Scripts\python.exe manage.py makemigrations --check --dry-run
+.\venv\Scripts\python.exe manage.py test dashboard cue.tests --noinput
+npm --prefix frontend run build
+node --test whatsapp_bridge/session.test.mjs
+```
+
+Tests exercise application behavior and mocked provider failure paths. Physical device delivery and real provider connectivity need separate acceptance tests.
+
+## Deploy
+
+`render.yaml` uses `Dockerfile.render` and `start_render.sh`. The startup script applies migrations, restores saved socket sessions, and starts Gunicorn. Configure a persistent PostgreSQL database, stable application/encryption keys, allowed hosts, and HTTPS origins. Configure an external scheduler to POST to `/api/internal/cron/tick/` every minute with a private bearer token. A `202 queued` response means work was accepted; logs report completion.
+
+See the handover README for the complete environment checklist, Gmail setup, push credentials, native build instructions, recovery, and operational limits. The configured Android workflow produces a debug APK for testing; it is not a signed store release.
+
+## Repository layout
+
+```text
+cue/extractor/             Rule-based parsing and review explanations
+cue/watchers/              Email client and legacy WhatsApp browser capture
+dashboard/                API, models, ingestion, integrations, notifications
+dashboard/migrations/     Versioned database schema
+cue_web/                  Django settings, top-level routing, WSGI
+frontend/                 React application and Android/iOS projects
+whatsapp_bridge/          Socket worker and persistence tests
+.github/workflows/        Android debug APK workflow
+```
+
+Academic reports, personal plans, document-generation work, screenshots, database files, credentials, and generated builds are excluded from source control. The two root READMEs are the maintained project documentation. Dependencies, tests, migrations, native source projects, and deployment files remain necessary even when they are excluded from the server image.
+
+## Current boundaries
+
+The current common approval and Auto Alarm path creates one lead-time reminder. The tier-schedule helper is present but is not called by that path. The default application timezone is `Africa/Lagos`. Hosting interruptions, provider changes, phone settings, and connectivity can delay reminders. Production runtime health, capacity, and physical Android/iOS acceptance must be checked at handover.
+
+No license grant is included in this repository; agree on ownership and redistribution rights with the project owner before reuse.

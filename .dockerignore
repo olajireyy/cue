@@ -29,3 +29,8 @@ frontend/scripts
 run_app.py
 run_app.bat
 work
+private-docs
+.env
+.env.*
+*.jks
+*.keystore

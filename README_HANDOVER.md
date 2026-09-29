@@ -1,0 +1,250 @@
+# Cue engineering and handover guide
+
+This guide explains the code and operations needed to maintain Cue. The source snapshot reviewed for this documentation was `8f05b8f` on 29 September 2026. The documentation cleanup changes repository packaging, not application logic. Owner: **Jibril Olajuwon Olajire**.
+
+## Reading order
+
+Start with [README.md](README.md), then read `dashboard/models.py`, `dashboard/services.py`, `cue/extractor/meeting_parser.py`, `dashboard/urls.py`, and `frontend/src/services/api.ts`. For a bug, use the troubleshooting section and follow the relevant data path before editing shared code.
+
+## Architecture and execution
+
+```mermaid
+flowchart TD
+    UI[React web or Capacitor client] --> API[Django views and account ownership checks]
+    Paste[Manual scan] --> API
+    Mail[Gmail OAuth or IMAP scanner] --> Ingest[Shared ingestion service]
+    WA[Per-user Baileys Node worker] --> Loopback[Authenticated loopback API]
+    Loopback --> Ingest
+    API --> Ingest
+    Ingest --> Rules[Deterministic extractor and matching]
+    Rules --> DB[(Django ORM database)]
+    API --> DB
+    Tick[Local worker or hosted cron tick] --> DB
+    Tick --> Push[Web Push FCM and APNs]
+    UI --> Local[Device local notifications]
+```
+
+The frontend sends credentialed JSON requests. Django session authentication identifies the user. Most product operations live in `dashboard/views.py`; route names are in `dashboard/urls.py`. `cue_web/urls.py` additionally defines health, cron, and socket-worker routes. `DashboardAccessMiddleware` protects application access. This is Django view code, not a Django REST Framework API.
+
+Local execution uses `run_app.py` to supervise the development backend, Vite, and `cue_worker`. Hosted execution uses one Gunicorn worker with two threads. `start_render.sh` does **not** start the general email/push worker: an external cron service must call the protected tick endpoint. It does start socket-session restoration in the background. Preserve this distinction when diagnosing a site that loads but never sends reminders.
+
+The cron runner uses an in-process lock and daemon thread. It is not a durable queue and its lock does not coordinate multiple Gunicorn processes or replicas. Before increasing web workers or replicas, design distributed scheduling, durable jobs, and ownership of each WhatsApp connection.
+
+## Message to reminder lifecycle
+
+1. The adapter supplies an authenticated saved user, source, body, sender, optional subject, receipt time, and provider message identifier.
+2. `ingest_message` validates types and time, sanitizes WhatsApp capture, loads that user's preferences, and derives a SHA-256 ingestion key from user/source/external ID.
+3. A repeated external ID returns the existing result. Legacy preview captures can be upgraded to full text. Browser captures without stable identifiers receive a limited content-based replay check.
+4. `extract_meetings` uses the message receipt time as the reference for relative dates. `should_scan` and `explain_review` keep plausible but incomplete event messages reviewable. Unrelated messages can be discarded before persistence; Cue is not a complete archive of every incoming message.
+5. Inside a transaction, the service compares each candidate with up to 200 recent pending/confirmed meetings belonging to that user. Existing candidate rows are locked where the database supports it.
+6. A strong duplicate adds `MeetingEvidence` to an existing meeting. An explicit update can change its time and replace untriggered reminders. Possible duplicates and start-time conflicts remain reviewable.
+7. A unique event is pending unless Auto Alarm is enabled, it is future-dated, and no match review is required. The service stores source evidence and a durable discovery notification.
+8. Approval sets the meeting to confirmed and schedules a future reminder. Dismissal and editing alter workflow state and review outcome. Snooze creates the next opportunity to alert; acknowledgement and channel send timestamps serve different purposes.
+
+### Matching rules as implemented
+
+| Result | Current rule in `_matching_decision` |
+| --- | --- |
+| Explicit update | Update wording, recent target, shared link or sufficient title/sender identity, time change over one minute |
+| Strong duplicate | Start times within five minutes and shared link or informative title similarity at least 0.82 |
+| Possible duplicate | Start times within fifteen minutes and similarity at least 0.45 or identical generic title |
+| Conflict | Start times within one minute after stronger identity rules fail |
+| Unique | No earlier rule matches |
+
+These are engineering heuristics, not calibrated probabilities. Cue does not infer event duration to establish overlap. Row locks and unique ingestion keys reduce race conditions; they do not prove cross-source event matching is globally race-free when concurrent transactions find no existing candidate.
+
+### Reminder behavior
+
+`dashboard/services.py::schedule_reminder` currently creates one reminder using `reminder_minutes_before`, preserves an existing untriggered reminder, and falls back to the event start if its lead-time point is already past. It refuses pending, dismissed, or expired meetings. The default lead time is 15 minutes.
+
+`compute_reminder_schedule` in `models.py` defines gentle, standard, intensive, and custom schedules including a future thirty-minute reminder. It is not called by the current service/view scheduling path. Persisted tier preferences and UI labels must not be interpreted as evidence that all tier alarms are being created. Changing this behavior requires application work and regression tests.
+
+### Review metric
+
+`_calculate_regex_accuracy` reports `accepted / (accepted + corrected + rejected) * 100`. Pending and unreviewed detections are excluded; an empty denominator displays no measured score. This is exact acceptance among reviewed detections, not recall, not overall extraction accuracy on all messages, and not a machine-learning confidence score.
+
+## Data model
+
+| Model | Responsibility and key relationships |
+| --- | --- |
+| Django User | Ownership and session identity |
+| UserPreference | One per user; onboarding, rules, lead time, sounds, and alarm options |
+| PreferenceKeyword | Ordered trigger/ignore child rows; unique preference/kind/keyword |
+| EmailAccount | User-owned IMAP or Google authorization, encrypted secrets, scan cursor |
+| Message | User-owned source evidence, capture quality, receipt time, review explanation, unique ingestion key when available |
+| Meeting | User-owned event, source-message reference, review outcome, match state, optional related meeting |
+| MeetingEvidence | Message-to-meeting bridge; unique meeting/message pair |
+| Alarm | Meeting reminder, trigger/acknowledgement state, independent delivery timestamps; unique meeting/remind_at |
+| MeetingNotification | One discovery notification per meeting; detected or alarm_set |
+| PushSubscription | User browser endpoint, keys, activity and failure state |
+| NativePushDevice | User Android/iOS token and JSON scheduled/delivered alarm maps |
+| WhatsAppSocketSession | One encrypted socket-state snapshot per user |
+| WhatsAppSessionBackup | One encrypted legacy Chromium archive per user |
+
+The application defines 12 models plus Django's User. There are 23 numbered dashboard migrations, from `0001` through `0023_phone_style_alarm_sounds`. Do not delete historical migrations because the latest model file looks complete. They describe upgrades for existing installations.
+
+Deletion of a user cascades through owned data. Deletion of a source message sets a meeting's source reference to null; evidence linking that message is deleted. Deletion of a meeting cascades to its alarms, evidence, and discovery notification. Verify these consequences before implementing retention or bulk deletion.
+
+The design is substantially relational, with deliberate denormalization: legacy keyword text is kept alongside child rows, original message text is copied onto meetings, `source_count` is stored, and device/review state uses JSON. Do not claim every stored representation is strictly normalized through BCNF. `UserPreference.save()` synchronizes keyword rows; direct bulk updates bypass that method.
+
+Useful indexes include user/status/start time on meetings, user/processing/receipt time on messages, and meeting/trigger/time on alarms. PostgreSQL supports the row locks used during matching; SQLite does not provide equivalent `select_for_update` behavior. [Django database documentation](https://docs.djangoproject.com/en/5.2/ref/databases/).
+
+## Code ownership map
+
+| Change or symptom | Start here |
+| --- | --- |
+| Wrong extraction or review explanation | `cue/extractor/meeting_parser.py`, `date_parser.py`, `patterns.py`, `cleaner.py` |
+| Duplicate, reschedule, source evidence | `dashboard/services.py`, `dashboard/test_pipeline.py` |
+| Data fields, constraints, migration | `dashboard/models.py`, `dashboard/migrations/` |
+| Login, API response, ownership | `dashboard/views.py`, `dashboard/middleware.py`, `frontend/src/services/api.ts` |
+| Onboarding | `SetupPage.tsx`, `useAuth.tsx`, `api_onboarding`, migration 0022 |
+| WhatsApp socket lifecycle | `dashboard/whatsapp_runtime.py`, `whatsapp_socket_api.py`, `whatsapp_bridge/worker.mjs` |
+| Encrypted socket persistence | `whatsapp_session_store.py`, `credential_crypto.py`, `whatsapp_bridge/session.mjs` |
+| Legacy WhatsApp browser | `dashboard/whatsapp_linking.py`, `cue/watchers/whatsapp_daemon.py` |
+| Gmail | `dashboard/gmail_oauth.py`, `dashboard/email_scanner.py` |
+| IMAP | `cue/watchers/email_client.py`, `dashboard/email_scanner.py` |
+| Alarm UI and sound | `useAlarms.ts`, `AlarmModal.tsx`, `frontend/public/sounds/` |
+| Browser push | `usePushNotifications.ts`, `frontend/public/sw.js`, `dashboard/push_notifications.py` |
+| Native delivery | `frontend/src/services/nativeAlarms.ts`, `dashboard/native_push.py`, native Java/Swift sources |
+| Hosted scheduling | `dashboard/cron.py`, `start_render.sh` |
+| Local startup | `run_app.py`, `run_app.bat`, `dashboard/management/commands/cue_worker.py` |
+| Mobile layout | `frontend/src/pages/`, components, `index.css` |
+
+Frontend paths without a directory above are under `frontend/src/hooks/`, `components/`, or `pages/` according to their type. Keep frontend types in `frontend/src/types/index.ts` synchronized with API payload changes.
+
+## Configuration reference
+
+The application reads operating-system environment variables. It does not include a dotenv loader. Never place server secrets in `VITE_` variables, because those are compiled into client assets.
+
+| Variable | Purpose |
+| --- | --- |
+| `CUE_DEBUG` | `0` in production; defaults to `1` locally |
+| `CUE_SECRET_KEY` | Stable Django signing key; required when debug is off |
+| `CUE_CREDENTIAL_KEY` | Stable secret used to derive the Fernet credential-encryption key; required in production |
+| `CUE_DATABASE_URL` / `DATABASE_URL` | PostgreSQL URL; the first takes precedence |
+| `CUE_DATABASE_SSLMODE` | PostgreSQL SSL policy; default `prefer`; set `require` for the configured managed deployment |
+| `CUE_DATABASE_CONNECT_TIMEOUT` | Database connection timeout; default five seconds |
+| `CUE_DATA_DIR` | Local SQLite directory when no database URL is set |
+| `CUE_ALLOWED_HOSTS` | Comma-separated backend hostnames; include loopback for socket persistence |
+| `CUE_CSRF_TRUSTED_ORIGINS` | HTTPS and native origins allowed for CSRF checks |
+| `CUE_CORS_ALLOWED_ORIGINS` | Credentialed browser/native origin allowlist |
+| `CUE_SERVE_FRONTEND` | `1` serves compiled assets in hosted deployment |
+| `CUE_FRONTEND_URL` | Frontend origin used by application routing; default localhost:5173 |
+| `CUE_NATIVE_SESSION_COOKIES` | `1` enables secure SameSite=None cookies for native clients; test permitted origins |
+| `CUE_WHATSAPP_TRANSPORT` | `socket` for Render; settings otherwise default to legacy `browser` |
+| `CUE_WHATSAPP_BROWSER_ENABLED` | `0` for the browser-free server image |
+| `CUE_WHATSAPP_MAX_SESSIONS` | Server-wide worker cap including linking attempts; blueprint uses five as a test setting |
+| `CUE_WHATSAPP_LOG_STDOUT` | Enables hosted worker diagnostics |
+| `CUE_CRON_TOKEN` | Secret bearer token protecting hosted scheduler POST |
+| `CUE_EMAIL_SCAN_INTERVAL_SECONDS` | Cron email interval; default 300, minimum 60 |
+| `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` | Google OAuth application credentials |
+| `CUE_VAPID_PUBLIC_KEY` / `CUE_VAPID_PRIVATE_KEY` / `CUE_VAPID_SUBJECT` | Stable browser-push identity and contact |
+| `CUE_FIREBASE_SERVICE_ACCOUNT_JSON` / `GOOGLE_APPLICATION_CREDENTIALS` | Android backend service-account configuration |
+| `CUE_APNS_KEY_PATH`, `CUE_APNS_KEY_ID`, `CUE_APNS_TEAM_ID` | APNs signing material and identifiers |
+| `CUE_APNS_BUNDLE_ID` / `CUE_APNS_SANDBOX` | iOS bundle, default `app.cue.reminders`, and development APNs choice |
+| `VITE_CUE_API_ORIGIN` | Build-time HTTPS API origin for separately packaged clients |
+| `GOOGLE_SERVICES_JSON_BASE64` | GitHub Actions secret used by the Android debug build workflow |
+
+Keep `CUE_CREDENTIAL_KEY` unchanged across redeployments. Losing it makes encrypted integration data unreadable. Rotating it requires decrypting with the old key and re-encrypting with the new one; simply changing the variable is not a migration. VAPID changes require browser resubscription. Distinguish these keys from the Django session/signing secret.
+
+## Integrations
+
+### Gmail and other email
+
+Enable the Gmail API, configure a Google web OAuth client, and register the exact callback `https://YOUR-HOST/api/email/google/callback/`. Configure the OAuth audience and permitted test users as appropriate. Cue requests read-only Gmail access and stores encrypted access/refresh tokens. The Integrations page deliberately requires a Continue with Gmail action before leaving Cue.
+
+Other mailbox providers use the IMAP form and provider-supported credentials. The scanner reads with account ownership and calls the shared ingestion service. IMAP UIDVALIDITY and UID track progress. The cursor advances only after processing the batch, and a compare-and-update prevents a stale scan from rewinding newer progress. A failure retains the cursor for retry. Do not reset it casually: doing so can replay old messages.
+
+### WhatsApp
+
+The hosted socket worker supports QR and phone-code linking. It preserves provider identifiers, sender/group metadata, text or captions, and receipt time. It ignores outgoing, broadcast, newsletter, and non-text-only payloads; it does not download media or synchronize full chat history. The legacy browser transport remains local-compatible and is not shipped with Chromium in the Render image.
+
+Node holds active keys in memory and persists changed encrypted snapshots through a per-user authenticated loopback endpoint. Unchanged snapshots are skipped and queued identical saves coalesce; changed state still saves a complete snapshot. The optimization reduces repeated reads/writes but does not establish a measured capacity guarantee.
+
+`CUE_WHATSAPP_MAX_SESSIONS=5` is a server-wide test limit, not five accounts per user and not evidence that the host can safely run five under load. `0` removes the socket software cap; it does not increase memory. Unfinished linking attempts also use slots. A browser session cannot be converted into socket credentials; a user must link once after that transport change.
+
+Use `cue_restore_whatsapp` to restore saved sessions. Restart preserves authentication; disconnect attempts unlinking and clears connection material. If provider logout cannot be confirmed, remove the linked device on the phone.
+
+## Notifications and native builds
+
+| Delivery path | What must be running or configured |
+| --- | --- |
+| In-app overlay/audio | Open Cue client, permitted audio interaction, due-alarm polling |
+| Browser push | HTTPS or local secure context, active service worker, device permission, subscription, stable VAPID keys, scheduler |
+| Windows alarm window | Local `cue_worker` and desktop helper on the Windows machine |
+| Android local notification | Installed native app, synchronized alarms, notification and applicable alarm permissions |
+| Android remote fallback | Registered token, Firebase configuration, backend FCM credentials, scheduler |
+| iOS local notification | Signed app, synchronized alarms, permission and bundled sounds |
+| iOS remote fallback | APNs token, signing credentials, bundle/environment match, scheduler |
+
+Known alarms are synchronized to native devices, up to 60 future items, so local delivery can operate without a server round trip at the due instant. An alarm discovered after the last sync needs remote delivery or another sync. Server markers distinguish delivery channels; provider acceptance does not certify device presentation.
+
+Generate browser push keys with `python manage.py cue_push_keys` using the virtual environment. It writes an ignored private file and refuses to overwrite an existing file. Use existing production keys when available. Enable push and run Test notification on each actual device. PWA installation and an Android APK are distinct installations with distinct permissions.
+
+Android: set `VITE_CUE_API_ORIGIN` before `npm run native:sync`, open Android Studio or use the supplied GitHub workflow, and provide Firebase configuration if remote delivery is required. The workflow uses Node 22 and JDK 21 and emits a debug APK. Public release needs controlled signing, a release build, and distribution review. Keep keystores and service accounts outside Git.
+
+iOS: run the sync workflow and build `frontend/ios` with Xcode on macOS, a valid signing team, correct capabilities, and APNs configuration. The current wrapper uses notifications; an AlarmKit bridge is not implemented. Do not promise indefinite background audio, a forced fullscreen overlay, or silent-mode bypass. Apple Critical Alerts require a separate entitlement. [Apple documentation](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.usernotifications.critical-alerts).
+
+Android fullscreen and exact-time behavior depends on platform permissions and restrictions. A declaration in the manifest is not proof of granted access. [Android alarm documentation](https://developer.android.com/develop/background-work/services/alarms), [fullscreen behavior](https://developer.android.com/about/versions/14/behavior-changes-14).
+
+## Deploy and verify
+
+1. Back up the database and securely preserve encryption, signing, and provider credentials. Record the current commit and migration state.
+2. Build from the repository with `Dockerfile.render`; configure the variables above. The Docker context excludes private documents, reports, tests, local state, previews, and native source directories.
+3. Use the existing persistent PostgreSQL database. `start_render.sh` applies migrations before Gunicorn; an unavailable or quota-suspended database can prevent the service from starting.
+4. Verify `/api/health/`, registration/sign-in, ownership separation, manual scan, approval, edit, and alarm creation.
+5. Configure a scheduler: POST every minute to `https://YOUR-HOST/api/internal/cron/tick/`, header `Authorization: Bearer <private token>`. Do not put the token in a URL. Expect 202 for newly queued work or 200 for already-running work; inspect completion/error logs.
+6. Link an authorized Gmail/WhatsApp test account, receive a new event, check evidence and review, and restart once to verify encrypted recovery.
+7. Enable push separately on each device, test a future reminder with Cue closed, then test snooze/dismiss and reopening the event.
+8. Monitor memory, scan failures, scheduler completion, database transfer, and delivery latency before increasing connection limits.
+
+Updating `render.yaml` does not guarantee that a manually configured existing service receives the same environment changes. Check the actual service configuration. The public hostname recorded in the Android workflow is `https://cue-80g0.onrender.com`; verify its current availability and ownership during transfer.
+
+## Troubleshooting
+
+| Symptom | Check and corrective direction |
+| --- | --- |
+| Vite says ready but launcher times out | Launcher checks owned-process listener on IPv4/IPv6; verify port ownership and local probes before killing anything |
+| UI says backend unavailable | Verify API origin, backend process, health and JSON response; frontend backs off failed GETs for 30 seconds |
+| WhatsApp status repeatedly polled | Polling alone is not an error; inspect worker state, heartbeat, slot cap and logs |
+| QR never appears | Verify socket transport in the deployed code/environment, loopback host, Node dependencies, and actual worker error |
+| Legacy worker falsely appears alive | PID may have been recycled; identity checking uses process creation time rather than PID alone |
+| Too many WhatsApp sessions | Linking attempts occupy the global cap; check capacity and expired attempts before raising it |
+| Restart loses connection | Verify persistent database state and unchanged credential key; provider revocation still requires relinking |
+| Google access blocked | Verify exact callback, enabled API, OAuth audience/test-user status and client credentials |
+| Email scan failed and cursor retained | Check provider authorization/network; retry after fixing it, retain idempotency/cursor state |
+| Cron timeout | Distinguish endpoint reachability from queued work; inspect database startup and `Cron tick failed` logs |
+| Database transfer exhausted | Reduce unnecessary reads; deletion does not reset transfer accounting; preserve data while restoring provider access |
+| Push unavailable | Check production VAPID pair, permission, service-worker activation and active subscription |
+| Push test accepted but nothing visible | Check device tray/settings/Focus and provider response; accepted is not displayed |
+| Native app cannot sign in | Verify build-time API origin, HTTPS, credentialed CORS, CSRF origins and secure native cookie settings |
+| Wrong date or time | Reproduce with receipt timestamp and Africa/Lagos timezone; check extractor before changing display formatting |
+| No alarm after approval | Check confirmed/future status and `remind_at`; current path is single lead-time, not tier expansion |
+
+## Tests and safe maintenance
+
+Run the commands in the main README. Focused suites cover extraction/rules, ingestion/matching, onboarding, cron, email cursor safety, WhatsApp linking/socket persistence, OAuth, browser push, native push, and desktop delivery. Bridge tests exercise binary state preservation, retry behavior, save deduplication, concurrent-save durability, and message filtering.
+
+For a parsing fix, add an anonymized input, fixed reference time, expected extraction/review result, and a negative example. For a persistence fix, check replay and concurrent-update behavior. For an API fix, verify another user's identifier cannot access the record. For an alarm fix, verify repeated approval, snooze, acknowledgement, and one channel failing while another succeeds. Do not copy real private messages or credentials into fixtures.
+
+For model changes, create a new migration, inspect its operations, test upgrades against a copy, and back up before production. `makemigrations --check --dry-run` should report no uncommitted model drift. Never edit already-applied migrations to disguise a new schema change.
+
+A rollback has two parts: compatible code and compatible data. Reverting code alone does not undo a migration. Restore a tested backup into an isolated database first, then verify counts, constraints, decryptability, and account isolation before switching production. Never run experiments against the only live database.
+
+## Known maintenance risks
+
+- Several session-authenticated mutation views use `csrf_exempt`. CORS and ownership filtering are not substitutes for CSRF protection. Audit these endpoints before a wider release, especially with SameSite=None native cookies.
+- Process-local cron locking and per-user Node subprocesses limit safe horizontal scaling. Background cron threads can be interrupted during redeployment.
+- The parser is rule-based and English-oriented; ambiguous dates and missing times require review. The default timezone is not a complete per-user timezone implementation.
+- The tier-scheduling helper and the active single-reminder service differ; resolve intentionally if tier behavior is required.
+- SQLite passing tests does not establish PostgreSQL concurrency correctness or prove production capacity.
+- Physical Android/iOS delivery, backup restore drills, long-running load, provider consent/distribution readiness, and accessibility need recorded acceptance evidence.
+- There is no assumption of a formal security audit, privacy-policy publication, store approval, or guaranteed 24/7 service.
+
+## Transfer checklist
+
+Transfer repository access, hosting account/service ownership, database ownership and billing controls, scheduler ownership, OAuth project, Firebase project, Apple team/APNs assets, domain/DNS where applicable, signing-key custody, backup access, and support responsibility. Use a private credential manager for secrets; record recipients and rotate credentials deliberately after confirming decryptability requirements.
+
+The recipient should clone the repository, run it locally, execute tests, deploy to a separate environment, restore a backup, explain ingestion and reminder state, link a test source, and demonstrate each claimed notification path. Record actual test date, device/OS, commit, outcome, and remaining defects. Agree on ownership/license terms and a maintenance contact before signing off.
+
+Private development history and academic reports belong to the project owner and are intentionally outside the tracked code. Old planning documents are historical evidence, not current operating instructions.
