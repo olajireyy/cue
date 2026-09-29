@@ -206,7 +206,7 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
     <AnimatePresence>
       <div
         onClick={onClose}
-        className="fixed inset-0 !m-0 h-[100dvh] bg-slate-950/60 backdrop-blur-md z-[100] flex items-center justify-center p-4 overflow-y-auto"
+        className="fixed inset-0 !m-0 z-[100] flex h-[100dvh] items-center justify-center overflow-y-auto bg-slate-950/60 p-2 backdrop-blur-md sm:p-4"
       >
         <motion.div
           role="dialog"
@@ -215,7 +215,7 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
           initial={{ opacity: 0, scale: 0.95, y: 15 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 15 }}
-          className="cue-modal bg-[#f8faf9] rounded-[2rem] max-w-lg w-full p-0 shadow-2xl shadow-slate-950/30 border border-white/70 flex flex-col max-h-[90vh] overflow-y-auto"
+          className="cue-modal flex max-h-[calc(100dvh-1rem)] w-full max-w-lg flex-col overflow-y-auto rounded-2xl border border-white/70 bg-[#f8faf9] p-0 shadow-2xl shadow-slate-950/30 sm:max-h-[90vh] sm:rounded-[2rem]"
         >
           {/* Header */}
           <div className="sm:sticky top-0 z-10 flex items-start justify-between gap-3 bg-[#101b2d] px-4 py-5 sm:px-6 text-white">
@@ -223,8 +223,8 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
               <div className="w-9 h-9 shrink-0 rounded-xl bg-teal-300 text-slate-950 flex items-center justify-center font-bold">
                 <Edit className="w-4 h-4" />
               </div>
-              <h2 className="text-base sm:text-lg font-extrabold text-white">
-                Edit Event & Reminder Cadence
+              <h2 className="text-base font-bold text-white sm:text-lg">
+                Edit event
               </h2>
             </div>
 
@@ -243,11 +243,11 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4 px-6 py-5">
+          <form onSubmit={handleSubmit} className="space-y-4 px-4 py-4 sm:px-6 sm:py-5">
             {/* Title */}
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                Event Title
+                Event title
               </label>
               <input
                 type="text"
@@ -263,7 +263,7 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="block text-xs font-bold text-slate-700">
-                  Starts At (Future Date & Time)
+                  Date and time
                 </label>
                 <span className="text-[10px] font-semibold text-slate-400">Cannot be in the past</span>
               </div>
@@ -286,7 +286,7 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
             {/* Location */}
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                Location (Physical Venue, Room, or Meeting Link)
+                Location or link
               </label>
               <div className="relative">
                 <MapPin className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -306,16 +306,13 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
                 <div>
                   <label className="block text-xs font-bold text-slate-900 flex items-center gap-1.5">
                     <Bell className="w-3.5 h-3.5 text-teal-600" />
-                    <span>Advance Reminder Schedule</span>
+                    <span>Reminders</span>
                   </label>
-                  <span className="text-[10px] text-slate-500">
-                    Notifications sent leading up to the event
-                  </span>
                 </div>
 
                 <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 flex items-center gap-1">
                   <ShieldCheck className="w-3 h-3" />
-                  30m Fixed Final Alert
+                  30m alarm
                 </span>
               </div>
 
@@ -334,7 +331,7 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
                   <div className="flex items-center justify-between">
                     <div className="text-xs font-bold flex items-center gap-1">
                       <Sparkles className="w-3.5 h-3.5 text-teal-600" />
-                      <span>Standard (Default)</span>
+                      <span>Standard</span>
                     </div>
                     {reminderTier === 'standard' && <Check className="w-3.5 h-3.5 text-teal-600" />}
                   </div>
@@ -356,7 +353,7 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
                   <div className="flex items-center justify-between">
                     <div className="text-xs font-bold flex items-center gap-1">
                       <Zap className="w-3.5 h-3.5 text-amber-600" />
-                      <span>Intensive (High)</span>
+                      <span>Frequent</span>
                     </div>
                     {reminderTier === 'intensive' && <Check className="w-3.5 h-3.5 text-amber-600" />}
                   </div>

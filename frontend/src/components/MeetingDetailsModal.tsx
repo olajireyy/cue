@@ -134,7 +134,7 @@ export const MeetingDetailsModal: React.FC<MeetingDetailsModalProps> = ({
     <AnimatePresence>
       <div
         onClick={onClose}
-        className="fixed inset-0 !m-0 h-[100dvh] bg-slate-950/60 backdrop-blur-md z-[100] flex items-center justify-center p-4 overflow-y-auto"
+        className="fixed inset-0 !m-0 z-[100] flex h-[100dvh] items-center justify-center overflow-y-auto bg-slate-950/60 p-2 backdrop-blur-md sm:p-4"
       >
         <motion.div
           role="dialog"
@@ -143,7 +143,7 @@ export const MeetingDetailsModal: React.FC<MeetingDetailsModalProps> = ({
           initial={{ opacity: 0, scale: 0.95, y: 15 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 15 }}
-          className={`cue-modal bg-[#f8faf9] rounded-[2rem] ${conflict ? 'max-w-4xl' : 'max-w-2xl'} w-full p-0 shadow-2xl shadow-slate-950/30 border border-white/70 flex flex-col max-h-[90vh] overflow-y-auto relative`}
+          className={`cue-modal relative flex max-h-[calc(100dvh-1rem)] w-full flex-col overflow-y-auto rounded-2xl border border-white/70 bg-[#f8faf9] p-0 shadow-2xl shadow-slate-950/30 sm:max-h-[90vh] sm:rounded-[2rem] ${conflict ? 'max-w-4xl' : 'max-w-2xl'}`}
         >
           {/* Header Bar */}
           <div className="sm:sticky top-0 z-10 flex items-start justify-between gap-3 bg-[#101b2d] px-4 py-5 sm:px-6 text-white">
@@ -155,7 +155,7 @@ export const MeetingDetailsModal: React.FC<MeetingDetailsModalProps> = ({
                     color: theme.color,
                     borderColor: theme.border,
                   }}
-                  className="text-xs font-bold px-2.5 py-0.5 rounded-md border inline-flex items-center gap-1"
+                  className="hidden items-center gap-1 rounded-md border px-2.5 py-0.5 text-xs font-semibold sm:inline-flex"
                 >
                   <Sparkles className="w-3 h-3" />
                   {meeting.keyword || 'Meeting'}
@@ -170,19 +170,19 @@ export const MeetingDetailsModal: React.FC<MeetingDetailsModalProps> = ({
                 )}
 
                 {meeting.is_edited && (
-                  <span className="text-xs font-bold px-2.5 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200 inline-flex items-center gap-1">
+                  <span className="hidden items-center gap-1 rounded-md border border-purple-200 bg-purple-50 px-2.5 py-0.5 text-xs font-semibold text-purple-700 sm:inline-flex">
                     <Edit3 className="w-3 h-3" />
                     Edited
                   </span>
                 )}
 
-                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 inline-flex items-center gap-1.5">
+                <span className="hidden items-center gap-1.5 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 sm:inline-flex">
                   <ChannelIcon channel={meeting.channel} className="h-3.5 w-3.5" />
                   {meeting.channel || 'Direct Ingest'}
                 </span>
               </div>
 
-              <h2 className="text-xl sm:text-2xl font-black text-white leading-tight">
+              <h2 className="text-lg font-bold leading-tight text-white sm:text-2xl sm:font-black">
                 {meeting.title}
               </h2>
             </div>
@@ -196,7 +196,7 @@ export const MeetingDetailsModal: React.FC<MeetingDetailsModalProps> = ({
           </div>
 
           {/* Details Grid */}
-          <div className="px-6 py-5 space-y-4 text-sm">
+          <div className="space-y-4 px-4 py-4 text-sm sm:px-6 sm:py-5">
             {/* Time & Schedule */}
             <div className="p-3.5 rounded-2xl bg-teal-50/80 border border-teal-100 flex items-start gap-3">
               <div className="w-9 h-9 rounded-xl bg-teal-600 text-white flex items-center justify-center flex-shrink-0 shadow-sm">
@@ -204,7 +204,7 @@ export const MeetingDetailsModal: React.FC<MeetingDetailsModalProps> = ({
               </div>
               <div className="min-w-0 flex-1">
                 <div className="text-xs font-bold text-teal-900 uppercase tracking-wider">
-                  {meeting.status === 'pending' ? 'Proposed Event Time' : 'Scheduled Event Time'}
+                  {meeting.status === 'pending' ? 'Proposed time' : 'Scheduled time'}
                 </div>
                 <div className="text-sm font-extrabold text-teal-950 mt-0.5">
                   {meeting.starts_at_display}
@@ -216,7 +216,7 @@ export const MeetingDetailsModal: React.FC<MeetingDetailsModalProps> = ({
               <section className="rounded-2xl border border-rose-200 bg-rose-50/70 p-4 space-y-3" aria-label="Same-time clash comparison">
                 <div>
                   <h3 className="flex items-center gap-2 text-sm font-extrabold text-rose-950"><AlertTriangle className="h-4 w-4" /> Same-time clash</h3>
-                  <p className="mt-1 text-xs text-rose-800">These are two different events proposed for the same start time. You can schedule both, or schedule one and dismiss the other. Cue does not know their durations.</p>
+                  <p className="mt-1 hidden text-xs text-rose-800 sm:block">Compare the two events, then schedule or dismiss either one.</p>
                 </div>
                 <div className="grid gap-3 md:grid-cols-2">
                   {[

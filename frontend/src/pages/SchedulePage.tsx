@@ -298,24 +298,24 @@ export const SchedulePage: React.FC = () => {
         icon={CalendarIcon}
         tone="sage"
       >
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
           <button
             type="button"
             onClick={handlePreviewChime}
-            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition-colors"
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-slate-100 px-3 py-2.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-200 sm:px-3.5 sm:font-semibold"
           >
             <Volume2 className="w-4 h-4 text-teal-700" />
-            <span>Preview sound</span>
+            <span>Preview</span>
           </button>
 
           {filteredMeetings.length > 0 && (
             <button
               type="button"
               onClick={handleExportAll}
-              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-semibold text-xs transition-colors"
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-teal-700 px-3 py-2.5 text-xs font-medium text-white transition-colors hover:bg-teal-800 sm:px-3.5 sm:font-semibold"
             >
               <Download className="w-4 h-4" />
-              <span>Export shown (.ics)</span>
+              <span>Export</span>
             </button>
           )}
         </div>
@@ -326,7 +326,7 @@ export const SchedulePage: React.FC = () => {
         {/* Tabs */}
         <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl overflow-x-auto">
           {[
-            { key: 'all', label: 'All Events' },
+            { key: 'all', label: 'All' },
             { key: 'today', label: 'Today' },
             { key: 'upcoming', label: 'Upcoming' },
             { key: 'past', label: 'Past' },
@@ -334,7 +334,7 @@ export const SchedulePage: React.FC = () => {
             <button
               key={tab.key}
               onClick={() => setActiveTab(tab.key as any)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
+              className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${
                 activeTab === tab.key
                   ? 'bg-white text-teal-700 shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
@@ -352,14 +352,14 @@ export const SchedulePage: React.FC = () => {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search title, venue, or sender..."
+            placeholder="Search events"
             className="w-full text-xs font-medium pl-9 pr-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-4 focus:ring-teal-500/10 focus:border-teal-500 bg-slate-50 focus:bg-white transition-all"
           />
         </div>
       </section>
 
       {/* Event Cards Grid / List */}
-      {meetings.length < total && <p className="text-xs text-slate-500">Filters and search cover the {meetings.length} loaded events. Load more to include the rest.</p>}
+      {meetings.length < total && <p className="hidden text-xs text-slate-500 sm:block">Showing {meetings.length} loaded events. Load more for the rest.</p>}
       {error && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-950"><span>{error}</span><button type="button" onClick={() => { api.retryNow(); loadSchedule(false); }} className="font-semibold underline">Retry</button></div>}
       <div className="space-y-3.5">
         {loading ? (
@@ -399,36 +399,36 @@ export const SchedulePage: React.FC = () => {
                   exit={{ opacity: 0, scale: 0.95 }}
                   className={`rounded-2xl bg-white p-4 shadow-sm transition-shadow hover:shadow-md sm:p-5 ${isPassed ? 'opacity-75' : ''}`}
                 >
-                  <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
+                  <div className="flex flex-col items-stretch justify-between gap-3 lg:flex-row lg:items-center lg:gap-4">
                     {/* Left: WhatsApp/Email Avatar + Meeting Info */}
-                    <div className="flex w-full items-start gap-3.5 min-w-0 flex-1">
+                    <div className="flex w-full min-w-0 flex-1 items-start gap-3 sm:gap-3.5">
                       {/* WhatsApp / Email Channel Icon Avatar on Left */}
-                      <div className="mt-0.5 flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
+                      <div className="mt-0.5 hidden h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600 sm:flex">
                         <ChannelIcon channel={meeting.channel} className="h-5 w-5" />
                       </div>
 
                       <div className="space-y-1.5 min-w-0 flex-1">
                         {/* Tags Row */}
-                        <div className="flex items-center gap-2 flex-wrap">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
                             <Sparkles className="w-3 h-3" />
                             {meeting.keyword || 'Meeting'}
                           </span>
 
                           {meeting.is_edited && (
-                            <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500">
+                            <span className="hidden items-center gap-1 text-xs font-normal text-slate-500 sm:inline-flex">
                               <Edit3 className="w-2.5 h-2.5" />
                               Edited
                             </span>
                           )}
 
                           {meeting.match_status === 'merged' && (
-                            <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500">
+                            <span className="hidden items-center gap-1 text-xs font-normal text-slate-500 sm:inline-flex">
                               <GitMerge className="w-3 h-3" /> {meeting.source_count || 2} sources
                             </span>
                           )}
                           {meeting.match_status === 'updated' && (
-                            <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500">
+                            <span className="hidden items-center gap-1 text-xs font-normal text-slate-500 sm:inline-flex">
                               <Edit3 className="w-3 h-3" /> Updated by message
                             </span>
                           )}
@@ -439,14 +439,14 @@ export const SchedulePage: React.FC = () => {
                           )}
 
                           {meeting.sender && (
-                            <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500">
+                            <span className="hidden items-center gap-1 text-xs font-normal text-slate-500 sm:inline-flex">
                               <User className="w-3 h-3 text-slate-500" />
                               {meeting.sender}
                             </span>
                           )}
 
                           {meeting.group && (
-                            <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500">
+                            <span className="hidden items-center gap-1 text-xs font-normal text-slate-500 sm:inline-flex">
                               <Users className="w-3 h-3 text-indigo-500" />
                               {meeting.group}
                             </span>
@@ -454,21 +454,21 @@ export const SchedulePage: React.FC = () => {
                         </div>
 
                         {/* Title */}
-                        <h3 className="text-base font-extrabold leading-snug text-slate-900">
+                        <h3 className="text-[15px] font-semibold leading-snug text-slate-900 sm:text-base sm:font-bold">
                           {meeting.title}
                         </h3>
 
                         {/* Date, Location Row */}
-                        <div className="flex items-center gap-3 text-xs text-slate-600 flex-wrap">
-                          <span className="font-bold text-teal-700 inline-flex items-center gap-1">
+                        <div className="flex flex-col items-start gap-1.5 text-xs text-slate-600 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+                          <span className="inline-flex items-center gap-1 font-semibold text-teal-700">
                             <Clock className="w-3.5 h-3.5" />
                             {meeting.starts_at_display}
                           </span>
 
                           {meeting.location && (
-                            <span className="inline-flex min-w-0 max-w-full items-start gap-1 text-slate-600 font-medium">
+                            <span className="inline-flex min-w-0 max-w-full items-start gap-1 font-normal text-slate-600">
                               <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                              <span className="min-w-0">{meeting.location}</span>
+                              <span className="min-w-0 break-words">{meeting.location}</span>
                             </span>
                           )}
                         </div>
@@ -476,11 +476,11 @@ export const SchedulePage: React.FC = () => {
                     </div>
 
                     {/* Right: Top Row (Countdown + Alarm Toggle), Bottom Row (Actions) */}
-                    <div className="flex flex-row flex-wrap items-center justify-between gap-2.5 w-full lg:w-auto lg:flex-col lg:items-end flex-shrink-0">
+                    <div className="flex w-full flex-shrink-0 flex-row flex-wrap items-center justify-between gap-2.5 border-t border-slate-100 pt-3 lg:w-auto lg:flex-col lg:items-end lg:border-0 lg:pt-0">
                       {/* Top sub-row: Time left to meeting countdown + Alarm activate/deactivate icon button */}
                       <div className="flex flex-wrap items-center gap-2">
                         {countdown && (
-                          <span className={`text-xs font-bold px-2.5 py-1 rounded-lg border shadow-sm ${countdown.color}`}>
+                          <span className={`rounded-lg border px-2.5 py-1 text-xs font-semibold shadow-sm ${countdown.color}`}>
                             {countdown.label}
                           </span>
                         )}
@@ -516,7 +516,7 @@ export const SchedulePage: React.FC = () => {
                             <button
                               disabled
                               title="Event has passed"
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-400 font-bold text-xs border border-slate-200 cursor-not-allowed opacity-60"
+                              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-400 opacity-60"
                             >
                               <ExternalLink className="w-3.5 h-3.5" />
                               <span>Passed</span>
@@ -526,7 +526,7 @@ export const SchedulePage: React.FC = () => {
                               href={linkUrl}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition-colors"
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700"
                             >
                               <ExternalLink className="w-3.5 h-3.5" />
                               <span>Join</span>
@@ -538,7 +538,7 @@ export const SchedulePage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setSelectedDetailsMeeting(meeting)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors"
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-200"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>Details</span>
@@ -561,15 +561,15 @@ export const SchedulePage: React.FC = () => {
             })}
           </AnimatePresence>
         ) : !error && (
-          <div className="rounded-2xl bg-white p-12 text-center shadow-sm space-y-3">
+          <div className="space-y-3 rounded-2xl bg-white p-8 text-center shadow-sm sm:p-12">
             <div className="w-14 h-14 rounded-2xl bg-white text-sky-700 flex items-center justify-center mx-auto shadow-sm">
               <CalendarIcon className="w-7 h-7" />
             </div>
-            <h2 className="text-lg font-bold text-slate-900">
-              {meetings.length ? 'No matching events in loaded results' : 'No Events Found in Schedule'}
+            <h2 className="text-lg font-semibold text-slate-900">
+              {meetings.length ? 'No matching events' : 'No events yet'}
             </h2>
             <p className="text-slate-500 text-sm max-w-sm mx-auto">
-              Confirm incoming detections from your Inbox to schedule meetings and automate audio alarms.
+              Confirm an inbox event to schedule it.
             </p>
           </div>
         )}
