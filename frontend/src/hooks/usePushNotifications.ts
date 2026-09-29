@@ -7,7 +7,11 @@ export type PushEnableResult = { enabled: boolean; message?: string };
 function applicationServerKey(value: string) {
   const padded = value + '='.repeat((4 - value.length % 4) % 4);
   const raw = atob(padded.replace(/-/g, '+').replace(/_/g, '/'));
-  return Uint8Array.from(raw, (character) => character.charCodeAt(0));
+  const key = Uint8Array.from(raw, (character) => character.charCodeAt(0));
+  if (key.length !== 65 || key[0] !== 4) {
+    throw new Error('The server push public key is invalid. Check CUE_VAPID_PUBLIC_KEY in Render.');
+  }
+  return key;
 }
 
 function browserSupportsPush() {
@@ -32,7 +36,7 @@ export function usePushNotifications() {
     && !(navigator as Navigator & { standalone?: boolean }).standalone;
 
   const getRegistration = useCallback(async () => {
-    await navigator.serviceWorker.register('/sw.js');
+    await navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' });
     let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
       return await Promise.race([
@@ -45,6 +49,28 @@ export function usePushNotifications() {
       clearTimeout(timeout);
     }
   }, []);
+
+  const subscribe = useCallback(async (publicKey: string) => {
+    const options: PushSubscriptionOptionsInit = {
+      userVisibleOnly: true,
+      applicationServerKey: applicationServerKey(publicKey),
+    };
+    let registration = await getRegistration();
+    try {
+      return await registration.pushManager.subscribe(options);
+    } catch (error) {
+      // Chromium can retain broken push-provider state after a key change or
+      // interrupted registration. Rebuild this origin's worker once before
+      // surfacing the provider error to the user.
+      if (!(error instanceof Error) || !/push service error/i.test(error.message)) throw error;
+      const stale = await registration.pushManager.getSubscription();
+      await stale?.unsubscribe().catch(() => false);
+      await registration.unregister();
+      await new Promise((resolve) => window.setTimeout(resolve, 500));
+      registration = await getRegistration();
+      return registration.pushManager.subscribe(options);
+    }
+  }, [getRegistration]);
 
   useEffect(() => {
     let active = true;
@@ -122,10 +148,7 @@ export function usePushNotifications() {
         await existing.unsubscribe();
         existing = null;
       }
-      const subscription = existing || await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: applicationServerKey(config.public_key),
-      });
+      const subscription = existing || await subscribe(config.public_key);
       await api.savePushSubscription(subscription.toJSON());
       localStorage.setItem('cue_push_enabled', 'true');
       setStatus('enabled');
@@ -134,15 +157,17 @@ export function usePushNotifications() {
       setStatus('error');
       const message = !window.isSecureContext
         ? 'Open Cue using its HTTPS address to enable notifications.'
-        : error instanceof Error && error.message
-          ? `Push setup failed: ${error.message}`
+        : error instanceof Error && /push service error/i.test(error.message)
+          ? 'Chrome’s Google push service rejected registration after Cue reset and retried it. Try Cue in a new Chrome profile. If that works, this Chrome profile’s push storage or policy is the problem.'
+          : error instanceof Error && error.message
+            ? `Push setup failed: ${error.message}`
           : 'Push setup failed in this browser.';
       setMessage(message);
       return { enabled: false, message };
     } finally {
       setBusy(false);
     }
-  }, [getRegistration]);
+  }, [getRegistration, subscribe]);
 
   const disable = useCallback(async () => {
     if (!browserSupportsPush()) return;
