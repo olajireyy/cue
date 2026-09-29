@@ -244,18 +244,14 @@ def login_view(request):
         password = data.get('password', '').strip()
         next_url = data.get('next') or 'dashboard'
 
-        # Check if login via email
-        user_obj = None
-        if '@' in username_or_email:
-            try:
-                user_match = User.objects.filter(email__iexact=username_or_email).first()
-                if user_match:
-                    user_obj = authenticate(request, username=user_match.username, password=password)
-            except Exception:
-                pass
-
-        if not user_obj:
-            user_obj = authenticate(request, username=username_or_email, password=password)
+        user_match = User.objects.filter(
+            Q(username__iexact=username_or_email) | Q(email__iexact=username_or_email)
+        ).first()
+        user_obj = authenticate(
+            request,
+            username=user_match.username if user_match else username_or_email,
+            password=password,
+        )
 
         if user_obj:
             login(request, user_obj)
@@ -280,9 +276,11 @@ def login_view(request):
             django_messages.success(request, f'Welcome back, {name}!')
             return redirect(next_url)
         else:
+            account_missing = user_match is None
+            error = 'No account found. Sign up to continue.' if account_missing else 'Incorrect password.'
             if _is_api_request(request):
-                return JsonResponse({'success': False, 'error': 'Invalid username/email or password. Please try again.'}, status=400)
-            django_messages.error(request, 'Invalid username/email or password. Please try again.')
+                return JsonResponse({'success': False, 'error': error, 'code': 'account_not_found' if account_missing else 'invalid_password'}, status=400)
+            django_messages.error(request, error)
 
     return render(request, 'dashboard/login.html', {'next': request.GET.get('next', '')})
 

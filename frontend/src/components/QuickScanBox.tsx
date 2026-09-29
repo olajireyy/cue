@@ -58,7 +58,7 @@ export const QuickScanBox: React.FC<QuickScanBoxProps> = ({
         </div>
         <div>
           <label htmlFor="scan-message-text" className="text-sm font-black text-slate-900">Paste your message</label>
-          <p className="text-[11px] text-slate-500">Use a complete message for the most reliable result.</p>
+          <p className="hidden text-[11px] text-slate-500 sm:block">Paste the full message for best results.</p>
         </div>
       </div>
 

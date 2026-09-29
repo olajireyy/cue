@@ -251,14 +251,14 @@ export const IntegrationsPage: React.FC = () => {
       <PageHeader
         eyebrow="Message sources"
         title="Connected accounts"
-        description="Bring WhatsApp and email into Cue, then let your rules find what matters."
+        description="Connect WhatsApp or email."
         icon={Link2}
         tone="sage"
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* WhatsApp Card */}
-        <section className="relative overflow-hidden bg-[#10251f] text-white rounded-[1.75rem] p-6 shadow-lg shadow-emerald-950/10 space-y-5" aria-label="WhatsApp linking">
+        <section className="relative space-y-4 overflow-hidden rounded-2xl bg-[#10251f] p-4 text-white shadow-lg shadow-emerald-950/10 sm:space-y-5 sm:rounded-[1.75rem] sm:p-6" aria-label="WhatsApp linking">
           <div className="pointer-events-none absolute -right-14 -top-16 h-44 w-44 rounded-full bg-emerald-400/10" />
           <div className="flex items-center justify-between gap-3">
             <div className="relative flex items-center gap-3"><div className="grid h-11 w-11 place-items-center rounded-2xl bg-[#25D366] text-white shadow-lg shadow-emerald-950/20"><WhatsAppIcon className="h-6 w-6" title="WhatsApp" /></div><div><p className="text-[10px] font-bold uppercase tracking-[0.18em] text-emerald-300">Message source</p><h2 className="text-base font-black">WhatsApp</h2></div></div>
@@ -273,7 +273,7 @@ export const IntegrationsPage: React.FC = () => {
             </div>
           ) : waStatus.connected ? (
             <div className="space-y-4">
-              <p className="text-sm text-slate-300">Cue is listening for new messages that match your saved rules.</p>
+              <p className="text-sm text-slate-300">Listening for new messages.</p>
               <div className="flex gap-3">
                 <button type="button" title="Restart the message listener and reuse your saved WhatsApp login" onClick={() => { void restartWa(); }} disabled={waActionLoading || !!waPendingAction} className="px-4 py-2 rounded-xl bg-slate-100 text-slate-800 text-sm font-semibold disabled:opacity-50">Restart listener</button>
                 <button type="button" title="Stop listening and remove the saved WhatsApp login from Cue" onClick={() => { void disconnectWa(); }} disabled={waActionLoading || !!waPendingAction} className="px-4 py-2 rounded-xl bg-rose-50 text-rose-700 text-sm font-semibold disabled:opacity-50">Disconnect &amp; unlink</button>
@@ -291,15 +291,13 @@ export const IntegrationsPage: React.FC = () => {
                 <p className="mt-2 max-w-sm text-sm text-slate-200">
                   {waStatus.status_detail || 'WhatsApp is preparing your connection.'}
                 </p>
-                <p className="mt-4 max-w-sm text-xs leading-5 text-slate-400">
-                  This can take up to three minutes while WhatsApp loads. Keep this page open while Cue prepares your connection.
-                </p>
+                <p className="mt-4 max-w-sm text-xs text-slate-400">This can take up to three minutes. Keep this page open.</p>
               </div>
             ) : <>
               {waStatus.has_saved && !waStatus.qr_image && !waLinking && (
                 <div className="relative rounded-2xl border border-emerald-300/20 bg-emerald-300/10 p-4">
                   <p className="text-sm font-bold text-emerald-100">Saved WhatsApp connection found</p>
-                  <p className="mt-1 text-xs leading-5 text-slate-300">Cue can restore the encrypted connection automatically. If WhatsApp has revoked it, Cue will ask you to scan again.</p>
+                  <p className="mt-1 hidden text-xs text-slate-300 sm:block">Restore it without scanning again.</p>
                   <button type="button" onClick={() => { void restartWa(); }} disabled={waActionLoading || !!waPendingAction} className="mt-3 rounded-xl bg-emerald-300 px-4 py-2 text-sm font-bold text-emerald-950 disabled:opacity-50">Restore connection</button>
                 </div>
               )}
@@ -309,13 +307,13 @@ export const IntegrationsPage: React.FC = () => {
               </div>
               {waTab === 'qr' ? (
                 <div className="space-y-4 text-center">
-                  <p className="text-sm text-slate-300">Generate a QR code, then scan it from Linked Devices in WhatsApp on your phone.</p>
+                  <p className="text-sm text-slate-300">Scan from WhatsApp → Linked devices.</p>
                   <div className="mx-auto flex h-56 w-56 items-center justify-center rounded-2xl border border-white/10 bg-white p-3 text-slate-600" aria-live="polite">
                     {waPendingAction === 'qr' || waPendingAction === 'restart' ? (
                       <div role="status" className="space-y-3 text-sm text-teal-700"><Loader2 className="mx-auto h-8 w-8 animate-spin" /><p>{waPendingAction === 'restart' ? 'Restoring saved WhatsApp session…' : 'Generating QR code…'}</p><p className="text-xs">{waStatus.status_detail || (waPendingAction === 'restart' ? 'No new scan is normally required.' : 'Waiting for WhatsApp to open.')}</p></div>
                     ) : waStatus.qr_image ? (
                       <img src={waStatus.qr_image} alt="WhatsApp QR code" className="h-full w-full object-contain" />
-                    ) : <p className="text-sm text-slate-500">Your QR code will appear here after you click Generate QR Code.</p>}
+                    ) : <p className="text-sm text-slate-500">Generate a QR code to begin.</p>}
                   </div>
                   <div className="flex justify-center gap-3">
                     <button type="button" onClick={() => { void connectWa(); }} disabled={waActionLoading || !!waPendingAction} className="rounded-xl bg-emerald-300 px-4 py-2 text-sm font-bold text-emerald-950 disabled:opacity-50">{waPendingAction === 'restart' ? 'Restoring session…' : waPendingAction === 'qr' ? 'Generating QR code…' : 'Generate QR'}</button>
@@ -374,12 +372,8 @@ export const IntegrationsPage: React.FC = () => {
                 <EmailIcon className="h-6 w-6" title="Email" />
               </div>
               <div>
-                <h2 className="text-base font-extrabold text-slate-900">
-                  Email IMAP Integration
-                </h2>
-                <p className="text-slate-500 text-xs">
-                  Link Gmail securely with Google, or connect another inbox via IMAP
-                </p>
+                <h2 className="text-base font-extrabold text-slate-900">Email</h2>
+                <p className="hidden text-xs text-slate-500 sm:block">Connect Gmail or another inbox.</p>
               </div>
             </div>
 
@@ -423,7 +417,7 @@ export const IntegrationsPage: React.FC = () => {
             <div className="rounded-2xl border border-rose-100 bg-white p-5 text-center shadow-sm">
               <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-rose-50 text-[#EA4335]"><EmailIcon className="h-6 w-6" title="Gmail" /></div>
               <h3 className="mt-3 text-sm font-black text-slate-900">Connect your Gmail inbox</h3>
-              <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-slate-500">Continue to Google to grant Cue read-only access. Cue never asks for or stores your Gmail password.</p>
+              <p className="mx-auto mt-1 max-w-md text-xs text-slate-500">Read-only access. Your password stays with Google.</p>
               <button type="button" onClick={handleGoogleConnect} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#101b2d] px-4 py-3 text-sm font-black text-white shadow-md shadow-slate-900/15 transition hover:bg-slate-800">
                 <EmailIcon className="h-4 w-4" title="Gmail" />
                 Continue with Gmail
@@ -488,9 +482,7 @@ export const IntegrationsPage: React.FC = () => {
                 className="w-full bg-white text-xs p-2.5 rounded-xl border border-rose-200 focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10 outline-none"
                 required
               />
-              <p className="text-[11px] text-slate-400 mt-1">
-                For Outlook, Yahoo, or a custom provider, use a dedicated app password when the provider requires one.
-              </p>
+              <p className="mt-1 hidden text-[11px] text-slate-400 sm:block">Use an app password if your provider requires one.</p>
             </div>
 
             <button

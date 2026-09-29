@@ -28,17 +28,17 @@ export const RegisterPage: React.FC = () => {
     e.preventDefault();
 
     if (!fullName.trim() || !username.trim() || !email.trim() || !password.trim()) {
-      setError('Please fill in all required fields.');
+      setError('Complete all fields.');
       return;
     }
 
     if (password !== confirmPassword) {
-      setError('Passwords do not match. Please verify and try again.');
+      setError('Passwords do not match.');
       return;
     }
 
     if (password.length < 6) {
-      setError('Password must be at least 6 characters in length.');
+      setError('Use at least 6 characters.');
       return;
     }
 
@@ -60,7 +60,7 @@ export const RegisterPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#101b2d] flex flex-col justify-center py-12 sm:px-6 lg:px-8 relative overflow-hidden">
+    <div className="min-h-screen bg-[#101b2d] flex flex-col justify-center py-6 sm:px-6 sm:py-10 lg:px-8 relative overflow-hidden">
       {/* Background Glow Decorations */}
       <div className="absolute -top-32 right-0 w-[34rem] h-[34rem] bg-teal-300/10 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute -bottom-40 -left-20 w-[30rem] h-[30rem] bg-fuchsia-300/10 rounded-full blur-3xl pointer-events-none" />
@@ -70,18 +70,14 @@ export const RegisterPage: React.FC = () => {
         <motion.div
           initial={{ scale: 0.8, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
-          className="inline-flex items-center justify-center mb-4"
+          className="mb-3 inline-flex items-center justify-center"
         >
-          <CueLogo showWord={false} markClassName="h-14 w-14" />
+          <CueLogo showWord={false} markClassName="h-12 w-12 sm:h-14 sm:w-14" />
         </motion.div>
 
-        <p className="mb-2 text-[10px] font-black uppercase tracking-[0.22em] text-teal-300">Build your personal Cue</p>
         <h1 className="text-3xl font-black tracking-tight text-white">
-          Create your Cue account
+          Create account
         </h1>
-        <p className="mt-2 text-sm text-slate-300 font-medium">
-          Connect messages, review detections, and stay ahead of every event.
-        </p>
       </div>
 
       {/* Register Card */}
@@ -89,9 +85,9 @@ export const RegisterPage: React.FC = () => {
         initial={{ opacity: 0, y: 15 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.1 }}
-        className="mt-8 sm:mx-auto sm:w-full sm:max-w-md relative z-10 px-4 sm:px-0"
+        className="relative z-10 mt-5 px-4 sm:mx-auto sm:mt-7 sm:w-full sm:max-w-md sm:px-0"
       >
-        <div className="bg-white py-8 px-6 sm:px-10 shadow-2xl shadow-slate-950/25 rounded-[1.75rem] border border-white/70 space-y-6">
+        <div className="space-y-4 rounded-[1.5rem] border border-white/70 bg-white px-5 py-6 shadow-2xl shadow-slate-950/25 sm:space-y-6 sm:px-10 sm:py-8">
           {/* Error Alert */}
           {error && (
             <motion.div
@@ -143,7 +139,7 @@ export const RegisterPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Email Address
+                  Email
                 </label>
                 <input
                   type="email"
@@ -186,7 +182,7 @@ export const RegisterPage: React.FC = () => {
             {/* Confirm Password */}
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                Confirm Password
+                Confirm password
               </label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />

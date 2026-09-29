@@ -83,7 +83,7 @@ export const RulesPage: React.FC = () => {
       <PageHeader
         eyebrow="Cue intelligence"
         title="Detection rules"
-        description="Teach Cue which messages matter and how often it should remind you."
+        description="Choose what Cue detects and when it reminds you."
         icon={Sparkles}
         tone="plum"
       />
@@ -93,14 +93,12 @@ export const RulesPage: React.FC = () => {
       <form onSubmit={handleSave}>
         <fieldset disabled={loading || !!error || saving} className="min-w-0 space-y-6 disabled:opacity-50">
         {/* Trigger Keywords */}
-        <section className="rounded-2xl bg-white p-6 shadow-sm space-y-4">
+        <section className="space-y-4 rounded-2xl bg-white p-4 shadow-sm sm:p-6">
           <div>
             <h2 className="text-base font-bold text-slate-900">
-              Trigger Keywords
+              Detect words
             </h2>
-            <p className="text-slate-500 text-xs mt-0.5">
-              Messages containing any of these keywords will be analyzed for date, time, and location
-            </p>
+            <p className="mt-0.5 hidden text-xs text-slate-500 sm:block">Cue checks matching messages for events.</p>
           </div>
 
           <textarea
@@ -132,14 +130,12 @@ export const RulesPage: React.FC = () => {
         </section>
 
         {/* Ignore Filter Keywords */}
-        <section className="rounded-2xl bg-white p-6 shadow-sm space-y-4">
+        <section className="space-y-4 rounded-2xl bg-white p-4 shadow-sm sm:p-6">
           <div>
             <h2 className="text-base font-bold text-slate-900">
-              Ignore Filter Keywords
+              Ignore words
             </h2>
-            <p className="text-slate-500 text-xs mt-0.5">
-              Messages matching these phrases will be skipped immediately (e.g. promotional emails, auto-replies)
-            </p>
+            <p className="mt-0.5 hidden text-xs text-slate-500 sm:block">Skip promotions, auto-replies, and similar messages.</p>
           </div>
 
           <textarea
@@ -153,9 +149,9 @@ export const RulesPage: React.FC = () => {
         </section>
 
         {/* Reminder Options */}
-        <section className="rounded-2xl bg-white p-6 shadow-sm space-y-5">
+        <section className="space-y-5 rounded-2xl bg-white p-4 shadow-sm sm:p-6">
           <h2 className="text-base font-bold text-slate-900 pb-2 border-b border-slate-100">
-            Reminder & Sound Controls
+            Reminders
           </h2>
 
           {/* Default reminder profile selection */}
@@ -164,15 +160,13 @@ export const RulesPage: React.FC = () => {
               <div>
                 <div className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
                   <Bell className="w-4 h-4 text-teal-600" />
-                  <span>Default Reminder Profile</span>
+                  <span>Reminder pattern</span>
                 </div>
-                <div className="text-xs text-slate-500">
-                  Global notification schedule automatically assigned to newly detected meetings
-                </div>
+                <div className="hidden text-xs text-slate-500 sm:block">Used for new events.</div>
               </div>
               <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 flex items-center gap-1">
                 <ShieldCheck className="w-3 h-3" />
-                30m Fixed Final Alert Included
+                30m alarm included
               </span>
             </div>
 
@@ -191,7 +185,7 @@ export const RulesPage: React.FC = () => {
                 <div className="flex items-center justify-between">
                   <div className="text-xs font-bold flex items-center gap-1">
                     <Sparkles className="w-3.5 h-3.5 text-teal-600" />
-                    <span>Standard (Default / Balanced)</span>
+                    <span>Standard</span>
                   </div>
                   {(prefs.default_reminder_tier || 'standard') === 'standard' && (
                     <Check className="w-3.5 h-3.5 text-teal-600" />
@@ -215,7 +209,7 @@ export const RulesPage: React.FC = () => {
                 <div className="flex items-center justify-between">
                   <div className="text-xs font-bold flex items-center gap-1">
                     <Zap className="w-3.5 h-3.5 text-amber-600" />
-                    <span>Intensive (High Urgency)</span>
+                    <span>Frequent</span>
                   </div>
                   {prefs.default_reminder_tier === 'intensive' && (
                     <Check className="w-3.5 h-3.5 text-amber-600" />
@@ -239,7 +233,7 @@ export const RulesPage: React.FC = () => {
                 <div className="flex items-center justify-between">
                   <div className="text-xs font-bold flex items-center gap-1">
                     <Clock className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Gentle (Low Urgency)</span>
+                    <span>Gentle</span>
                   </div>
                   {prefs.default_reminder_tier === 'gentle' && (
                     <Check className="w-3.5 h-3.5 text-emerald-600" />
@@ -263,7 +257,7 @@ export const RulesPage: React.FC = () => {
                 <div className="flex items-center justify-between">
                   <div className="text-xs font-bold flex items-center gap-1">
                     <Sliders className="w-3.5 h-3.5 text-indigo-600" />
-                    <span>Custom Cadence</span>
+                    <span>Custom</span>
                   </div>
                   {prefs.default_reminder_tier === 'custom' && (
                     <Check className="w-3.5 h-3.5 text-indigo-600" />
@@ -318,11 +312,9 @@ export const RulesPage: React.FC = () => {
           <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-100">
             <div>
               <div className="text-sm font-bold text-slate-900">
-                Auto-Alarm Mode
+                Auto-confirm
               </div>
-              <div className="text-xs text-slate-500">
-                Automatically confirm and schedule alarms without waiting for manual confirmation in Inbox
-              </div>
+              <div className="hidden text-xs text-slate-500 sm:block">Schedule detected events immediately.</div>
             </div>
 
             <label className="relative inline-flex items-center cursor-pointer flex-shrink-0">
@@ -340,11 +332,9 @@ export const RulesPage: React.FC = () => {
           <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-100">
             <div>
               <div className="text-sm font-bold text-slate-900">
-                Synthesizer Sound Chimes
+                Alarm sound
               </div>
-              <div className="text-xs text-slate-500">
-                Play the selected alarm sound when a reminder is due
-              </div>
+              <div className="hidden text-xs text-slate-500 sm:block">Play a sound when due.</div>
             </div>
 
             <label className="relative inline-flex items-center cursor-pointer flex-shrink-0">
@@ -367,7 +357,7 @@ export const RulesPage: React.FC = () => {
             className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-black text-sm shadow-md shadow-teal-500/20 transition-all disabled:opacity-50"
           >
             <Save className="w-4 h-4" />
-            <span>{saving ? 'Saving...' : needsSetup ? 'Save rules and continue' : 'Save All Rules & Preferences'}</span>
+            <span>{saving ? 'Saving...' : needsSetup ? 'Save and continue' : 'Save rules'}</span>
           </button>
         </div>
         </fieldset>

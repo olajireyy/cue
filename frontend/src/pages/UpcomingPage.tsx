@@ -113,14 +113,14 @@ export const UpcomingPage: React.FC = () => {
 
   return (
     <div className="cue-page space-y-5">
-      <PageHeader eyebrow="Your time" title="Upcoming schedule" description="Confirmed meetings and their active reminder plans." icon={CalendarIcon} tone="sage">
+      <PageHeader eyebrow="Your time" title="Upcoming" description="Confirmed events." icon={CalendarIcon} tone="sage">
         {meetings.length > 0 && (
           <button
             onClick={handleExportAll}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-300 hover:bg-emerald-200 text-emerald-950 font-black text-xs transition-all"
           >
             <Download className="w-4 h-4" />
-            <span>Export Calendar (.ics)</span>
+            <span>Export</span>
           </button>
         )}
       </PageHeader>
@@ -193,7 +193,7 @@ export const UpcomingPage: React.FC = () => {
 
                         <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1">
                           <Bell className="w-2.5 h-2.5 text-emerald-600" />
-                          Alarm Active
+                          Alarm on
                         </span>
                       </div>
 
@@ -252,10 +252,10 @@ export const UpcomingPage: React.FC = () => {
               <CalendarIcon className="w-7 h-7" />
             </div>
             <h2 className="text-lg font-bold text-slate-900">
-              No Upcoming Meetings Confirmed Yet
+              Nothing upcoming
             </h2>
             <p className="text-slate-500 text-sm max-w-sm mx-auto">
-              Check your pending events in your Inbox and confirm them to automatically schedule audio alarms.
+              Confirm an inbox event to schedule it.
             </p>
             <div className="pt-2">
               <Link

@@ -17,6 +17,7 @@ export const LoginPage: React.FC = () => {
   const location = useLocation();
 
   const from = (location.state as any)?.from?.pathname || '/';
+  const accountMissing = error?.toLowerCase().includes('no account found');
 
   // If already authenticated, redirect
   React.useEffect(() => {
@@ -28,7 +29,7 @@ export const LoginPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!username.trim() || !password.trim()) {
-      setError('Please enter both your username/email and password.');
+      setError('Enter your username or email and password.');
       return;
     }
 
@@ -38,14 +39,14 @@ export const LoginPage: React.FC = () => {
       await login({ username: username.trim(), password: password.trim() });
       navigate(from, { replace: true });
     } catch (err: any) {
-      setError(err.message || 'Invalid username/email or password. Please try again.');
+      setError(err.message || 'Could not sign in.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#101b2d] flex flex-col justify-center py-12 sm:px-6 lg:px-8 relative overflow-hidden">
+    <div className="min-h-screen bg-[#101b2d] flex flex-col justify-center py-6 sm:px-6 sm:py-10 lg:px-8 relative overflow-hidden">
       {/* Background Glow Decorations */}
       <div className="absolute -top-32 right-0 w-[34rem] h-[34rem] bg-teal-300/10 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute -bottom-40 -left-20 w-[30rem] h-[30rem] bg-amber-300/10 rounded-full blur-3xl pointer-events-none" />
@@ -55,18 +56,13 @@ export const LoginPage: React.FC = () => {
         <motion.div
           initial={{ scale: 0.8, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
-          className="inline-flex items-center justify-center mb-4"
+          className="mb-3 inline-flex items-center justify-center"
         >
-          <CueLogo showWord={false} markClassName="h-14 w-14" />
+          <CueLogo showWord={false} markClassName="h-12 w-12 sm:h-14 sm:w-14" />
         </motion.div>
-
-        <p className="mb-2 text-[10px] font-black uppercase tracking-[0.22em] text-teal-300">Message intelligence</p>
         <h1 className="text-3xl font-black tracking-tight text-white">
           Sign in to Cue
         </h1>
-        <p className="mt-2 text-sm text-slate-300 font-medium">
-          Important messages become reminders you can act on.
-        </p>
       </div>
 
       {/* Login Card */}
@@ -74,9 +70,9 @@ export const LoginPage: React.FC = () => {
         initial={{ opacity: 0, y: 15 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.1 }}
-        className="mt-8 sm:mx-auto sm:w-full sm:max-w-md relative z-10 px-4 sm:px-0"
+        className="relative z-10 mt-5 px-4 sm:mx-auto sm:mt-7 sm:w-full sm:max-w-md sm:px-0"
       >
-        <div className="bg-white py-8 px-6 sm:px-10 shadow-2xl shadow-slate-950/25 rounded-[1.75rem] border border-white/70 space-y-6">
+        <div className="space-y-4 rounded-[1.5rem] border border-white/70 bg-white px-5 py-6 shadow-2xl shadow-slate-950/25 sm:space-y-6 sm:px-10 sm:py-8">
           {/* Error Alert */}
           {error && (
             <motion.div
@@ -93,7 +89,7 @@ export const LoginPage: React.FC = () => {
             {/* Username / Email */}
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                Username or Email Address
+                Username or email
               </label>
               <div className="relative">
                 <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -101,7 +97,7 @@ export const LoginPage: React.FC = () => {
                   type="text"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="name@example.com or username"
+                  placeholder="Email or username"
                   autoComplete="username"
                   required
                   disabled={loading}
@@ -162,18 +158,23 @@ export const LoginPage: React.FC = () => {
           </form>
 
           {/* Footer Link */}
-          <div className="pt-4 border-t border-slate-100 text-center">
+          {!accountMissing && <div className="pt-4 border-t border-slate-100 text-center">
             <p className="text-xs text-slate-500 font-medium">
-              Don't have an account?{' '}
+              New to Cue?{' '}
               <Link
                 to="/register"
                 className="font-bold text-teal-700 hover:text-teal-800 transition-colors inline-flex items-center gap-1"
               >
-                <span>Create an account</span>
+                <span>Sign up</span>
                 <ArrowRight className="w-3 h-3" />
               </Link>
             </p>
-          </div>
+          </div>}
+          {accountMissing && (
+            <Link to="/register" className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-50 px-4 py-3 text-sm font-bold text-teal-800">
+              Sign up <ArrowRight className="h-4 w-4" />
+            </Link>
+          )}
         </div>
       </motion.div>
     </div>

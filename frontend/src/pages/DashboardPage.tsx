@@ -48,37 +48,28 @@ export const DashboardPage: React.FC = () => {
   return (
     <div className="space-y-5 pb-8">
       {error && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"><span>Updates are paused. Showing your last loaded dashboard.</span><button type="button" onClick={refetch} className="font-bold underline underline-offset-4">Retry</button></div>}
-      <section className="relative overflow-hidden rounded-[2rem] bg-[#101b2d] px-6 py-7 text-white shadow-xl shadow-slate-900/10 sm:px-8 sm:py-9">
+      <section className="relative overflow-hidden rounded-2xl bg-[#101b2d] px-5 py-5 text-white shadow-xl shadow-slate-900/10 sm:px-7 sm:py-6">
         <div className="cue-orb cue-orb-one" />
         <div className="cue-orb cue-orb-two" />
-        <div className="relative grid gap-8 lg:grid-cols-[1.4fr_0.9fr] lg:items-end">
+        <div className="relative grid gap-5 lg:grid-cols-[1fr_auto] lg:items-center">
           <div>
-            <div className="mb-7 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.22em] text-teal-300">
-              <span className="h-2 w-2 rounded-full bg-teal-300 shadow-[0_0_16px_rgba(94,234,212,.8)]" />
-              Cue command centre
-            </div>
-            <p className="text-sm font-medium text-slate-300">{greeting}, {firstName}</p>
-            <h1 className="mt-2 max-w-2xl text-3xl font-black leading-[1.08] tracking-[-0.035em] sm:text-5xl">
-              Keep the important part.<br />Leave the noise behind.
-            </h1>
-            <p className="mt-4 max-w-xl text-sm leading-6 text-slate-300">
-              Cue watches connected messages, holds uncertain details for review, and schedules only what it can place in time.
-            </p>
+            <p className="text-xs font-semibold text-teal-300">{greeting}</p>
+            <h1 className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">{firstName}</h1>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="border-l border-white/20 py-2 pl-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="rounded-xl bg-white/10 px-3 py-2.5">
               <div className="flex items-center gap-2 text-xs text-slate-300"><WhatsAppIcon className="h-4 w-4 text-[#25D366]" title="WhatsApp" /> WhatsApp</div>
-              <div className="mt-3 text-sm font-bold">{stats?.whatsapp?.connected ? 'Listening' : 'Not linked'}</div>
+              <div className="mt-1 text-xs font-bold">{stats?.whatsapp?.connected ? 'Connected' : 'Not linked'}</div>
             </div>
-            <div className="border-l border-white/20 py-2 pl-4">
+            <div className="rounded-xl bg-white/10 px-3 py-2.5">
               <div className="flex items-center gap-2 text-xs text-slate-300"><EmailIcon className="h-4 w-4 text-rose-400" title="Email" /> Email</div>
-              <div className="mt-3 text-sm font-bold">{stats?.email_connected ? 'Listening' : 'Not linked'}</div>
+              <div className="mt-1 text-xs font-bold">{stats?.email_connected ? 'Connected' : 'Not linked'}</div>
             </div>
-            <Link to="/integrations" className="col-span-2 flex items-center justify-between rounded-2xl bg-teal-300 px-4 py-3 text-sm font-extrabold text-slate-950 transition hover:bg-teal-200">
-              Manage sources <ArrowUpRight className="h-4 w-4" />
+            <Link to="/integrations" className="flex items-center justify-center gap-2 rounded-xl bg-teal-300 px-3 py-2.5 text-xs font-extrabold text-slate-950 transition hover:bg-teal-200">
+              Sources <ArrowUpRight className="h-4 w-4" />
             </Link>
-            <Link to="/scan" className="col-span-2 flex items-center justify-between rounded-2xl border border-white/25 px-4 py-3 text-sm font-bold text-white transition hover:bg-white/10">Scan message <MessageSquareText className="h-4 w-4" /></Link>
+            <Link to="/scan" className="flex items-center justify-center gap-2 rounded-xl border border-white/25 px-3 py-2.5 text-xs font-bold text-white transition hover:bg-white/10">Scan <MessageSquareText className="h-4 w-4" /></Link>
           </div>
         </div>
       </section>
@@ -100,7 +91,6 @@ export const DashboardPage: React.FC = () => {
         <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
           <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 sm:px-6">
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-400">Your signal</p>
               <h2 className="mt-1 text-lg font-black tracking-tight text-slate-950">Next up</h2>
             </div>
             <Link to="/schedule" className="grid h-9 w-9 place-items-center rounded-full bg-slate-100 text-slate-700 transition hover:bg-slate-200" aria-label="Open full schedule"><ArrowUpRight className="h-4 w-4" /></Link>
@@ -120,7 +110,7 @@ export const DashboardPage: React.FC = () => {
               </div>
             </div>
           ) : (
-            <div className="grid min-h-52 place-items-center px-6 text-center"><div><CalendarDays className="mx-auto h-8 w-8 text-slate-300" /><p className="mt-3 font-bold text-slate-700">Your schedule is clear</p><p className="mt-1 text-sm text-slate-400">New timed events will appear here.</p></div></div>
+            <div className="grid min-h-52 place-items-center px-6 text-center"><div><CalendarDays className="mx-auto h-8 w-8 text-slate-300" /><p className="mt-3 font-bold text-slate-700">Nothing scheduled</p></div></div>
           )}
 
           {timeline.length > 1 && (
@@ -144,8 +134,8 @@ export const DashboardPage: React.FC = () => {
                 <div className="grid h-[72px] w-[72px] place-items-center rounded-full bg-white text-xl font-black text-slate-950">{stats?.accuracy?.display || '—'}</div>
               </div>
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-teal-700">Review accuracy</p>
-                <h2 className="mt-1 text-lg font-black text-slate-950">Real feedback only</h2>
+                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-teal-700">Accuracy</p>
+                <h2 className="mt-1 text-lg font-black text-slate-950">Your reviews</h2>
                 <p className="mt-1 text-xs leading-5 text-slate-500">{stats?.accuracy?.sublabel || 'No reviewed detections yet'}</p>
               </div>
             </div>
@@ -158,7 +148,7 @@ export const DashboardPage: React.FC = () => {
 
           <div className="rounded-2xl bg-white p-5 shadow-sm sm:p-6">
             <div className="flex items-start justify-between gap-3">
-              <div><p className="text-[11px] font-bold uppercase tracking-[0.16em] text-sky-700">Needs review</p><h2 className="mt-1 text-lg font-black text-slate-950">Messages to check</h2></div>
+              <div><h2 className="text-lg font-black text-slate-950">Needs review</h2></div>
               <span className="rounded-full bg-white px-2.5 py-1 text-xs font-black text-sky-800">{stats?.needs_review_count || 0}</span>
             </div>
             <div className="mt-4 space-y-3">
@@ -168,8 +158,8 @@ export const DashboardPage: React.FC = () => {
                   <p className="mt-2 line-clamp-2 text-xs leading-5 text-slate-700">“{message.body}”</p>
                 </div>
               ))}
-              {!stats?.needs_review_messages?.length && <div className="flex items-center gap-2 py-3 text-xs font-semibold text-slate-600"><Check className="h-4 w-4 text-teal-600" /> No messages waiting for review.</div>}
-              {!!stats?.needs_review_messages?.length && <Link to="/inbox?tab=review" className="inline-flex text-xs font-bold text-sky-800 hover:underline">View review messages</Link>}
+              {!stats?.needs_review_messages?.length && <div className="flex items-center gap-2 py-3 text-xs font-semibold text-slate-600"><Check className="h-4 w-4 text-teal-600" /> All clear</div>}
+              {!!stats?.needs_review_messages?.length && <Link to="/inbox?tab=review" className="inline-flex text-xs font-bold text-sky-800 hover:underline">Review</Link>}
             </div>
           </div>
         </div>
@@ -178,8 +168,8 @@ export const DashboardPage: React.FC = () => {
       <section>
         <div className="rounded-2xl bg-white p-5 shadow-sm sm:p-6">
           <div className="mb-4 flex items-center justify-between">
-            <div><p className="text-[11px] font-bold uppercase tracking-[0.16em] text-slate-400">Recent</p><h2 className="mt-1 text-lg font-black text-slate-950">What Cue detected</h2></div>
-            <Link to="/inbox" className="flex items-center gap-1 text-xs font-extrabold text-teal-700">Review inbox <ChevronRight className="h-4 w-4" /></Link>
+            <div><h2 className="text-lg font-black text-slate-950">Recent</h2></div>
+            <Link to="/inbox" className="flex items-center gap-1 text-xs font-extrabold text-teal-700">Inbox <ChevronRight className="h-4 w-4" /></Link>
           </div>
           <div className="divide-y divide-slate-100">
             {(stats?.recent_detections || []).slice(0, 4).map((item) => (

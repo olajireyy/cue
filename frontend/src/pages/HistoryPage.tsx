@@ -136,7 +136,7 @@ export const HistoryPage: React.FC = () => {
       <PageHeader
         eyebrow="Activity trail"
         title="Message logs"
-        description="See what Cue received, which source sent it, and what the detector found."
+        description="Messages Cue has scanned."
         icon={FileText}
         tone="sky"
       >
@@ -146,7 +146,7 @@ export const HistoryPage: React.FC = () => {
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 font-semibold text-xs transition-colors"
           >
             <Trash2 className="w-3.5 h-3.5" />
-            <span>Clear Logs</span>
+            <span>Clear</span>
           </button>
         )}
       </PageHeader>

@@ -126,18 +126,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
       <PageHeader
         eyebrow="Personal setup"
         title="Settings"
-        description="Manage your account, sound, reminder timing, and application data."
+        description="Account, alarms, and notifications."
         icon={SettingsIcon}
         tone="rose"
       />
 
       <form onSubmit={handleSave} className="space-y-6">
         {/* User Account Profile Card */}
-        <section className="rounded-2xl bg-white p-6 shadow-sm space-y-4">
+        <section className="space-y-4 rounded-2xl bg-white p-4 shadow-sm sm:p-6">
           <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
             <User className="w-4 h-4 text-amber-700" />
             <h2 className="text-base font-bold text-slate-900">
-              Account Profile
+              Account
             </h2>
           </div>
 
@@ -168,11 +168,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
         </section>
 
         {/* Reminder & Notification Options */}
-        <section className="rounded-2xl bg-white p-6 shadow-sm space-y-5">
+        <section className="space-y-5 rounded-2xl bg-white p-4 shadow-sm sm:p-6">
           <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
             <Bell className="w-4 h-4 text-teal-600" />
             <h2 className="text-base font-bold text-slate-900">
-              Alarm & Reminder Preferences
+              Alarms & reminders
             </h2>
           </div>
 
@@ -180,11 +180,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <div className="text-sm font-bold text-slate-900">
-                Reminder Lead Duration
+                Alarm timing
               </div>
-              <div className="text-xs text-slate-500">
-                How long before the meeting to trigger the alarm sound and full-screen alert
-              </div>
+              <div className="hidden text-xs text-slate-500 sm:block">When the final alarm fires.</div>
             </div>
 
             <select
@@ -206,11 +204,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
           <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-100">
             <div>
               <div className="text-sm font-bold text-slate-900">
-                Auto-Alarm Mode
+                Auto-confirm
               </div>
-              <div className="text-xs text-slate-500">
-                Automatically confirm and schedule alarms without manual inbox review
-              </div>
+              <div className="hidden text-xs text-slate-500 sm:block">Schedule detected events without inbox review.</div>
             </div>
 
             <label className="relative inline-flex items-center cursor-pointer flex-shrink-0">
@@ -230,9 +226,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
               <div className="text-sm font-bold text-slate-900">
                 Play alarm sound
               </div>
-              <div className="text-xs text-slate-500">
-                Play your selected alarm sound while Cue is open
-              </div>
+              <div className="hidden text-xs text-slate-500 sm:block">Sound alarms while Cue is open.</div>
             </div>
 
             <label className="relative inline-flex items-center cursor-pointer flex-shrink-0">
@@ -249,14 +243,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
           <div className="grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2">
             <div>
               <label htmlFor="alarm-sound" className="block text-sm font-bold text-slate-900">Alarm sound</label>
-              <p className="mt-0.5 text-xs text-slate-500">Choose the alarm sound you hear in Cue.</p>
+              <p className="mt-0.5 hidden text-xs text-slate-500 sm:block">Choose a sound.</p>
               <select id="alarm-sound" value={prefs.alarm_sound || 'morning'} disabled={!prefs.sound_enabled} onChange={(event) => setPrefs({ ...prefs, alarm_sound: event.target.value as UserPreferences['alarm_sound'] })} className="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-800 disabled:opacity-50">
                 <option value="morning">Morning chimes</option><option value="crystal">Crystal bells</option><option value="cue">Cue classic</option><option value="soft">Soft bells</option><option value="urgent">Urgent signal</option>
               </select>
             </div>
             <div>
               <label htmlFor="alarm-snooze" className="block text-sm font-bold text-slate-900">Default snooze</label>
-              <p className="mt-0.5 text-xs text-slate-500">Used by the alarm and notification action.</p>
+              <p className="mt-0.5 hidden text-xs text-slate-500 sm:block">Default snooze length.</p>
               <select id="alarm-snooze" value={prefs.snooze_minutes || 5} onChange={(event) => setPrefs({ ...prefs, snooze_minutes: Number(event.target.value) as UserPreferences['snooze_minutes'] })} className="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-800">
                 <option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option>
               </select>
@@ -264,11 +258,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
           </div>
 
           <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
-            <div><div className="text-sm font-bold text-slate-900">Continuous alarm sound</div><div className="text-xs text-slate-500">Keep ringing while Cue is open until you snooze or dismiss. Background notification sound follows device rules.</div></div>
+            <div><div className="text-sm font-bold text-slate-900">Keep ringing</div><div className="hidden text-xs text-slate-500 sm:block">Until you snooze or dismiss.</div></div>
             <label className="relative inline-flex shrink-0 cursor-pointer items-center"><input type="checkbox" checked={prefs.repeat_chime ?? true} onChange={(event) => setPrefs({ ...prefs, repeat_chime: event.target.checked })} className="peer sr-only" /><div className="h-6 w-11 rounded-full bg-slate-200 after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:bg-teal-600 peer-checked:after:translate-x-full" /></label>
           </div>
           <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
-            <div><div className="text-sm font-bold text-slate-900">Full-screen alarm in Cue</div><div className="text-xs text-slate-500">Fill the screen when an alarm fires while the app is open.</div></div>
+            <div><div className="text-sm font-bold text-slate-900">Full-screen alarm</div><div className="hidden text-xs text-slate-500 sm:block">Show over Cue when an alarm fires.</div></div>
             <label className="relative inline-flex shrink-0 cursor-pointer items-center"><input type="checkbox" checked={prefs.immersive_alarm ?? true} onChange={(event) => setPrefs({ ...prefs, immersive_alarm: event.target.checked })} className="peer sr-only" /><div className="h-6 w-11 rounded-full bg-slate-200 after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:bg-teal-600 peer-checked:after:translate-x-full" /></label>
           </div>
 
@@ -276,7 +270,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <div className="text-sm font-bold text-slate-900">Preview alarm</div>
-                <div className="text-xs text-slate-500">Test the full-screen alarm and unlock sound on this device before relying on it.</div>
+                <div className="hidden text-xs text-slate-500 sm:block">Test this device.</div>
               </div>
               <button
                 type="button"
@@ -307,11 +301,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
                     <Smartphone className="h-4 w-4 text-teal-700" /> Install Cue on this device
                   </div>
                   <div className="mt-1 text-xs leading-5 text-slate-600">
-                    {pwa.isAppleMobile
-                      ? 'In Safari, tap Share, choose Add to Home Screen, then open Cue from its new icon before enabling push.'
-                      : pwa.isAndroid
-                        ? 'Install Cue for a cleaner app view and more reliable access. Chrome may also show Install app in its menu.'
-                        : 'Install Cue from Chrome or Edge so it opens like an app and stays easy to reach.'}
+                    Use your browser’s Install or Add to Home Screen option, then open Cue from its icon.
                   </div>
                 </div>
                 {pwa.canInstall && (
@@ -330,14 +320,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
               </div>
             )}
             {isNativeApp ? <div className="flex flex-col gap-3 rounded-2xl bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between">
-              <div><div className="text-sm font-bold text-slate-900">Device alarms</div><div className="text-xs text-slate-500">Schedule known reminders on this device. New reminders discovered while Cue is closed require server push setup. The system controls how prominently alerts appear.</div>{nativeStatus.enabled && !nativeStatus.exact && <div className="mt-1 text-xs text-amber-700">Precise alarm timing is not enabled on this device.</div>}</div>
+              <div><div className="text-sm font-bold text-slate-900">Device alarms</div><div className="hidden text-xs text-slate-500 sm:block">Ring even when Cue is closed.</div>{nativeStatus.enabled && !nativeStatus.exact && <div className="mt-1 text-xs text-amber-700">Precise timing is off.</div>}</div>
               <div className="flex shrink-0 flex-wrap gap-2"><button type="button" onClick={async () => { const enabled = await enableNativeAlarms(); setNativeStatus(await nativeAlarmStatus()); showToast(enabled ? 'Device alarms enabled.' : 'Device notification permission was not granted.', enabled ? 'success' : 'warning'); }} className="rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-black text-white">{nativeStatus.enabled ? 'Resync alarms' : 'Enable device alarms'}</button>{nativeStatus.enabled && !nativeStatus.exact && <button type="button" onClick={async () => { await requestExactNativeAlarms(); setNativeStatus(await nativeAlarmStatus()); }} className="rounded-xl bg-amber-200 px-4 py-2.5 text-xs font-black text-amber-950">Enable precise timing</button>}{nativeStatus.enabled && isAndroidNativeApp && !nativeStatus.fullScreen && <button type="button" onClick={async () => { await requestFullScreenNativeAlarms(); showToast('Allow full-screen alarms for Cue, then return to the app.', 'info'); }} className="rounded-xl bg-amber-200 px-4 py-2.5 text-xs font-black text-amber-950">Enable lock-screen alarms</button>}</div>
             </div> :
             <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <div className="text-sm font-bold text-slate-900">Background push reminders</div>
-                <div className="text-xs text-slate-500">Allow Cue to notify this device after the app tab is closed. The device controls the notification sound and how it appears over other apps.</div>
-                {push.status === 'enabled' && pwa.isAndroid && <p className="mt-2 text-xs leading-5 text-teal-800">For a banner over other apps, long-press a Cue notification, choose Settings, then set it to Alert and enable Pop on screen.</p>}
+                <div className="hidden text-xs text-slate-500 sm:block">Get reminders when Cue is closed.</div>
+                {push.status === 'enabled' && pwa.isAndroid && <p className="mt-2 text-xs text-teal-800">Enable alert banners in your device’s notification settings.</p>}
                 {push.message && <p role="status" className="mt-2 text-xs text-amber-800">{push.message}</p>}
               </div>
               <div className="flex shrink-0 flex-wrap gap-2 sm:max-w-56">
@@ -387,17 +377,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
             className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-black text-sm shadow-md shadow-teal-500/20 transition-all disabled:opacity-50"
           >
             <Save className="w-4 h-4" />
-            <span>{saving ? 'Saving...' : 'Save All Preferences'}</span>
+            <span>{saving ? 'Saving...' : 'Save settings'}</span>
           </button>
         </div>
       </form>
 
       {/* Danger Zone Card */}
-      <section className="rounded-2xl bg-white p-6 shadow-sm space-y-4">
+      <section className="space-y-4 rounded-2xl bg-white p-4 shadow-sm sm:p-6">
         <div className="flex items-center gap-2 text-rose-700">
           <AlertTriangle className="w-5 h-5 flex-shrink-0" />
           <h2 className="text-base font-extrabold">
-            Danger Zone: Clear Application Data
+            Clear account data
           </h2>
         </div>
 

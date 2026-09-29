@@ -6,7 +6,7 @@ import { QuickScanBox } from '../components/QuickScanBox';
 
 export const ScanPage: React.FC = () => (
   <div className="cue-page mx-auto max-w-4xl space-y-6">
-    <PageHeader eyebrow="Add a message" title="Scan message" description="Paste a message from any conversation or email. Cue will look for events and add detected meetings to your Inbox." icon={ClipboardPaste} tone="sage">
+    <PageHeader eyebrow="Add a message" title="Scan message" description="Paste a message and Cue will find its events." icon={ClipboardPaste} tone="sage">
       <Link to="/inbox" className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-sm font-bold text-teal-800 shadow-sm">Open Inbox<ArrowRight className="h-4 w-4" /></Link>
     </PageHeader>
     <QuickScanBox className="!bg-white p-5 sm:p-6" placeholder="Paste the full message here, including its date, time, and location…" />

@@ -57,6 +57,19 @@ class OnboardingTests(TestCase):
         self.assertFalse(response.json()['user']['onboarding_completed'])
         self.assertTrue(response.json()['user']['onboarding_manual'])
 
+    def test_login_distinguishes_missing_account_from_wrong_password(self):
+        User.objects.create_user(username='known-user', email='known@example.test', password='correct-password')
+        missing = self.client.post('/api/auth/login/', {
+            'username': 'missing@example.test', 'password': 'anything',
+        }, content_type='application/json')
+        wrong_password = self.client.post('/api/auth/login/', {
+            'username': 'known@example.test', 'password': 'wrong-password',
+        }, content_type='application/json')
+        self.assertEqual(missing.json()['code'], 'account_not_found')
+        self.assertEqual(missing.json()['error'], 'No account found. Sign up to continue.')
+        self.assertEqual(wrong_password.json()['code'], 'invalid_password')
+        self.assertEqual(wrong_password.json()['error'], 'Incorrect password.')
+
     @patch('dashboard.whatsapp_linking.get_whatsapp_status', return_value={'connected': False})
     def test_other_users_source_and_inactive_email_do_not_complete_setup(self, status):
         user = self.register()

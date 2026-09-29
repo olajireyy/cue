@@ -294,7 +294,7 @@ export const SchedulePage: React.FC = () => {
       <PageHeader
         eyebrow="Your time"
         title="Schedule & alarms"
-        description="See what is next, adjust the details, and take your calendar with you."
+        description="Your events and alarms."
         icon={CalendarIcon}
         tone="sage"
       >

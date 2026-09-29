@@ -9,13 +9,13 @@ export const AlarmsPage: React.FC = () => {
 
   return (
     <div className="cue-page space-y-5">
-      <PageHeader eyebrow="Attention queue" title="Active alarms" description="Control the reminders that will call your attention before each event." icon={Bell} tone="amber">
+      <PageHeader eyebrow="Attention queue" title="Alarms" description="Active event alarms." icon={Bell} tone="amber">
         <button
           onClick={() => previewChime()}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-300 hover:bg-amber-200 text-amber-950 font-black text-xs transition-all flex-shrink-0"
         >
           <Volume2 className="w-4 h-4" />
-          <span>Preview audio chime</span>
+          <span>Preview sound</span>
         </button>
       </PageHeader>
 
@@ -97,10 +97,10 @@ export const AlarmsPage: React.FC = () => {
               <Bell className="w-7 h-7" />
             </div>
             <h2 className="text-lg font-bold text-slate-900">
-              No Active Alarms Configured
+              No active alarms
             </h2>
             <p className="text-slate-500 text-sm max-w-sm mx-auto">
-              Confirm meetings in your Inbox to automatically configure audio alarm chimes.
+              Confirm an inbox event to add one.
             </p>
           </div>
         )}

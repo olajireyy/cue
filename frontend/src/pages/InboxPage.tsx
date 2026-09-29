@@ -161,14 +161,14 @@ export const InboxPage: React.FC<{ pendingCount?: number; reviewCount?: number }
       <PageHeader
         eyebrow="Review queue"
         title="Inbox"
-        description="Confirm detected events and review messages Cue could not place with confidence."
+        description="Confirm events and check uncertain messages."
         icon={InboxIcon}
         tone="amber"
       >
         <Link to="/scan" className="inline-flex items-center rounded-xl bg-teal-700 px-4 py-3 text-sm font-bold text-white hover:bg-teal-800">Scan message</Link>
         <div className="border-l-2 border-amber-500 pl-4">
           <p className="text-2xl font-semibold tabular-nums">{pendingCount + reviewCount}</p>
-          <p className="text-xs text-slate-500">waiting for review</p>
+          <p className="text-xs text-slate-500">waiting</p>
         </div>
       </PageHeader>
 
