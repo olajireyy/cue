@@ -176,7 +176,7 @@ export interface UserPreferences {
   default_custom_same_day?: string;
   auto_alarm: boolean;
   sound_enabled: boolean;
-  alarm_sound?: 'cue' | 'soft' | 'urgent';
+  alarm_sound?: 'morning' | 'crystal' | 'cue' | 'soft' | 'urgent';
   snooze_minutes?: 5 | 10 | 15 | 30;
   repeat_chime?: boolean;
   immersive_alarm?: boolean;

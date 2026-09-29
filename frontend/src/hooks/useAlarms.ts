@@ -7,7 +7,7 @@ export type AlarmOptions = Pick<UserPreferences, 'sound_enabled' | 'alarm_sound'
 
 const defaultAlarmOptions: AlarmOptions = {
   sound_enabled: true,
-  alarm_sound: 'cue',
+  alarm_sound: 'morning',
   snooze_minutes: 5,
   repeat_chime: true,
   immersive_alarm: true,
@@ -26,7 +26,7 @@ function stopContinuousAlarmSound() {
   activeAlarmAudio = null;
 }
 
-export function playChimeSound(sound: AlarmOptions['alarm_sound'] = 'cue') {
+export function playChimeSound(sound: AlarmOptions['alarm_sound'] = 'morning') {
   try {
     const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
     if (!AudioCtx) return;
@@ -46,6 +46,10 @@ export function playChimeSound(sound: AlarmOptions['alarm_sound'] = 'cue') {
     const now = ctx.currentTime;
     const notes = sound === 'soft'
       ? [[523.25, 0, 0.5, 0.12], [659.25, 0.28, 0.65, 0.10]]
+      : sound === 'morning'
+        ? [[659.25, 0, 0.5, 0.2], [783.99, 0.18, 0.55, 0.19], [987.77, 0.38, 0.65, 0.18], [1318.51, 0.62, 0.75, 0.15]]
+        : sound === 'crystal'
+          ? [[1046.5, 0, 0.75, 0.16], [1318.51, 0.22, 0.85, 0.14], [1567.98, 0.46, 1, 0.12]]
       : sound === 'urgent'
         ? [[784, 0, 0.3, 0.27], [784, 0.4, 0.3, 0.27], [1046.5, 0.8, 0.45, 0.26]]
         : [[587.33, 0, 0.35, 0.25], [880, 0.22, 0.35, 0.25], [1174.66, 0.44, 0.55, 0.25]];
@@ -56,12 +60,12 @@ export function playChimeSound(sound: AlarmOptions['alarm_sound'] = 'cue') {
   }
 }
 
-function startContinuousAlarmSound(sound: AlarmOptions['alarm_sound'] = 'cue') {
+function startContinuousAlarmSound(sound: AlarmOptions['alarm_sound'] = 'morning') {
   stopContinuousAlarmSound();
-  const audio = new Audio(`/sounds/cue_${sound || 'cue'}.wav`);
+  const audio = new Audio(`/sounds/cue_${sound || 'morning'}.wav`);
   audio.loop = true;
   audio.preload = 'auto';
-  audio.volume = sound === 'soft' ? 0.72 : 1;
+  audio.volume = sound === 'soft' ? 0.72 : sound === 'crystal' ? 0.9 : 1;
   activeAlarmAudio = audio;
   void audio.play().catch(() => {
     if (activeAlarmAudio !== audio) return;
@@ -113,7 +117,7 @@ export function useAlarms(pollInterval = 10000) {
       const data = await api.getDueAlarms();
       if (isMounted.current) setAlarmOptions({
         sound_enabled: data.sound_enabled ?? true,
-        alarm_sound: data.alarm_sound || 'cue',
+        alarm_sound: data.alarm_sound || 'morning',
         snooze_minutes: data.snooze_minutes || 5,
         repeat_chime: data.repeat_chime ?? true,
         immersive_alarm: data.immersive_alarm ?? true,

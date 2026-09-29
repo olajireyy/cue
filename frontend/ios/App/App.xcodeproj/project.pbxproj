@@ -19,6 +19,8 @@
 		A10000000000000000000002 /* cue_soft.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* cue_soft.wav */; };
 		A10000000000000000000003 /* cue_urgent.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* cue_urgent.wav */; };
 		A10000000000000000000004 /* cue_silent.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* cue_silent.wav */; };
+		A10000000000000000000005 /* cue_morning.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* cue_morning.wav */; };
+		A10000000000000000000006 /* cue_crystal.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000006 /* cue_crystal.wav */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 /* End PBXBuildFile section */
 
@@ -36,6 +38,8 @@
 		A20000000000000000000002 /* cue_soft.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = cue_soft.wav; sourceTree = "<group>"; };
 		A20000000000000000000003 /* cue_urgent.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = cue_urgent.wav; sourceTree = "<group>"; };
 		A20000000000000000000004 /* cue_silent.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = cue_silent.wav; sourceTree = "<group>"; };
+		A20000000000000000000005 /* cue_morning.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = cue_morning.wav; sourceTree = "<group>"; };
+		A20000000000000000000006 /* cue_crystal.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = cue_crystal.wav; sourceTree = "<group>"; };
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
@@ -85,6 +89,8 @@
 				A20000000000000000000002 /* cue_soft.wav */,
 				A20000000000000000000003 /* cue_urgent.wav */,
 				A20000000000000000000004 /* cue_silent.wav */,
+				A20000000000000000000005 /* cue_morning.wav */,
+				A20000000000000000000006 /* cue_crystal.wav */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -164,6 +170,8 @@
 				A10000000000000000000002 /* cue_soft.wav in Resources */,
 				A10000000000000000000003 /* cue_urgent.wav in Resources */,
 				A10000000000000000000004 /* cue_silent.wav in Resources */,
+				A10000000000000000000005 /* cue_morning.wav in Resources */,
+				A10000000000000000000006 /* cue_crystal.wav in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

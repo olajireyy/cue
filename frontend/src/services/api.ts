@@ -171,7 +171,7 @@ export const api = {
   async toggleAlarm(alarmId: number): Promise<{ success: boolean; alarm_id: number; triggered: boolean; message: string }> {
     return request(`/api/alarms/toggle/${alarmId}/`, { method: 'POST' });
   },
-  async getDueAlarms(): Promise<{ due_alarms: DueAlarm[]; sound_enabled?: boolean; alarm_sound?: 'cue' | 'soft' | 'urgent'; snooze_minutes?: 5 | 10 | 15 | 30; repeat_chime?: boolean; immersive_alarm?: boolean }> {
+  async getDueAlarms(): Promise<{ due_alarms: DueAlarm[]; sound_enabled?: boolean; alarm_sound?: 'morning' | 'crystal' | 'cue' | 'soft' | 'urgent'; snooze_minutes?: 5 | 10 | 15 | 30; repeat_chime?: boolean; immersive_alarm?: boolean }> {
     return request('/api/alarms/due/');
   },
   async dismissAlarm(alarmId: number): Promise<{ success: boolean; alarm_id: number }> {

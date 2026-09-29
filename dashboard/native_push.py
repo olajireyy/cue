@@ -22,6 +22,18 @@ def _b64(value):
     return base64.urlsafe_b64encode(value).rstrip(b'=').decode('ascii')
 
 
+def _firebase_app():
+    import firebase_admin
+    try:
+        return firebase_admin.get_app()
+    except ValueError:
+        service_account = os.getenv('CUE_FIREBASE_SERVICE_ACCOUNT_JSON', '').strip()
+        if service_account:
+            from firebase_admin import credentials
+            return firebase_admin.initialize_app(credentials.Certificate(json.loads(service_account)))
+        return firebase_admin.initialize_app()
+
+
 def _apns_jwt():
     key_path = os.getenv('CUE_APNS_KEY_PATH')
     key_id = os.getenv('CUE_APNS_KEY_ID')
@@ -41,16 +53,13 @@ def send_native_push(device, alarm, pref):
     """Return True only when the provider accepted this alert."""
     title = f'Alarm now · {alarm.meeting.title}'
     body = alarm.meeting.starts_at_display + (f' · {alarm.meeting.location}' if alarm.meeting.location else '') + '. Tap to snooze or dismiss.'
-    sound = f'cue_{pref.alarm_sound if pref and pref.alarm_sound in ("cue", "soft", "urgent") else "cue"}.wav'
+    sound_key = pref.alarm_sound if pref and pref.alarm_sound in ("morning", "crystal", "cue", "soft", "urgent") else "morning"
+    sound = f'cue_{sound_key}.wav'
     if pref and not pref.sound_enabled:
         sound = None
     if device.platform == 'android':
-        import firebase_admin
         from firebase_admin import messaging
-        try:
-            firebase_admin.get_app()
-        except ValueError:
-            firebase_admin.initialize_app()
+        _firebase_app()
         message = messaging.Message(
             token=device.token,
             data={
@@ -59,7 +68,7 @@ def send_native_push(device, alarm, pref):
                 'cue_alarm_id': str(alarm.pk),
                 'url': f'/schedule?meeting={alarm.meeting_id}',
                 'snooze_minutes': str(pref.snooze_minutes if pref else 5),
-                'sound': pref.alarm_sound if sound and pref else 'silent',
+                'sound': sound_key if sound else 'silent',
             },
             android=messaging.AndroidConfig(
                 priority='high',
@@ -110,7 +119,12 @@ def dispatch_due_native_pushes(now=None):
         all_handled = True
         for device in devices:
             alarm_time = iso_datetime(alarm.remind_at)
-            if device.scheduled_alarms.get(str(alarm.pk)) == alarm_time or device.delivered_alarms.get(str(alarm.pk)) == alarm_time:
+            already_delivered = device.delivered_alarms.get(str(alarm.pk)) == alarm_time
+            scheduled_on_device = device.scheduled_alarms.get(str(alarm.pk)) == alarm_time
+            # Android's local notification guarantees precise timing. The FCM
+            # copy upgrades it to a full-screen alarm when the user granted
+            # that special permission. iOS local delivery needs no duplicate.
+            if already_delivered or (scheduled_on_device and device.platform != 'android'):
                 continue
             try:
                 send_native_push(device, alarm, pref)
@@ -142,12 +156,8 @@ def send_native_meeting_push(device, update):
         'url': url,
     }
     if device.platform == 'android':
-        import firebase_admin
         from firebase_admin import messaging
-        try:
-            firebase_admin.get_app()
-        except ValueError:
-            firebase_admin.initialize_app()
+        _firebase_app()
         messaging.send(messaging.Message(
             token=device.token,
             data={**data, 'title': title, 'body': body},

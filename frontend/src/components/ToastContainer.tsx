@@ -9,13 +9,13 @@ export const ToastContainer: React.FC = () => {
   const getIcon = (type: string) => {
     switch (type) {
       case 'success':
-        return <CheckCircle2 className="w-5 h-5 text-emerald-500 flex-shrink-0" />;
+        return <CheckCircle2 className="h-4 w-4 flex-shrink-0 text-emerald-500 sm:h-5 sm:w-5" />;
       case 'error':
-        return <AlertCircle className="w-5 h-5 text-rose-500 flex-shrink-0" />;
+        return <AlertCircle className="h-4 w-4 flex-shrink-0 text-rose-500 sm:h-5 sm:w-5" />;
       case 'warning':
-        return <AlertTriangle className="w-5 h-5 text-amber-500 flex-shrink-0" />;
+        return <AlertTriangle className="h-4 w-4 flex-shrink-0 text-amber-500 sm:h-5 sm:w-5" />;
       default:
-        return <Info className="w-5 h-5 text-teal-600 flex-shrink-0" />;
+        return <Info className="h-4 w-4 flex-shrink-0 text-teal-600 sm:h-5 sm:w-5" />;
     }
   };
 
@@ -33,20 +33,20 @@ export const ToastContainer: React.FC = () => {
   };
 
   return (
-    <div className="cue-toast-container fixed bottom-5 right-5 z-[120] flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4">
+    <div className="cue-toast-container pointer-events-none fixed left-3 right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[120] flex flex-col gap-2 sm:left-auto sm:right-5 sm:top-5 sm:w-full sm:max-w-sm">
       <AnimatePresence>
         {toasts.map((toast) => (
           <motion.div
             key={toast.id}
-            initial={{ opacity: 0, y: 20, scale: 0.95 }}
+            initial={{ opacity: 0, y: -14, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.2 } }}
-            className={`pointer-events-auto flex items-start gap-3 p-4 rounded-2xl border shadow-xl shadow-slate-900/10 backdrop-blur-md transition-all ${getBorderColor(
+            className={`pointer-events-auto flex items-start gap-2.5 rounded-xl border p-3 shadow-lg shadow-slate-900/10 backdrop-blur-md transition-all sm:gap-3 sm:rounded-2xl sm:p-4 ${getBorderColor(
               toast.type
             )}`}
           >
             {getIcon(toast.type)}
-            <div className="flex-1 text-sm font-medium leading-relaxed pr-2">
+            <div className="flex-1 pr-1 text-xs font-semibold leading-5 sm:pr-2 sm:text-sm sm:font-medium sm:leading-relaxed">
               {toast.message}
             </div>
             <button

@@ -21,7 +21,7 @@ class Command(BaseCommand):
             return
         pref = UserPreference.objects.filter(user=alarm.meeting.user).first()
         sound_enabled = pref.sound_enabled if pref else True
-        sound = pref.alarm_sound if pref else 'cue'
+        sound = pref.alarm_sound if pref else 'morning'
         snooze_minutes = pref.snooze_minutes if pref else 5
         repeat = pref.repeat_chime if pref else True
         immersive = pref.immersive_alarm if pref else True
@@ -86,7 +86,7 @@ class Command(BaseCommand):
         tk.Button(actions, text='Dismiss alarm', command=dismiss, bg=mint, fg=navy, activebackground='#9beadf', activeforeground=navy, borderwidth=0, font=('Segoe UI', 12, 'bold'), padx=28, pady=14).pack(side='left', padx=6)
         root.protocol('WM_DELETE_WINDOW', dismiss)
 
-        audio_path = Path(settings.BASE_DIR) / 'frontend' / 'sounds' / f'cue_{sound}.wav'
+        audio_path = Path(settings.BASE_DIR) / 'frontend' / 'public' / 'sounds' / f'cue_{sound}.wav'
         def chime():
             if sound_enabled and audio_path.exists():
                 flags = winsound.SND_FILENAME | winsound.SND_ASYNC

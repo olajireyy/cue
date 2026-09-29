@@ -41,6 +41,18 @@ class NativePushTests(TestCase):
             self.assertEqual(dispatch_due_native_pushes(), 0)
             send.assert_not_called()
 
+    def test_android_scheduled_alarm_gets_full_screen_remote_copy(self):
+        self.alarm.refresh_from_db()
+        NativePushDevice.objects.create(
+            user=self.user,
+            platform='android',
+            token=self.token,
+            scheduled_alarms={str(self.alarm.pk): self.alarm.remind_at.isoformat()},
+        )
+        with patch('dashboard.native_push.send_native_push', return_value=True) as send:
+            self.assertEqual(dispatch_due_native_pushes(), 1)
+            send.assert_called_once()
+
     def test_unscheduled_alarm_sent_once_and_snooze_resets_delivery(self):
         self.post('/api/native/register/', {'platform': 'ios', 'token': self.token})
         with patch('dashboard.native_push.send_native_push', return_value=True) as send:

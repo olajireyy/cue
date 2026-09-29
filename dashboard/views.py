@@ -450,7 +450,7 @@ def api_auth_me(request):
             'trigger_keywords': "schedule, scheduled, meeting, standup, call, interview, sync, zoom, teams, lecture, class, webinar, presentation, catch up, reminder, deadline, consultation, discussion, training, 1:1",
             'ignore_keywords': "forwarded, out of office, auto-reply, unsubscribe, promo",
             'sound_enabled': True,
-            'alarm_sound': 'cue',
+            'alarm_sound': 'morning',
             'snooze_minutes': 5,
             'repeat_chime': True,
             'immersive_alarm': True,
@@ -1216,7 +1216,7 @@ def alarms_due_api(request):
     return JsonResponse({
         'due_alarms': alarms_data,
         'sound_enabled': pref.sound_enabled if pref else True,
-        'alarm_sound': pref.alarm_sound if pref else 'cue',
+        'alarm_sound': pref.alarm_sound if pref else 'morning',
         'snooze_minutes': pref.snooze_minutes if pref else 5,
         'repeat_chime': pref.repeat_chime if pref else True,
         'immersive_alarm': pref.immersive_alarm if pref else True,
@@ -2097,11 +2097,11 @@ def api_rules_view(request):
         default_same_day = data.get('default_custom_same_day') or data.get('custom_same_day_interval')
         auto_alarm = data.get('auto_alarm') in ['on', 'true', True]
         sound_enabled = data.get('sound_enabled', True) in ['on', 'true', True]
-        alarm_sound = data.get('alarm_sound', pref.alarm_sound if pref else 'cue')
+        alarm_sound = data.get('alarm_sound', pref.alarm_sound if pref else 'morning')
         snooze_minutes = data.get('snooze_minutes', pref.snooze_minutes if pref else 5)
         repeat_chime = data.get('repeat_chime', pref.repeat_chime if pref else True)
         immersive_alarm = data.get('immersive_alarm', pref.immersive_alarm if pref else True)
-        if alarm_sound not in ('cue', 'soft', 'urgent'):
+        if alarm_sound not in ('morning', 'crystal', 'cue', 'soft', 'urgent'):
             return JsonResponse({'success': False, 'error': 'Choose a valid alarm sound.'}, status=400)
         if isinstance(snooze_minutes, bool) or str(snooze_minutes) not in ('5', '10', '15', '30'):
             return JsonResponse({'success': False, 'error': 'Choose a valid snooze duration.'}, status=400)
@@ -2144,7 +2144,7 @@ def api_rules_view(request):
                 'default_custom_same_day': pref.default_custom_same_day if pref else '2_hours',
                 'auto_alarm': pref.auto_alarm if pref else False,
                 'sound_enabled': pref.sound_enabled if pref else True,
-                'alarm_sound': pref.alarm_sound if pref else 'cue',
+                'alarm_sound': pref.alarm_sound if pref else 'morning',
                 'snooze_minutes': pref.snooze_minutes if pref else 5,
                 'repeat_chime': pref.repeat_chime if pref else True,
                 'immersive_alarm': pref.immersive_alarm if pref else True,
@@ -2160,7 +2160,7 @@ def api_rules_view(request):
         'default_custom_same_day': pref.default_custom_same_day if pref else '2_hours',
         'auto_alarm': pref.auto_alarm if pref else False,
         'sound_enabled': pref.sound_enabled if pref else True,
-        'alarm_sound': pref.alarm_sound if pref else 'cue',
+        'alarm_sound': pref.alarm_sound if pref else 'morning',
         'snooze_minutes': pref.snooze_minutes if pref else 5,
         'repeat_chime': pref.repeat_chime if pref else True,
         'immersive_alarm': pref.immersive_alarm if pref else True,

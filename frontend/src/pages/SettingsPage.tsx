@@ -23,7 +23,7 @@ import { useAuth } from '../hooks/useAuth';
 import { usePushNotifications } from '../hooks/usePushNotifications';
 import { usePwaInstall } from '../hooks/usePwaInstall';
 import { PageHeader } from '../components/PageHeader';
-import { isNativeApp, nativeAlarmStatus, enableNativeAlarms, requestExactNativeAlarms } from '../services/nativeAlarms';
+import { isAndroidNativeApp, isNativeApp, nativeAlarmStatus, enableNativeAlarms, requestExactNativeAlarms, requestFullScreenNativeAlarms } from '../services/nativeAlarms';
 
 interface SettingsPageProps {
   onPreviewAlarm?: (soundEnabled?: boolean, showDesktopNotification?: boolean, previewOptions?: UserPreferences) => Promise<NotificationPermission | 'unsupported'>;
@@ -37,7 +37,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
     reminder_minutes_before: 15,
     auto_alarm: false,
     sound_enabled: true,
-    alarm_sound: 'cue',
+    alarm_sound: 'morning',
     snooze_minutes: 5,
     repeat_chime: true,
     immersive_alarm: true,
@@ -49,9 +49,19 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
   const { showToast } = useToast();
   const push = usePushNotifications();
   const pwa = usePwaInstall();
-  const [nativeStatus, setNativeStatus] = useState({ enabled: false, exact: false });
+  const [nativeStatus, setNativeStatus] = useState({ enabled: false, exact: false, fullScreen: false });
 
-  useEffect(() => { if (isNativeApp) void nativeAlarmStatus().then(setNativeStatus); }, []);
+  useEffect(() => {
+    if (!isNativeApp) return;
+    const refresh = () => { void nativeAlarmStatus().then(setNativeStatus); };
+    refresh();
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, []);
 
   useEffect(() => {
     api
@@ -240,8 +250,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
             <div>
               <label htmlFor="alarm-sound" className="block text-sm font-bold text-slate-900">Alarm sound</label>
               <p className="mt-0.5 text-xs text-slate-500">Choose the alarm sound you hear in Cue.</p>
-              <select id="alarm-sound" value={prefs.alarm_sound || 'cue'} disabled={!prefs.sound_enabled} onChange={(event) => setPrefs({ ...prefs, alarm_sound: event.target.value as UserPreferences['alarm_sound'] })} className="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-800 disabled:opacity-50">
-                <option value="cue">Cue alarm</option><option value="soft">Soft bells</option><option value="urgent">Urgent signal</option>
+              <select id="alarm-sound" value={prefs.alarm_sound || 'morning'} disabled={!prefs.sound_enabled} onChange={(event) => setPrefs({ ...prefs, alarm_sound: event.target.value as UserPreferences['alarm_sound'] })} className="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-800 disabled:opacity-50">
+                <option value="morning">Morning chimes</option><option value="crystal">Crystal bells</option><option value="cue">Cue classic</option><option value="soft">Soft bells</option><option value="urgent">Urgent signal</option>
               </select>
             </div>
             <div>
@@ -321,7 +331,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
             )}
             {isNativeApp ? <div className="flex flex-col gap-3 rounded-2xl bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div><div className="text-sm font-bold text-slate-900">Device alarms</div><div className="text-xs text-slate-500">Schedule known reminders on this device. New reminders discovered while Cue is closed require server push setup. The system controls how prominently alerts appear.</div>{nativeStatus.enabled && !nativeStatus.exact && <div className="mt-1 text-xs text-amber-700">Precise alarm timing is not enabled on this device.</div>}</div>
-              <div className="flex shrink-0 flex-wrap gap-2"><button type="button" onClick={async () => { const enabled = await enableNativeAlarms(); setNativeStatus(await nativeAlarmStatus()); showToast(enabled ? 'Device alarms enabled.' : 'Device notification permission was not granted.', enabled ? 'success' : 'warning'); }} className="rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-black text-white">{nativeStatus.enabled ? 'Resync alarms' : 'Enable device alarms'}</button>{nativeStatus.enabled && !nativeStatus.exact && <button type="button" onClick={async () => { await requestExactNativeAlarms(); setNativeStatus(await nativeAlarmStatus()); }} className="rounded-xl bg-amber-200 px-4 py-2.5 text-xs font-black text-amber-950">Enable precise timing</button>}</div>
+              <div className="flex shrink-0 flex-wrap gap-2"><button type="button" onClick={async () => { const enabled = await enableNativeAlarms(); setNativeStatus(await nativeAlarmStatus()); showToast(enabled ? 'Device alarms enabled.' : 'Device notification permission was not granted.', enabled ? 'success' : 'warning'); }} className="rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-black text-white">{nativeStatus.enabled ? 'Resync alarms' : 'Enable device alarms'}</button>{nativeStatus.enabled && !nativeStatus.exact && <button type="button" onClick={async () => { await requestExactNativeAlarms(); setNativeStatus(await nativeAlarmStatus()); }} className="rounded-xl bg-amber-200 px-4 py-2.5 text-xs font-black text-amber-950">Enable precise timing</button>}{nativeStatus.enabled && isAndroidNativeApp && !nativeStatus.fullScreen && <button type="button" onClick={async () => { await requestFullScreenNativeAlarms(); showToast('Allow full-screen alarms for Cue, then return to the app.', 'info'); }} className="rounded-xl bg-amber-200 px-4 py-2.5 text-xs font-black text-amber-950">Enable lock-screen alarms</button>}</div>
             </div> :
             <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div>

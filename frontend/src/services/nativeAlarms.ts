@@ -1,10 +1,15 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { App as NativeApp } from '@capacitor/app';
 import { LocalNotifications, type LocalNotificationSchema } from '@capacitor/local-notifications';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { api } from './api';
 
 export const isNativeApp = Capacitor.isNativePlatform();
+export const isAndroidNativeApp = isNativeApp && Capacitor.getPlatform() === 'android';
+const CueAlarmSettings = registerPlugin<{
+  getStatus: () => Promise<{ fullScreen: boolean }>;
+  openFullScreenSettings: () => Promise<void>;
+}>('CueAlarmSettings');
 let nativePushToken: string | null = null;
 
 export async function unregisterNativeDevice() {
@@ -26,12 +31,15 @@ const channelId = (sound: string) => `cue-${sound}-v2`;
 const soundName = (sound: string) => `cue_${sound}.wav`;
 
 export async function nativeAlarmStatus() {
-  if (!isNativeApp) return { enabled: false, exact: false };
+  if (!isNativeApp) return { enabled: false, exact: false, fullScreen: false };
   const permission = await LocalNotifications.checkPermissions();
   const exact = Capacitor.getPlatform() === 'android'
     ? (await LocalNotifications.checkExactNotificationSetting()).exact_alarm === 'granted'
     : true;
-  return { enabled: permission.display === 'granted', exact };
+  const fullScreen = isAndroidNativeApp
+    ? await CueAlarmSettings.getStatus().then((status) => status.fullScreen).catch(() => false)
+    : true;
+  return { enabled: permission.display === 'granted', exact, fullScreen };
 }
 
 export async function enableNativeAlarms() {
@@ -50,9 +58,15 @@ export async function requestExactNativeAlarms() {
   return result.exact_alarm === 'granted';
 }
 
+export async function requestFullScreenNativeAlarms() {
+  if (!isAndroidNativeApp) return true;
+  await CueAlarmSettings.openFullScreenSettings();
+  return false;
+}
+
 async function prepareChannels() {
   if (Capacitor.getPlatform() !== 'android') return;
-  for (const [sound, label] of [['cue', 'Cue alarm'], ['soft', 'Soft bells'], ['urgent', 'Urgent signal'], ['silent', 'Silent alarms']] as const) {
+  for (const [sound, label] of [['morning', 'Morning chimes'], ['crystal', 'Crystal bells'], ['cue', 'Cue classic'], ['soft', 'Soft bells'], ['urgent', 'Urgent signal'], ['silent', 'Silent alarms']] as const) {
     await LocalNotifications.createChannel({ id: channelId(sound), name: label, description: 'Cue meeting alarms', importance: 5, visibility: 1, sound: soundName(sound), vibration: true });
   }
 }
@@ -64,7 +78,7 @@ export async function syncNativeAlarms() {
   const [result, prefs] = await Promise.all([api.getAlarms(), api.getRules()]);
   await prepareChannels();
   const now = Date.now();
-  const sound = prefs.sound_enabled ? (prefs.alarm_sound || 'cue') : 'silent';
+  const sound = prefs.sound_enabled ? (prefs.alarm_sound || 'morning') : 'silent';
   const alarms = result.alarms
     .filter((alarm) => !alarm.triggered && Number.isSafeInteger(alarm.id) && alarm.id > 0 && alarm.id < 2147483647)
     .map((alarm) => ({ alarm, at: new Date(alarm.remind_at_utc || alarm.remind_at) }))
@@ -90,6 +104,8 @@ export async function syncNativeAlarms() {
     actionTypeId: 'cue-alarm',
     interruptionLevel: 'timeSensitive',
     foreground: false,
+    ongoing: true,
+    autoCancel: false,
     extra: { cueAlarmId: alarm.id, sound },
   }));
   if (notifications.length) await LocalNotifications.schedule({ notifications });
@@ -175,6 +191,7 @@ export async function startNativeAlarmSync() {
         window.history.pushState({}, '', '/schedule');
         window.dispatchEvent(new PopStateEvent('popstate'));
       }
+      await LocalNotifications.removeDeliveredNotifications({ notifications: [notification] });
       safeSync();
     } catch (error) {
       console.warn('Cue could not complete the device alarm action:', error);

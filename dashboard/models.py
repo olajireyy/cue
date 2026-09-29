@@ -58,7 +58,7 @@ class UserPreference(models.Model):
         default="forwarded, out of office, auto-reply"
     )
     sound_enabled = models.BooleanField(default=True)
-    alarm_sound = models.CharField(max_length=12, default='cue')
+    alarm_sound = models.CharField(max_length=12, default='morning')
     snooze_minutes = models.PositiveSmallIntegerField(default=5)
     repeat_chime = models.BooleanField(default=True)
     immersive_alarm = models.BooleanField(default=True)
@@ -70,7 +70,7 @@ class UserPreference(models.Model):
         constraints = [
             models.CheckConstraint(condition=models.Q(reminder_minutes_before__gte=0), name='pref_reminder_minutes_nonnegative'),
             models.CheckConstraint(condition=models.Q(snooze_minutes__gte=1) & models.Q(snooze_minutes__lte=1440), name='pref_snooze_minutes_range'),
-            models.CheckConstraint(condition=models.Q(alarm_sound__in=['cue', 'soft', 'urgent']), name='pref_alarm_sound_valid'),
+            models.CheckConstraint(condition=models.Q(alarm_sound__in=['morning', 'crystal', 'cue', 'soft', 'urgent']), name='pref_alarm_sound_valid'),
             models.CheckConstraint(condition=models.Q(default_reminder_tier__in=['standard', 'intensive', 'gentle', 'custom']), name='pref_reminder_tier_valid'),
         ]
 
