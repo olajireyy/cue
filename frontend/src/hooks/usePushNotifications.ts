@@ -36,18 +36,17 @@ export function usePushNotifications() {
     && !(navigator as Navigator & { standalone?: boolean }).standalone;
 
   const getRegistration = useCallback(async () => {
-    await navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' });
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    try {
-      return await Promise.race([
-        navigator.serviceWorker.ready,
-        new Promise<never>((_, reject) => {
-          timeout = setTimeout(() => reject(new Error('Notification setup timed out. Reload Cue and retry.')), 15000);
-        }),
-      ]);
-    } finally {
-      clearTimeout(timeout);
+    const registration = await navigator.serviceWorker.register('/sw.js', {
+      scope: '/', updateViaCache: 'none',
+    });
+    // navigator.serviceWorker.ready can briefly resolve to the registration
+    // that was just unregistered. Wait on the newly returned registration.
+    const deadline = Date.now() + 15_000;
+    while (!registration.active && Date.now() < deadline) {
+      await new Promise((resolve) => window.setTimeout(resolve, 100));
     }
+    if (!registration.active) throw new Error('Notification worker did not become active. Reload Cue and retry.');
+    return registration;
   }, []);
 
   const subscribe = useCallback(async (publicKey: string) => {
