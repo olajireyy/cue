@@ -61,8 +61,9 @@ def _payload(alarm):
     minutes = max(0, int((starts_at - local_now()).total_seconds() / 60)) if starts_at else 0
     return json.dumps({
         'alarm_id': alarm.pk,
-        'title': f'Reminder: {meeting.title}',
-        'body': meeting.starts_at_display + (f' • {meeting.location}' if meeting.location else ''),
+        'notification_type': 'alarm',
+        'title': f'Alarm now · {meeting.title}',
+        'body': meeting.starts_at_display + (f' · {meeting.location}' if meeting.location else '') + '. Open to snooze or dismiss.',
         'url': '/schedule',
         'tag': f'cue-alarm-{alarm.pk}',
         'minutes_before': minutes,
@@ -76,6 +77,11 @@ def send_push(subscription, payload):
         logger.warning('Web push is not configured; set both CUE_VAPID keys.')
         return False
     try:
+        payload_data = json.loads(payload)
+    except (TypeError, json.JSONDecodeError):
+        payload_data = {}
+    urgent = payload_data.get('notification_type') == 'alarm' or bool(payload_data.get('alarm_id'))
+    try:
         webpush(
             subscription_info={
                 'endpoint': subscription.endpoint,
@@ -84,7 +90,8 @@ def send_push(subscription, payload):
             data=payload,
             vapid_private_key=private_key,
             vapid_claims={'sub': settings.VAPID_SUBJECT},
-            ttl=3600,
+            ttl=900 if urgent else 21600,
+            headers={'Urgency': 'high' if urgent else 'normal'},
             timeout=10,
         )
     except (WebPushException, VapidException, RequestException, ValueError) as exc:
@@ -133,8 +140,9 @@ def _meeting_payload(update):
     return json.dumps({
         'notification_type': update.kind,
         'meeting_id': meeting.pk,
-        'title': 'Alarm set automatically' if alarm_set else 'New meeting found',
-        'body': f'{meeting.title} · {meeting.starts_at_display}',
+        'event_title': meeting.title,
+        'title': f'Alarm set · {meeting.title}' if alarm_set else f'Needs review · {meeting.title}',
+        'body': f'Reminder ready for {meeting.starts_at_display}.' if alarm_set else f'{meeting.starts_at_display}. Review it to set an alarm.',
         'url': f'/schedule?meeting={meeting.pk}' if alarm_set else f'/inbox?meeting={meeting.pk}',
         'tag': f'cue-meeting-{meeting.pk}',
     })
@@ -166,8 +174,9 @@ def dispatch_meeting_pushes(now=None):
 def send_test_pushes(user, endpoint=None):
     """Send a real push, optionally restricted to the requesting device."""
     payload = json.dumps({
-        'title': 'Cue notifications are working',
-        'body': 'This device can receive reminders while Cue is closed.',
+        'notification_type': 'test',
+        'title': 'Test notification · Cue is ready',
+        'body': 'Background reminders are enabled on this device.',
         'url': '/settings',
         'tag': 'cue-push-diagnostic',
     })

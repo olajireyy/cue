@@ -3,6 +3,7 @@
   "name": "Cue — Meeting Reminders",
   "short_name": "Cue",
   "description": "Keep important events and reminders close.",
+  "categories": ["productivity", "utilities"],
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

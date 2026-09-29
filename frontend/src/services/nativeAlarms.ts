@@ -20,7 +20,9 @@ async function registerNativePush() {
   await PushNotifications.register();
 }
 
-const channelId = (sound: string) => `cue-${sound}-v1`;
+// Android locks a channel's alert importance after first creation. A new
+// version ensures existing installs receive the current high-priority setup.
+const channelId = (sound: string) => `cue-${sound}-v2`;
 const soundName = (sound: string) => `cue_${sound}.wav`;
 
 export async function nativeAlarmStatus() {
@@ -79,8 +81,8 @@ export async function syncNativeAlarms() {
   const retained = new Set(pending.filter((item) => !stale.some((old) => old.id === item.id)).map((item) => item.id));
   const notifications: LocalNotificationSchema[] = alarms.filter(({ alarm }) => !retained.has(alarm.id)).map(({ alarm, at }) => ({
     id: alarm.id,
-    title: alarm.title,
-    body: [alarm.starts_at_display, alarm.location].filter(Boolean).join(' · '),
+    title: `Alarm now · ${alarm.title}`,
+    body: `${[alarm.starts_at_display, alarm.location].filter(Boolean).join(' · ')}. Tap to snooze or dismiss.`,
     schedule: { at, allowWhileIdle: status.exact },
     isExactNotification: status.exact,
     sound: prefs.sound_enabled ? soundName(sound) : undefined,

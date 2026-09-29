@@ -13,12 +13,15 @@ import {
   Monitor,
   Send,
   Loader2,
+  Download,
+  Smartphone,
 } from 'lucide-react';
 import { api } from '../services/api';
 import { UserPreferences } from '../types';
 import { useToast } from '../hooks/useToast';
 import { useAuth } from '../hooks/useAuth';
 import { usePushNotifications } from '../hooks/usePushNotifications';
+import { usePwaInstall } from '../hooks/usePwaInstall';
 import { PageHeader } from '../components/PageHeader';
 import { isNativeApp, nativeAlarmStatus, enableNativeAlarms, requestExactNativeAlarms } from '../services/nativeAlarms';
 
@@ -45,6 +48,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
   const [previewingAlarm, setPreviewingAlarm] = useState(false);
   const { showToast } = useToast();
   const push = usePushNotifications();
+  const pwa = usePwaInstall();
   const [nativeStatus, setNativeStatus] = useState({ enabled: false, exact: false });
 
   useEffect(() => { if (isNativeApp) void nativeAlarmStatus().then(setNativeStatus); }, []);
@@ -250,7 +254,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
           </div>
 
           <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
-            <div><div className="text-sm font-bold text-slate-900">Continuous alarm sound</div><div className="text-xs text-slate-500">Keep playing until you snooze or dismiss{isNativeApp ? '; device notification duration still follows system rules.' : ' in Cue and the Windows alarm window.'}</div></div>
+            <div><div className="text-sm font-bold text-slate-900">Continuous alarm sound</div><div className="text-xs text-slate-500">Keep ringing while Cue is open until you snooze or dismiss. Background notification sound follows device rules.</div></div>
             <label className="relative inline-flex shrink-0 cursor-pointer items-center"><input type="checkbox" checked={prefs.repeat_chime ?? true} onChange={(event) => setPrefs({ ...prefs, repeat_chime: event.target.checked })} className="peer sr-only" /><div className="h-6 w-11 rounded-full bg-slate-200 after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:bg-teal-600 peer-checked:after:translate-x-full" /></label>
           </div>
           <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
@@ -262,7 +266,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <div className="text-sm font-bold text-slate-900">Preview alarm</div>
-                <div className="text-xs text-slate-500">See the full-screen alarm and hear the selected sound before saving.</div>
+                <div className="text-xs text-slate-500">Test the full-screen alarm and unlock sound on this device before relying on it.</div>
               </div>
               <button
                 type="button"
@@ -286,6 +290,35 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
                 <Send className="h-4 w-4" /> {isNativeApp ? `Device permission ${nativeStatus.enabled ? 'enabled' : 'setup needed'}` : `Push ${push.status === 'enabled' ? 'enabled' : push.status === 'denied' ? 'blocked' : push.status === 'unsupported' ? 'unsupported' : 'setup needed'}`}
               </div>
             </div>
+            {!isNativeApp && !pwa.installed && (
+              <div className="flex flex-col gap-3 rounded-2xl border border-teal-200 bg-teal-50/70 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                    <Smartphone className="h-4 w-4 text-teal-700" /> Install Cue on this device
+                  </div>
+                  <div className="mt-1 text-xs leading-5 text-slate-600">
+                    {pwa.isAppleMobile
+                      ? 'In Safari, tap Share, choose Add to Home Screen, then open Cue from its new icon before enabling push.'
+                      : pwa.isAndroid
+                        ? 'Install Cue for a cleaner app view and more reliable access. Chrome may also show Install app in its menu.'
+                        : 'Install Cue from Chrome or Edge so it opens like an app and stays easy to reach.'}
+                  </div>
+                </div>
+                {pwa.canInstall && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const result = await pwa.install();
+                      if (result === 'accepted') showToast('Cue installed on this device.', 'success');
+                      else if (result === 'dismissed') showToast('Installation cancelled. You can install Cue later from Settings.', 'info');
+                    }}
+                    className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-xs font-black text-white transition hover:bg-teal-800"
+                  >
+                    <Download className="h-4 w-4" /> Install Cue
+                  </button>
+                )}
+              </div>
+            )}
             {isNativeApp ? <div className="flex flex-col gap-3 rounded-2xl bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div><div className="text-sm font-bold text-slate-900">Device alarms</div><div className="text-xs text-slate-500">Schedule known reminders on this device. New reminders discovered while Cue is closed require server push setup. The system controls how prominently alerts appear.</div>{nativeStatus.enabled && !nativeStatus.exact && <div className="mt-1 text-xs text-amber-700">Precise alarm timing is not enabled on this device.</div>}</div>
               <div className="flex shrink-0 flex-wrap gap-2"><button type="button" onClick={async () => { const enabled = await enableNativeAlarms(); setNativeStatus(await nativeAlarmStatus()); showToast(enabled ? 'Device alarms enabled.' : 'Device notification permission was not granted.', enabled ? 'success' : 'warning'); }} className="rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-black text-white">{nativeStatus.enabled ? 'Resync alarms' : 'Enable device alarms'}</button>{nativeStatus.enabled && !nativeStatus.exact && <button type="button" onClick={async () => { await requestExactNativeAlarms(); setNativeStatus(await nativeAlarmStatus()); }} className="rounded-xl bg-amber-200 px-4 py-2.5 text-xs font-black text-amber-950">Enable precise timing</button>}</div>
@@ -294,6 +327,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
               <div>
                 <div className="text-sm font-bold text-slate-900">Background push reminders</div>
                 <div className="text-xs text-slate-500">Allow Cue to notify this device after the app tab is closed. The device controls the notification sound and how it appears over other apps.</div>
+                {push.status === 'enabled' && pwa.isAndroid && <p className="mt-2 text-xs leading-5 text-teal-800">For a banner over other apps, long-press a Cue notification, choose Settings, then set it to Alert and enable Pop on screen.</p>}
                 {push.message && <p role="status" className="mt-2 text-xs text-amber-800">{push.message}</p>}
               </div>
               <div className="flex shrink-0 flex-wrap gap-2 sm:max-w-56">

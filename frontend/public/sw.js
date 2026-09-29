@@ -8,7 +8,8 @@ self.addEventListener('push', (event) => {
   } catch {
     payload = { body: event.data ? event.data.text() : 'A Cue reminder is due.' };
   }
-  const actions = payload.alarm_id ? [
+  const isAlarm = Boolean(payload.alarm_id) || payload.notification_type === 'alarm';
+  const actions = isAlarm ? [
     { action: 'snooze', title: `Snooze ${payload.snooze_minutes || 5}m` },
     { action: 'dismiss', title: 'Dismiss' },
   ] : payload.meeting_id && payload.notification_type === 'detected' ? [
@@ -21,12 +22,17 @@ self.addEventListener('push', (event) => {
     badge: '/icon-192.png',
     tag: payload.tag || 'cue-reminder',
     renotify: true,
-    requireInteraction: true,
+    requireInteraction: isAlarm,
+    silent: false,
+    timestamp: Date.now(),
+    vibrate: isAlarm ? [300, 120, 300, 120, 700] : [180, 80, 180],
     data: {
       url: payload.url || '/schedule',
       alarmId: payload.alarm_id,
       meetingId: payload.meeting_id,
       snoozeMinutes: payload.snooze_minutes || 5,
+      notificationType: payload.notification_type,
+      eventTitle: payload.event_title,
     },
     actions,
   }));
@@ -60,7 +66,7 @@ self.addEventListener('notificationclick', (event) => {
         body: '{}',
       });
       if (response.ok) {
-        await self.registration.showNotification('Alarm set', {
+        await self.registration.showNotification(`Alarm set${data.eventTitle ? ` · ${data.eventTitle}` : ''}`, {
           body: 'The meeting was approved and its reminder is ready.',
           icon: '/icon-192.png', badge: '/icon-192.png',
           tag: `cue-meeting-approved-${data.meetingId}`,

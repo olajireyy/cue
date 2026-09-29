@@ -39,8 +39,8 @@ def _apns_jwt():
 
 def send_native_push(device, alarm, pref):
     """Return True only when the provider accepted this alert."""
-    title = f'Reminder: {alarm.meeting.title}'
-    body = alarm.meeting.starts_at_display + (f' · {alarm.meeting.location}' if alarm.meeting.location else '')
+    title = f'Alarm now · {alarm.meeting.title}'
+    body = alarm.meeting.starts_at_display + (f' · {alarm.meeting.location}' if alarm.meeting.location else '') + '. Tap to snooze or dismiss.'
     sound = f'cue_{pref.alarm_sound if pref and pref.alarm_sound in ("cue", "soft", "urgent") else "cue"}.wav'
     if pref and not pref.sound_enabled:
         sound = None
@@ -133,8 +133,8 @@ def dispatch_due_native_pushes(now=None):
 def send_native_meeting_push(device, update):
     meeting = update.meeting
     alarm_set = update.kind == 'alarm_set'
-    title = 'Alarm set automatically' if alarm_set else 'New meeting found'
-    body = f'{meeting.title} · {meeting.starts_at_display}'
+    title = f'Alarm set · {meeting.title}' if alarm_set else f'Needs review · {meeting.title}'
+    body = f'Reminder ready for {meeting.starts_at_display}.' if alarm_set else f'{meeting.starts_at_display}. Review it to set an alarm.'
     url = f'/schedule?meeting={meeting.pk}' if alarm_set else f'/inbox?meeting={meeting.pk}'
     data = {
         'cue_notification_type': update.kind,

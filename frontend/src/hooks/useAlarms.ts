@@ -61,7 +61,7 @@ function startContinuousAlarmSound(sound: AlarmOptions['alarm_sound'] = 'cue') {
   const audio = new Audio(`/sounds/cue_${sound || 'cue'}.wav`);
   audio.loop = true;
   audio.preload = 'auto';
-  audio.volume = sound === 'soft' ? 0.65 : sound === 'urgent' ? 1 : 0.82;
+  audio.volume = sound === 'soft' ? 0.72 : 1;
   activeAlarmAudio = audio;
   void audio.play().catch(() => {
     if (activeAlarmAudio !== audio) return;
@@ -88,8 +88,8 @@ export function useAlarms(pollInterval = 10000) {
       permission = await Notification.requestPermission();
     }
     if (permission === 'granted') {
-      new Notification(`⏰ Reminder: ${alarm.title}`, {
-        body: `${alarm.starts_at_display}${alarm.location ? ` • ${alarm.location}` : ''}`,
+      new Notification(`Alarm now · ${alarm.title}`, {
+        body: `${alarm.starts_at_display}${alarm.location ? ` · ${alarm.location}` : ''}. Open to snooze or dismiss.`,
         icon: '/icon-192.png',
       });
     }
