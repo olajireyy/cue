@@ -16,6 +16,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from django.core.exceptions import ImproperlyConfigured
+from cue_web.static_headers import frontend_headers
 
 mimetypes.add_type('application/manifest+json', '.webmanifest')
 
@@ -198,7 +199,7 @@ STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 if CUE_SERVE_FRONTEND:
     WHITENOISE_ROOT = BASE_DIR / 'frontend' / 'dist'
-    WHITENOISE_ADD_HEADERS_FUNCTION = 'cue_web.static_headers.frontend_headers'
+    WHITENOISE_ADD_HEADERS_FUNCTION = frontend_headers
 STORAGES = {
     'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
     'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage'},

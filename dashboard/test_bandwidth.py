@@ -1,6 +1,10 @@
 import gzip
+import os
+import runpy
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
 from wsgiref.headers import Headers
 
 from django.http import JsonResponse
@@ -8,12 +12,37 @@ from django.middleware.gzip import GZipMiddleware
 from django.test import RequestFactory, SimpleTestCase, override_settings
 from whitenoise import WhiteNoise
 from whitenoise.compress import Compressor
+from whitenoise.middleware import WhiteNoiseMiddleware
 
 from cue_web.static_headers import frontend_headers
 from cue_web.urls import spa_view
 
 
 class BandwidthTests(SimpleTestCase):
+    def test_production_settings_boot_whitenoise_with_real_header_callback(self):
+        with patch.dict(os.environ, {
+            'CUE_DEBUG': '0', 'CUE_SERVE_FRONTEND': '1',
+            'CUE_SECRET_KEY': 'test-only', 'CUE_CREDENTIAL_KEY': 'test-only',
+        }):
+            config = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'cue_web' / 'settings.py'))
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            assets = root / 'assets'
+            assets.mkdir()
+            (assets / 'index-AbCd1234.js').write_text('console.log("Cue");')
+            (root / 'sw.js').write_text('// service worker')
+            config.update(STATIC_ROOT=None, WHITENOISE_ROOT=root, FORCE_SCRIPT_NAME=None)
+            # Production eagerly indexes files during worker startup. Use the
+            # actual settings value, rather than injecting the callback here.
+            middleware = WhiteNoiseMiddleware(settings=SimpleNamespace(**config))
+            response = middleware(RequestFactory().get('/assets/index-AbCd1234.js'))
+            self.assertEqual(response.status_code, 200)
+            self.assertIn('immutable', response['Cache-Control'])
+            response.close()
+            response = middleware(RequestFactory().get('/sw.js'))
+            self.assertEqual(response['Cache-Control'], 'no-cache')
+            response.close()
+
     @override_settings(SECURE_SSL_REDIRECT=True, SECURE_REDIRECT_EXEMPT=[r'^api/live/$'])
     def test_hosting_probe_needs_no_database_or_https_redirect(self):
         # SimpleTestCase rejects database queries, including middleware queries.
