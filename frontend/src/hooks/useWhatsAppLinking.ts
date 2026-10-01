@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { api } from '../services/api';
 import { WhatsAppStatus } from '../types';
 import { useToast } from './useToast';
+import { pollWhileVisible } from '../services/polling';
 
 type Action = 'qr' | 'pair' | 'restart' | 'disconnect';
 const emptyStatus = (detail = ''): WhatsAppStatus => ({
@@ -18,6 +19,8 @@ export function useWhatsAppStatus(pollingInterval = 2000) {
   const [error, setError] = useState('');
   const mounted = useRef(false);
   const polling = useRef(false);
+  const lastPollAt = useRef(0);
+  const linking = useRef(false);
   const actionRunning = useRef(false);
   const actionError = useRef('');
   const revision = useRef(0);
@@ -27,10 +30,14 @@ export function useWhatsAppStatus(pollingInterval = 2000) {
   const fetchStatus = useCallback(async () => {
     if (polling.current || actionRunning.current) return;
     polling.current = true;
+    lastPollAt.current = Date.now();
     const version = revision.current;
     try {
       const data = await api.getWhatsAppStatus();
       if (!mounted.current || version !== revision.current) return;
+      linking.current = !data.connected && Boolean(data.qr_image || data.pairing_code ||
+        ['starting', 'connecting', 'syncing_chats', 'restoring_session', 'reconnecting',
+          'pairing_requested', 'qr_ready', 'pair_code_ready'].includes(data.daemon_status || ''));
       const active = operation.current;
       if (active?.id && data.request_id !== active.id) {
         setStatus(data);
@@ -76,8 +83,12 @@ export function useWhatsAppStatus(pollingInterval = 2000) {
   useEffect(() => {
     mounted.current = true;
     void fetchStatus();
-    const timer = window.setInterval(() => { void fetchStatus(); }, pollingInterval);
-    return () => { mounted.current = false; revision.current += 1; window.clearInterval(timer); };
+    const stopPolling = pollWhileVisible(() => {
+      if (operation.current || linking.current || Date.now() - lastPollAt.current >= 60000) {
+        void fetchStatus();
+      }
+    }, pollingInterval);
+    return () => { mounted.current = false; revision.current += 1; stopPolling(); };
   }, [fetchStatus, pollingInterval]);
 
   const runAction = async (action: Action, phone?: string, countryIso?: string, countryName?: string, dialCode?: string, nationalNumber?: string) => {

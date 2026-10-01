@@ -1,3 +1,4 @@
+import { pollWhileVisible } from '../services/polling';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -93,11 +94,11 @@ export const UpcomingPage: React.FC = () => {
     };
 
     loadUpcoming(true);
-    const interval = setInterval(() => loadUpcoming(false), 4000);
+    const stopPolling = pollWhileVisible(() => loadUpcoming(false), 60000);
 
     return () => {
       active = false;
-      clearInterval(interval);
+      stopPolling();
     };
   }, []);
 

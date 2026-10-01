@@ -1,3 +1,4 @@
+import { pollWhileVisible } from '../services/polling';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -177,10 +178,10 @@ export const SchedulePage: React.FC = () => {
 
   useEffect(() => {
     loadSchedule(true);
-    const pollInterval = setInterval(() => loadSchedule(false), 4000);
+    const stopPolling = pollWhileVisible(() => loadSchedule(false), 60000);
     const clockInterval = setInterval(() => setNowMs(Date.now()), 10000);
     return () => {
-      clearInterval(pollInterval);
+      stopPolling();
       clearInterval(clockInterval);
     };
   }, []);

@@ -1,3 +1,4 @@
+import { pollWhileVisible } from '../services/polling';
 import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -125,8 +126,8 @@ export const InboxPage: React.FC<{ pendingCount?: number; reviewCount?: number }
     if (activeTab !== 'review') return;
     setReviewLoading(true);
     fetchReview();
-    const interval = setInterval(fetchReview, 4000);
-    return () => clearInterval(interval);
+    const stopPolling = pollWhileVisible(fetchReview, 30000);
+    return stopPolling;
   }, [activeTab]);
 
   const handleStartEditLocation = (id: number, currentLoc: string = '') => {

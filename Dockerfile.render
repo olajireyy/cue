@@ -39,6 +39,7 @@ COPY --from=whatsapp-build /usr/local/bin/node /usr/local/bin/node
 COPY --from=whatsapp-build /app/whatsapp_bridge/node_modules ./whatsapp_bridge/node_modules
 
 RUN chmod +x /app/start_render.sh \
+    && python -m whitenoise.compress --no-brotli frontend/dist \
     && CUE_SECRET_KEY=render-build-only CUE_CREDENTIAL_KEY=render-build-only-key \
        python manage.py collectstatic --noinput
 

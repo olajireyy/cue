@@ -1,9 +1,10 @@
+import { pollWhileVisible } from '../services/polling';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { api } from '../services/api';
 import { Meeting } from '../types';
 import { useToast } from './useToast';
 
-export function useInbox(pollInterval = 3000) {
+export function useInbox(pollInterval = 30000) {
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -80,13 +81,13 @@ export function useInbox(pollInterval = 3000) {
     isMounted.current = true;
     fetchInbox(true);
 
-    const interval = setInterval(() => {
+    const stopPolling = pollWhileVisible(() => {
       fetchInbox(false);
     }, pollInterval);
 
     return () => {
       isMounted.current = false;
-      clearInterval(interval);
+      stopPolling();
     };
   }, [fetchInbox, pollInterval]);
 

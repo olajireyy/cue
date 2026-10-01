@@ -72,6 +72,7 @@ MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
+    'django.middleware.gzip.GZipMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -197,6 +198,7 @@ STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 if CUE_SERVE_FRONTEND:
     WHITENOISE_ROOT = BASE_DIR / 'frontend' / 'dist'
+    WHITENOISE_ADD_HEADERS_FUNCTION = 'cue_web.static_headers.frontend_headers'
 STORAGES = {
     'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
     'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage'},
@@ -205,7 +207,7 @@ STORAGES = {
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
     SECURE_SSL_REDIRECT = os.getenv('CUE_SECURE_SSL_REDIRECT', '1') == '1'
-    SECURE_REDIRECT_EXEMPT = [r'^api/health/$', r'^api/internal/whatsapp/socket/\d+/$']
+    SECURE_REDIRECT_EXEMPT = [r'^api/live/$', r'^api/health/$', r'^api/internal/whatsapp/socket/\d+/$']
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     SECURE_HSTS_SECONDS = int(os.getenv('CUE_HSTS_SECONDS', '31536000'))

@@ -1,8 +1,9 @@
+import { pollWhileVisible } from '../services/polling';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { api } from '../services/api';
 import { DashboardStats } from '../types';
 
-export function useDashboardStats(pollInterval = 10000) {
+export function useDashboardStats(pollInterval = 60000) {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -48,12 +49,12 @@ export function useDashboardStats(pollInterval = 10000) {
   useEffect(() => {
     isMounted.current = true;
     fetchStats();
-    const interval = setInterval(fetchStats, pollInterval);
+    const stopPolling = pollWhileVisible(fetchStats, pollInterval);
     return () => {
       isMounted.current = false;
       request.current?.abort();
       request.current = null;
-      clearInterval(interval);
+      stopPolling();
     };
   }, [fetchStats, pollInterval]);
 

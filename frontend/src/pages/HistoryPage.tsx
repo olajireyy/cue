@@ -1,3 +1,4 @@
+import { pollWhileVisible } from '../services/polling';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Clock,
@@ -78,8 +79,8 @@ export const HistoryPage: React.FC = () => {
 
   useEffect(() => {
     fetchHistory(true);
-    const interval = setInterval(() => fetchHistory(false), 4000);
-    return () => clearInterval(interval);
+    const stopPolling = pollWhileVisible(() => fetchHistory(false), 60000);
+    return stopPolling;
   }, []);
 
   const handleClearHistory = async () => {

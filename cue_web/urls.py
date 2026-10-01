@@ -7,6 +7,11 @@ from dashboard.cron import cron_tick
 from dashboard.whatsapp_socket_api import socket_event
 
 
+def live_view(_request):
+    """Hosting probes must not wake the database just to check the web process."""
+    return JsonResponse({'status': 'ok', 'service': 'cue'})
+
+
 def health_view(_request):
     try:
         with connection.cursor() as cursor:
@@ -21,9 +26,12 @@ def spa_view(_request):
     index = settings.BASE_DIR / 'frontend' / 'dist' / 'index.html'
     if not index.exists():
         return JsonResponse({'error': 'Frontend build is unavailable.'}, status=503)
-    return FileResponse(index.open('rb'), content_type='text/html')
+    response = FileResponse(index.open('rb'), content_type='text/html')
+    response['Cache-Control'] = 'no-cache'
+    return response
 
 urlpatterns = [
+    path('api/live/', live_view, name='live'),
     path('api/health/', health_view, name='health'),
     path('api/internal/cron/tick/', cron_tick, name='cron_tick'),
     path('api/internal/whatsapp/socket/<int:user_id>/', socket_event, name='whatsapp_socket_event'),

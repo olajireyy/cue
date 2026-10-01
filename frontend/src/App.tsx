@@ -1,3 +1,4 @@
+import { pollWhileVisible } from './services/polling';
 import React, { lazy, Suspense, useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
 import { Sidebar, MobileNavigation, MobileMoreSheet } from './components/Sidebar';
@@ -93,10 +94,10 @@ const AppLayout: React.FC = () => {
     };
 
     updateInboxCount();
-    const interval = setInterval(updateInboxCount, 6000);
+    const stopPolling = pollWhileVisible(updateInboxCount, 60000);
     window.addEventListener('cue:counts-changed', updateInboxCount);
     return () => {
-      clearInterval(interval);
+      stopPolling();
       window.removeEventListener('cue:counts-changed', updateInboxCount);
     };
   }, []);
