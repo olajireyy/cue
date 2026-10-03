@@ -205,7 +205,7 @@ process.on('unhandledRejection', () => finish('WhatsApp worker failed. Retry lin
 status('initializing', 'Starting WhatsApp connection…');
 try {
   const { state } = await api('GET');
-  auth = createAuth(state, state => api('PUT', { state }));
+  auth = createAuth(state, state => api('PUT', { state }), changes => api('PATCH', changes));
   await open();
 } catch {
   finish('Could not initialize WhatsApp. Check the database, Node dependencies, and service logs.', true);

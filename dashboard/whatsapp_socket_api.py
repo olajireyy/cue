@@ -6,10 +6,10 @@ import secrets
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
-from dashboard.credential_crypto import decrypt_bytes, encrypt_bytes
 from dashboard.models import WhatsAppSocketSession
 from dashboard.services import ingest_whatsapp_message
 from dashboard.whatsapp_linking import session_path
+from dashboard.whatsapp_socket_store import restore_state, save_snapshot, save_changes
 
 
 @csrf_exempt
@@ -25,16 +25,15 @@ def socket_event(request, user_id):
     if not token or not secrets.compare_digest(request.headers.get('Authorization', ''), f'Bearer {token}'):
         return JsonResponse({'error': 'unauthorized'}, status=401)
     if request.method == 'GET':
-        saved = WhatsAppSocketSession.objects.filter(user_id=user_id).first()
         try:
-            state = decrypt_bytes(saved.encrypted_state).decode('utf-8') if saved else None
+            state = restore_state(user_id)
         except ValueError:
             return JsonResponse({'error': 'Cannot restore keys. Check CUE_CREDENTIAL_KEY.'}, status=503)
         return JsonResponse({'state': state})
     if request.method == 'DELETE':
         WhatsAppSocketSession.objects.filter(user_id=user_id).delete()
         return JsonResponse({'success': True})
-    if request.method not in ('PUT', 'POST'):
+    if request.method not in ('PUT', 'PATCH', 'POST'):
         return JsonResponse({'error': 'method not allowed'}, status=405)
     if len(request.body) > 2 * 1024 * 1024:
         return JsonResponse({'error': 'payload too large'}, status=413)
@@ -49,13 +48,10 @@ def socket_event(request, user_id):
                 raise ValueError()
             # Do not retain unlinked login attempts for automatic restoration.
             if decoded['creds'].get('registered'):
-                # Atomic UPSERT: update_or_create first downloads the entire
-                # old encrypted session. Never return that blob on a save.
-                WhatsAppSocketSession.objects.bulk_create([
-                    WhatsAppSocketSession(user_id=user_id,
-                                          encrypted_state=encrypt_bytes(state.encode('utf-8'))),
-                ], update_conflicts=True, unique_fields=['user'],
-                    update_fields=['encrypted_state', 'updated_at'])
+                save_snapshot(user_id, state)
+        elif request.method == 'PATCH':
+            if not save_changes(user_id, data):
+                return JsonResponse({'error': 'Session missing. Link WhatsApp again.'}, status=409)
         else:
             text, sender, identity = data['text'], data['sender'], data['id']
             group = data.get('group', '')

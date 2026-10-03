@@ -79,3 +79,68 @@ test('ephemeral message content and captions are extracted without downloading m
   assert.equal(incomingMessage({ ...message, message: { ephemeralMessage: { message: { extendedTextMessage: { text: 'Class at 4pm' } } } } }).text, 'Class at 4pm');
   assert.equal(incomingMessage({ ...message, message: { imageMessage: { caption: 'Lecture at 2pm' } } }).text, 'Lecture at 2pm');
 });
+
+
+test('one changed key sends a small delta instead of the complete session', async () => {
+  let snapshot;
+  const initial = createAuth(null, async value => { snapshot = value; });
+  initial.state.creds.registered = true;
+  const keys = Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`contact-${i}`, Buffer.alloc(128, i % 256)]));
+  await initial.state.keys.set({ session: keys });
+  const updates = [];
+  const auth = createAuth(snapshot, async () => assert.fail('must not rewrite snapshot'), async value => updates.push(value));
+  await auth.state.keys.set({ session: { 'contact-500': Buffer.from([5, 6, 7]) } });
+  assert.equal(updates.length, 1);
+  assert.deepEqual(Object.keys(updates[0].keys.session), ['contact-500']);
+  assert.equal(updates[0].creds, undefined);
+  assert.ok(JSON.stringify(updates[0]).length < snapshot.length / 100);
+  const reconstructed = JSON.parse(snapshot);
+  Object.assign(reconstructed.keys.session, updates[0].keys.session);
+  const restored = createAuth(JSON.stringify(reconstructed), async () => assert.fail('unexpected write'));
+  assert.deepEqual((await restored.state.keys.get('session', ['contact-500']))['contact-500'], Buffer.from([5, 6, 7]));
+  await auth.state.keys.set({ session: { 'contact-500': null } });
+  assert.equal(updates[1].keys.session['contact-500'], null);
+  await auth.save();
+  assert.equal(updates.length, 2);
+});
+
+test('failed delta is retried, and changes during a write remain durable', async () => {
+  let snapshot;
+  const initial = createAuth(null, async value => { snapshot = value; });
+  initial.state.creds.registered = true;
+  await initial.save();
+  let attempts = 0, release, entered;
+  const started = new Promise(resolve => { entered = resolve; });
+  const updates = [];
+  const auth = createAuth(snapshot, async () => assert.fail('full write'), async value => {
+    if (++attempts === 1) throw new Error('offline');
+    updates.push(value);
+    if (attempts === 2) { entered(); await new Promise(resolve => { release = resolve; }); }
+  });
+  await assert.rejects(auth.state.keys.set({ session: { first: 'one' } }), /offline/);
+  const retry = auth.save();
+  await started;
+  let finished = false;
+  const next = auth.state.keys.set({ session: { second: 'two' } }).then(() => { finished = true; });
+  await Promise.resolve();
+  assert.equal(finished, false);
+  release();
+  await Promise.all([retry, next]);
+  assert.equal(updates[0].keys.session.first, 'one');
+  assert.deepEqual(updates[1].keys.session, { second: 'two' });
+});
+
+test('registration saves a full baseline before credential-only deltas', async () => {
+  const snapshots = [], updates = [];
+  const auth = createAuth(null, async value => snapshots.push(value), async value => updates.push(value));
+  await auth.save(); // Server intentionally ignores unregistered state.
+  auth.state.creds.registered = true;
+  await auth.save();
+  assert.equal(snapshots.length, 2);
+  assert.equal(updates.length, 0);
+  auth.state.creds.testCounter = 1;
+  await auth.save();
+  assert.equal(updates.length, 1);
+  assert.equal(updates[0].creds.testCounter, 1);
+  assert.deepEqual(updates[0].keys, {});
+});

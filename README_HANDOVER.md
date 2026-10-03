@@ -231,6 +231,14 @@ For model changes, create a new migration, inspect its operations, test upgrades
 
 A rollback has two parts: compatible code and compatible data. Reverting code alone does not undo a migration. Restore a tested backup into an isolated database first, then verify counts, constraints, decryptability, and account isolation before switching production. Never run experiments against the only live database.
 
+## WhatsApp database bandwidth
+
+The bridge now sends one full encrypted session baseline when linking, followed by PATCH requests containing only changed credentials and keys. Migration 0024 adds `whatsapp_socket_records`; it does not rewrite existing sessions. Existing snapshots remain readable, with encrypted changes overlaid during restoration. Key deletions are retained as encrypted tombstones so old baseline keys cannot reappear. Updates replace a record for the same key rather than appending every change. Each write commits before the worker acknowledges it; failed writes remain retryable.
+
+The `[BANDWIDTH] whatsapp_db` log reports cumulative full writes, delta writes, and encrypted payload bytes per web process. It emits on a write after at least 60 seconds since the previous report. These are application payload counters, not Render billing figures: SQL/TLS overhead, WhatsApp protocol traffic, other database operations, and other services are excluded. Compare them with Render's Service-Initiated metric before claiming the quota issue is resolved. Alarms and notification intervals are unchanged.
+
+Do not roll back to a version that only reads `encrypted_state` after delta writes have started: it would restore stale keys. A rollback requires consolidating the records into snapshots while workers are stopped, or using code that understands both tables. Keep the added table and session data intact.
+
 ## Known maintenance risks
 
 - Several session-authenticated mutation views use `csrf_exempt`. CORS and ownership filtering are not substitutes for CSRF protection. Audit these endpoints before a wider release, especially with SameSite=None native cookies.

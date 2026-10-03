@@ -782,6 +782,17 @@ class WhatsAppSocketSession(models.Model):
         db_table = 'whatsapp_socket_sessions'
 
 
+class WhatsAppSocketRecord(models.Model):
+    """Latest encrypted change for one key (or credentials) over the snapshot."""
+    session = models.ForeignKey(WhatsAppSocketSession, on_delete=models.CASCADE, related_name='records')
+    key_hash = models.CharField(max_length=64)
+    encrypted_record = models.TextField()
+
+    class Meta:
+        db_table = 'whatsapp_socket_records'
+        constraints = [models.UniqueConstraint(fields=['session', 'key_hash'], name='wa_record_unique')]
+
+
 class PushSubscription(models.Model):
     """A browser push endpoint owned by one signed-in Cue user."""
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='push_subscriptions')

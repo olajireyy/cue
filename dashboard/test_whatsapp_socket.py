@@ -15,7 +15,7 @@ from django.test.utils import CaptureQueriesContext
 
 from dashboard import whatsapp_linking as linking
 from dashboard.credential_crypto import decrypt_bytes
-from dashboard.models import WhatsAppSocketSession, Message
+from dashboard.models import WhatsAppSocketSession, WhatsAppSocketRecord, Message
 from dashboard.whatsapp_runtime import browser_unavailable_reason
 from dashboard.whatsapp_session_store import BrowserProfileBackup
 
@@ -68,6 +68,61 @@ class SocketApiTests(TestCase):
     def test_unlinked_attempts_are_not_restored_after_restart(self):
         self.assertEqual(self.save(registered=False).status_code, 200)
         self.assertFalse(WhatsAppSocketSession.objects.exists())
+
+    def patch_state(self, data):
+        return self.client.patch(self.url, json.dumps(data), content_type='application/json', **self.headers)
+
+    def test_delta_restores_legacy_keys_changes_deletions_and_credentials(self):
+        baseline = {'creds': {'registered': True}, 'keys': {'session': {'keep': 'original', 'delete': 'old'}}}
+        self.client.put(self.url, json.dumps({'state': json.dumps(baseline)}), content_type='application/json', **self.headers)
+        self.assertEqual(self.patch_state({'creds': {'registered': True, 'counter': 2},
+            'keys': {'session': {'delete': None, 'new': {'type': 'Buffer', 'data': 'AQI='}}}}).status_code, 200)
+        restored = json.loads(self.client.get(self.url, **self.headers).json()['state'])
+        self.assertEqual(restored['creds']['counter'], 2)
+        self.assertEqual(restored['keys']['session'], {'keep': 'original', 'new': {'type': 'Buffer', 'data': 'AQI='}})
+        self.assertEqual(WhatsAppSocketRecord.objects.count(), 3)
+        self.assertEqual(self.patch_state({'keys': {'session': {'new': 'replaced'}}}).status_code, 200)
+        self.assertEqual(WhatsAppSocketRecord.objects.count(), 3)  # Bounded latest values, not an append-only log.
+        self.assertEqual(json.loads(self.client.get(self.url, **self.headers).json()['state'])['keys']['session']['new'], 'replaced')
+        self.assertNotIn('replaced', WhatsAppSocketRecord.objects.first().encrypted_record)
+
+    def test_delta_does_not_transfer_baseline_and_snapshot_resets_overlay(self):
+        self.save()
+        original = WhatsAppSocketSession.objects.get(user=self.user).encrypted_state
+        with CaptureQueriesContext(connection) as captured:
+            self.assertEqual(self.patch_state({'keys': {'session': {'key': 'small'}}}).status_code, 200)
+        self.assertFalse(any('encrypted_state' in query['sql'].lower() for query in captured))
+        self.assertEqual(WhatsAppSocketSession.objects.get(user=self.user).encrypted_state, original)
+        self.save()
+        self.assertFalse(WhatsAppSocketRecord.objects.exists())
+        self.assertEqual(json.loads(self.client.get(self.url, **self.headers).json()['state'])['keys'], {})
+
+    def test_invalid_delta_is_atomic_and_requires_an_existing_session(self):
+        self.assertEqual(self.patch_state({'keys': {}}).status_code, 409)
+        self.save()
+        for changes in ({'creds': None}, {'creds': {'registered': False}}, {'keys': []},
+                        {'keys': {'valid': {'key': 'value'}, 'invalid': []}}):
+            self.assertEqual(self.patch_state(changes).status_code, 400)
+        self.assertFalse(WhatsAppSocketRecord.objects.exists())
+
+    def test_logout_cascades_delta_records(self):
+        self.save()
+        self.patch_state({'keys': {'session': {'key': 'value'}}})
+        self.assertTrue(WhatsAppSocketRecord.objects.exists())
+        self.client.delete(self.url, **self.headers)
+        self.assertFalse(WhatsAppSocketRecord.objects.exists())
+
+    def test_failed_delta_transaction_keeps_previous_durable_state(self):
+        from django.db import OperationalError
+        from dashboard.whatsapp_socket_store import save_changes
+        self.save()
+        save_changes(self.user.pk, {'keys': {'session': {'key': 'before'}}})
+        with patch('dashboard.whatsapp_socket_store.WhatsAppSocketSession.objects.filter') as session_filter:
+            session_filter.return_value.update.side_effect = OperationalError('database offline')
+            with self.assertRaises(OperationalError):
+                save_changes(self.user.pk, {'keys': {'session': {'key': 'after'}}})
+        restored = json.loads(self.client.get(self.url, **self.headers).json()['state'])
+        self.assertEqual(restored['keys']['session']['key'], 'before')
 
     def test_repeated_save_never_downloads_old_session(self):
         self.save()

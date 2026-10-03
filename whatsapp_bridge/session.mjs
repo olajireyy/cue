@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 
 // Persist keys in Cue's encrypted PostgreSQL row, never in Render's temporary
 // filesystem. Signal key writes must finish before their caller continues.
-export function createAuth(serialized, persist) {
+export function createAuth(serialized, persist, persistChanges = null) {
   const saved = serialized ? JSON.parse(serialized, BufferJSON.reviver) : {};
   const creds = saved.creds || initAuthCreds();
   const records = saved.keys || {};
@@ -11,6 +11,7 @@ export function createAuth(serialized, persist) {
   const encode = () => JSON.stringify({ creds, keys: records }, BufferJSON.replacer);
   const digest = value => createHash('sha256').update(value).digest('hex');
   let persistedHash = serialized ? digest(encode()) : null;
+  let durable = serialized ? JSON.parse(encode()) : null;
   function save() {
     const write = pending.then(async () => {
       // Read the latest state when this queued save runs. Overlapping updates
@@ -18,9 +19,27 @@ export function createAuth(serialized, persist) {
       const snapshot = encode();
       const hash = digest(snapshot);
       if (hash === persistedHash) return;
-      await persist(snapshot);
+      const current = JSON.parse(snapshot);
+      if (persistChanges && durable?.creds?.registered) {
+        const changes = { keys: {} };
+        if (JSON.stringify(current.creds) !== JSON.stringify(durable.creds)) changes.creds = current.creds;
+        const oldKeys = durable.keys || {};
+        for (const type of new Set([...Object.keys(oldKeys), ...Object.keys(current.keys)])) {
+          const before = oldKeys[type] || {}, after = current.keys[type] || {};
+          for (const id of new Set([...Object.keys(before), ...Object.keys(after)])) {
+            if (JSON.stringify(before[id]) !== JSON.stringify(after[id])) {
+              changes.keys[type] ||= {};
+              changes.keys[type][id] = Object.hasOwn(after, id) ? after[id] : null;
+            }
+          }
+        }
+        if (changes.creds || Object.keys(changes.keys).length) await persistChanges(changes);
+      } else {
+        await persist(snapshot);
+      }
       // Failed saves must remain retryable; acknowledge only durable state.
       persistedHash = hash;
+      durable = current.creds.registered ? current : null;
     });
     pending = write.catch(() => {});
     return write;
