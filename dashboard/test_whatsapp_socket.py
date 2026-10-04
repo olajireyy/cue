@@ -69,6 +69,29 @@ class SocketApiTests(TestCase):
         self.assertEqual(self.save(registered=False).status_code, 200)
         self.assertFalse(WhatsAppSocketSession.objects.exists())
 
+    def test_changed_credential_key_can_be_recovered_by_forgetting_session(self):
+        with override_settings(CUE_CREDENTIAL_KEY='original-key'):
+            self.save()
+            self.patch_state({'keys': {'session': {'key': 'saved-value'}}})
+        WhatsAppSocketSession.objects.create(user=self.other, encrypted_state='other-user-state')
+        with override_settings(CUE_CREDENTIAL_KEY='new-key'):
+            response = self.client.get(self.url, **self.headers)
+            self.assertEqual(response.status_code, 503)
+            self.assertEqual(response.json()['code'], 'session_unreadable')
+            self.assertTrue(linking.has_saved_whatsapp_session(self.user.pk))
+            with patch.object(linking, '_request_remote_logout', return_value=False), \
+                 patch.object(linking, '_stop'):
+                result = linking.link_session(self.user.pk, 'disconnect')
+            self.assertTrue(result['success'])
+            self.assertFalse(linking.has_saved_whatsapp_session(self.user.pk))
+            self.assertFalse(WhatsAppSocketRecord.objects.exists())
+            self.assertTrue(WhatsAppSocketSession.objects.filter(user=self.other).exists())
+            # A new worker gets a new token and starts without saved keys.
+            (self.path / 'socket.token').write_text('test-worker-token')
+            self.assertIsNone(self.client.get(self.url, **self.headers).json()['state'])
+            self.assertEqual(self.save().status_code, 200)
+            self.assertIsNotNone(self.client.get(self.url, **self.headers).json()['state'])
+
     def patch_state(self, data):
         return self.client.patch(self.url, json.dumps(data), content_type='application/json', **self.headers)
 

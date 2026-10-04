@@ -297,8 +297,9 @@ export const IntegrationsPage: React.FC = () => {
               {waStatus.has_saved && !waStatus.qr_image && !waLinking && (
                 <div className="relative rounded-2xl border border-emerald-300/20 bg-emerald-300/10 p-4">
                   <p className="text-sm font-bold text-emerald-100">Saved WhatsApp connection found</p>
-                  <p className="mt-1 hidden text-xs text-slate-300 sm:block">Restore it without scanning again.</p>
+                  <p className="mt-1 text-xs text-slate-300">Try restoring it. If you unlinked Cue on your phone or restoration fails, forget this connection and link again.</p>
                   <button type="button" onClick={() => { void restartWa(); }} disabled={waActionLoading || !!waPendingAction} className="mt-3 rounded-xl bg-emerald-300 px-4 py-2 text-sm font-bold text-emerald-950 disabled:opacity-50">Restore connection</button>
+                  <button type="button" onClick={() => { void disconnectWa(); }} disabled={waActionLoading || !!waPendingAction} className="ml-2 mt-3 rounded-xl bg-white/10 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Forget saved connection</button>
                 </div>
               )}
               <div className="relative flex gap-2 rounded-xl bg-white/10 p-1" role="tablist" aria-label="Linking method">

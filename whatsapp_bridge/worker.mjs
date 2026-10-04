@@ -5,6 +5,7 @@ import makeWASocket, { Browsers, DisconnectReason } from '@whiskeysockets/bailey
 import pino from 'pino';
 import QRCode from 'qrcode';
 import { createAuth, incomingMessage } from './session.mjs';
+import { persistenceError, initializationMessage } from './persistence.mjs';
 
 const [userId, directory] = process.argv.slice(2);
 if (!/^[1-9]\d*$/.test(userId || '') || !directory) throw new Error('Expected a user ID and session directory.');
@@ -43,8 +44,8 @@ async function api(method, data) {
         body: data === undefined ? undefined : JSON.stringify(data), signal: AbortSignal.timeout(10000),
       });
       if (!response.ok) {
-        if (response.status < 500) throw Object.assign(new Error(`Persistence rejected (${response.status})`), { permanent: true });
-        throw new Error(`Persistence unavailable (${response.status})`);
+        const body = await response.json().catch(() => null);
+        throw persistenceError(response.status, body);
       }
       return await response.json();
     } catch (error) {
@@ -203,10 +204,13 @@ process.on('SIGINT', () => finish('WhatsApp worker stopped.'));
 process.on('uncaughtException', () => finish('WhatsApp worker failed. Retry linking.', true));
 process.on('unhandledRejection', () => finish('WhatsApp worker failed. Retry linking.', true));
 status('initializing', 'Starting WhatsApp connection…');
+let startupStage = 'restore';
 try {
   const { state } = await api('GET');
+  startupStage = 'socket';
   auth = createAuth(state, state => api('PUT', { state }), changes => api('PATCH', changes));
   await open();
-} catch {
-  finish('Could not initialize WhatsApp. Check the database, Node dependencies, and service logs.', true);
+} catch (error) {
+  console.error(`[WHATSAPP SOCKET] initialization_failed stage=${startupStage} http_status=${Number(error?.status) || 'none'}`);
+  finish(initializationMessage(error, startupStage), true);
 }

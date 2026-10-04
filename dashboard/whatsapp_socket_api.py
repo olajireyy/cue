@@ -28,7 +28,8 @@ def socket_event(request, user_id):
         try:
             state = restore_state(user_id)
         except ValueError:
-            return JsonResponse({'error': 'Cannot restore keys. Check CUE_CREDENTIAL_KEY.'}, status=503)
+            return JsonResponse({'error': 'Cannot restore saved WhatsApp keys.',
+                                 'code': 'session_unreadable'}, status=503)
         return JsonResponse({'state': state})
     if request.method == 'DELETE':
         WhatsAppSocketSession.objects.filter(user_id=user_id).delete()
