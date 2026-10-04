@@ -101,6 +101,51 @@ class OnboardingTests(TestCase):
         self.assertEqual(prefs.ignore_keywords, '')
         self.assertTrue(prefs.rules_reviewed)
 
+    def test_detection_only_save_preserves_alarm_preferences(self):
+        user = self.register()
+        prefs = UserPreference.objects.get(user=user)
+        prefs.reminder_minutes_before = 60
+        prefs.auto_alarm = True
+        prefs.sound_enabled = False
+        prefs.default_reminder_tier = 'custom'
+        prefs.default_custom_advance = '2_days'
+        prefs.default_custom_same_day = '5_hours'
+        prefs.save()
+        response = self.client.post('/api/rules/', {
+            'trigger_keywords': 'seminar', 'ignore_keywords': 'promo',
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        prefs.refresh_from_db()
+        self.assertEqual(prefs.trigger_keywords, 'seminar')
+        self.assertEqual(prefs.reminder_minutes_before, 60)
+        self.assertTrue(prefs.auto_alarm)
+        self.assertFalse(prefs.sound_enabled)
+        self.assertEqual(prefs.default_reminder_tier, 'custom')
+        self.assertEqual(prefs.default_custom_advance, '2_days')
+        self.assertEqual(prefs.default_custom_same_day, '5_hours')
+
+    def test_settings_only_save_preserves_words_and_does_not_complete_rules_review(self):
+        user = self.register()
+        prefs = UserPreference.objects.get(user=user)
+        prefs.trigger_keywords = 'lecture'
+        prefs.ignore_keywords = 'advert'
+        prefs.save()
+        response = self.client.post('/api/rules/', {
+            'auto_alarm': True, 'sound_enabled': False,
+            'default_reminder_tier': 'custom', 'default_custom_advance': 'daily',
+            'default_custom_same_day': 'none', 'reminder_minutes_before': 30,
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        prefs.refresh_from_db()
+        self.assertEqual((prefs.trigger_keywords, prefs.ignore_keywords), ('lecture', 'advert'))
+        self.assertFalse(prefs.rules_reviewed)
+        self.assertTrue(prefs.auto_alarm)
+        self.assertFalse(prefs.sound_enabled)
+        self.assertEqual(prefs.default_reminder_tier, 'custom')
+        self.assertEqual(prefs.default_custom_advance, 'daily')
+        self.assertEqual(prefs.default_custom_same_day, 'none')
+        self.assertEqual(prefs.reminder_minutes_before, 30)
+
     def test_setup_requires_authentication_post_and_valid_action(self):
         self.assertEqual(self.action('manual').status_code, 401)
         self.register()

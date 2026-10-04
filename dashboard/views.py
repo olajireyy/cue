@@ -2089,12 +2089,12 @@ def api_rules_view(request):
         data = _get_request_json(request)
         trigger_raw = data.get('trigger_keywords', '').strip()
         ignore_raw = data.get('ignore_keywords', '').strip()
-        reminder = data.get('reminder_minutes') or data.get('reminder_minutes_before', '15')
+        reminder = data.get('reminder_minutes') or data.get('reminder_minutes_before', pref.reminder_minutes_before)
         default_tier = data.get('default_reminder_tier') or data.get('reminder_tier')
         default_advance = data.get('default_custom_advance') or data.get('custom_advance_interval')
         default_same_day = data.get('default_custom_same_day') or data.get('custom_same_day_interval')
-        auto_alarm = data.get('auto_alarm') in ['on', 'true', True]
-        sound_enabled = data.get('sound_enabled', True) in ['on', 'true', True]
+        auto_alarm = data.get('auto_alarm', pref.auto_alarm) in ['on', 'true', True]
+        sound_enabled = data.get('sound_enabled', pref.sound_enabled) in ['on', 'true', True]
         alarm_sound = data.get('alarm_sound', pref.alarm_sound if pref else 'morning')
         snooze_minutes = data.get('snooze_minutes', pref.snooze_minutes if pref else 5)
         repeat_chime = data.get('repeat_chime', pref.repeat_chime if pref else True)
@@ -2127,7 +2127,8 @@ def api_rules_view(request):
             pref.snooze_minutes = int(snooze_minutes)
             pref.repeat_chime = repeat_chime
             pref.immersive_alarm = immersive_alarm
-            pref.rules_reviewed = True
+            if 'trigger_keywords' in data or 'ignore_keywords' in data:
+                pref.rules_reviewed = True
             pref.save()
 
         return JsonResponse({

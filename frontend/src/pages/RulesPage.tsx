@@ -1,17 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  Sparkles,
-  Save,
-  Bell,
-  Volume2,
-  ShieldAlert,
-  Check,
-  Zap,
-  Clock,
-  Sliders,
-  ShieldCheck,
-} from 'lucide-react';
+import { Sparkles, Save } from 'lucide-react';
 import { api } from '../services/api';
 import { UserPreferences } from '../types';
 import { useToast } from '../hooks/useToast';
@@ -24,15 +13,9 @@ export const RulesPage: React.FC = () => {
   const needsSetup = user?.onboarding_completed === false;
   const [error, setError] = useState('');
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [prefs, setPrefs] = useState<UserPreferences>({
+  const [prefs, setPrefs] = useState<Pick<UserPreferences, 'trigger_keywords' | 'ignore_keywords'>>({
     trigger_keywords: '',
     ignore_keywords: '',
-    reminder_minutes_before: 15,
-    default_reminder_tier: 'standard',
-    default_custom_advance: 'weekly',
-    default_custom_same_day: '2_hours',
-    auto_alarm: false,
-    sound_enabled: true,
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -45,10 +28,8 @@ export const RulesPage: React.FC = () => {
       .getRules()
       .then((data) => {
         setPrefs({
-          ...data,
-          default_reminder_tier: data.default_reminder_tier || 'standard',
-          default_custom_advance: data.default_custom_advance || 'weekly',
-          default_custom_same_day: data.default_custom_same_day || '2_hours',
+          trigger_keywords: data.trigger_keywords,
+          ignore_keywords: data.ignore_keywords,
         });
         setLoading(false);
       })
@@ -61,7 +42,6 @@ export const RulesPage: React.FC = () => {
     setSaving(true);
     try {
       const res = await api.updateRules(prefs);
-      window.dispatchEvent(new Event('cue:alarm-preferences-changed'));
       showToast(res.message || 'Detection rules saved successfully!', 'success');
       if (needsSetup) {
         await refreshAuth();
@@ -83,7 +63,7 @@ export const RulesPage: React.FC = () => {
       <PageHeader
         eyebrow="Cue intelligence"
         title="Detection rules"
-        description="Choose what Cue detects and when it reminds you."
+        description="Choose which words Cue detects and which it ignores."
         icon={Sparkles}
         tone="plum"
       />
@@ -146,207 +126,6 @@ export const RulesPage: React.FC = () => {
             placeholder="forwarded, out of office, auto-reply, unsubscribe, promo..."
             className="w-full bg-white text-slate-800 text-xs p-3.5 rounded-xl border border-rose-200 focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10 outline-none transition-all font-mono"
           />
-        </section>
-
-        {/* Reminder Options */}
-        <section className="space-y-5 rounded-2xl bg-white p-4 shadow-sm sm:p-6">
-          <h2 className="text-base font-bold text-slate-900 pb-2 border-b border-slate-100">
-            Reminders
-          </h2>
-
-          {/* Default reminder profile selection */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                  <Bell className="w-4 h-4 text-teal-600" />
-                  <span>Reminder pattern</span>
-                </div>
-                <div className="hidden text-xs text-slate-500 sm:block">Used for new events.</div>
-              </div>
-              <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 flex items-center gap-1">
-                <ShieldCheck className="w-3 h-3" />
-                30m alarm included
-              </span>
-            </div>
-
-            {/* 3 Presets + Custom Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {/* Standard (Default) */}
-              <button
-                type="button"
-                onClick={() => setPrefs({ ...prefs, default_reminder_tier: 'standard' })}
-                className={`p-3 rounded-xl border text-left transition-all ${
-                  (prefs.default_reminder_tier || 'standard') === 'standard'
-                    ? 'bg-teal-50 border-teal-500 ring-2 ring-teal-500/20 text-teal-950'
-                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <div className="text-xs font-bold flex items-center gap-1">
-                    <Sparkles className="w-3.5 h-3.5 text-teal-600" />
-                    <span>Standard</span>
-                  </div>
-                  {(prefs.default_reminder_tier || 'standard') === 'standard' && (
-                    <Check className="w-3.5 h-3.5 text-teal-600" />
-                  )}
-                </div>
-                <div className="text-[11px] text-slate-500 mt-1">
-                  7d, 3d, 1d, 2h + 30m before meeting
-                </div>
-              </button>
-
-              {/* Intensive (High Urgency) */}
-              <button
-                type="button"
-                onClick={() => setPrefs({ ...prefs, default_reminder_tier: 'intensive' })}
-                className={`p-3 rounded-xl border text-left transition-all ${
-                  prefs.default_reminder_tier === 'intensive'
-                    ? 'bg-amber-50 border-amber-500 ring-2 ring-amber-500/20 text-amber-950'
-                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <div className="text-xs font-bold flex items-center gap-1">
-                    <Zap className="w-3.5 h-3.5 text-amber-600" />
-                    <span>Frequent</span>
-                  </div>
-                  {prefs.default_reminder_tier === 'intensive' && (
-                    <Check className="w-3.5 h-3.5 text-amber-600" />
-                  )}
-                </div>
-                <div className="text-[11px] text-slate-500 mt-1">
-                  30d, 14d, 7d, 3d, 1d, 6h, 3h, 1h + 30m before
-                </div>
-              </button>
-
-              {/* Gentle (Low Urgency) */}
-              <button
-                type="button"
-                onClick={() => setPrefs({ ...prefs, default_reminder_tier: 'gentle' })}
-                className={`p-3 rounded-xl border text-left transition-all ${
-                  prefs.default_reminder_tier === 'gentle'
-                    ? 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-500/20 text-emerald-950'
-                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <div className="text-xs font-bold flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Gentle</span>
-                  </div>
-                  {prefs.default_reminder_tier === 'gentle' && (
-                    <Check className="w-3.5 h-3.5 text-emerald-600" />
-                  )}
-                </div>
-                <div className="text-[11px] text-slate-500 mt-1">
-                  1 day (24h) + 30m before meeting
-                </div>
-              </button>
-
-              {/* Custom Cadence */}
-              <button
-                type="button"
-                onClick={() => setPrefs({ ...prefs, default_reminder_tier: 'custom' })}
-                className={`p-3 rounded-xl border text-left transition-all ${
-                  prefs.default_reminder_tier === 'custom'
-                    ? 'bg-indigo-50 border-indigo-500 ring-2 ring-indigo-500/20 text-indigo-950'
-                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <div className="text-xs font-bold flex items-center gap-1">
-                    <Sliders className="w-3.5 h-3.5 text-indigo-600" />
-                    <span>Custom</span>
-                  </div>
-                  {prefs.default_reminder_tier === 'custom' && (
-                    <Check className="w-3.5 h-3.5 text-indigo-600" />
-                  )}
-                </div>
-                <div className="text-[11px] text-slate-500 mt-1">
-                  Custom recurring intervals + 30m alert
-                </div>
-              </button>
-            </div>
-
-            {/* Custom dropdowns */}
-            {prefs.default_reminder_tier === 'custom' && (
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-600 mb-1">
-                    Advance Cadence (Days Before)
-                  </label>
-                  <select
-                    value={prefs.default_custom_advance || 'weekly'}
-                    onChange={(e) => setPrefs({ ...prefs, default_custom_advance: e.target.value })}
-                    className="w-full bg-white text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                  >
-                    <option value="daily">Every day to the event</option>
-                    <option value="2_days">Every 2 days to the event</option>
-                    <option value="weekly">Every week (7 days)</option>
-                    <option value="2_weeks">Every 2 weeks (14 days)</option>
-                    <option value="monthly">Every month (30 days)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-600 mb-1">
-                    Same-Day Cadence (Hours Before)
-                  </label>
-                  <select
-                    value={prefs.default_custom_same_day || '2_hours'}
-                    onChange={(e) => setPrefs({ ...prefs, default_custom_same_day: e.target.value })}
-                    className="w-full bg-white text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                  >
-                    <option value="1_hour">Every 1 hour</option>
-                    <option value="2_hours">Every 2 hours</option>
-                    <option value="5_hours">Every 5 hours</option>
-                    <option value="none">No same-day hourly alert</option>
-                  </select>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Auto-alarm mode toggle */}
-          <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-100">
-            <div>
-              <div className="text-sm font-bold text-slate-900">
-                Auto-confirm
-              </div>
-              <div className="hidden text-xs text-slate-500 sm:block">Schedule detected events immediately.</div>
-            </div>
-
-            <label className="relative inline-flex items-center cursor-pointer flex-shrink-0">
-              <input
-                type="checkbox"
-                checked={prefs.auto_alarm}
-                onChange={(e) => setPrefs({ ...prefs, auto_alarm: e.target.checked })}
-                className="sr-only peer"
-              />
-              <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-teal-600"></div>
-            </label>
-          </div>
-
-          {/* Sound enabled toggle */}
-          <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-100">
-            <div>
-              <div className="text-sm font-bold text-slate-900">
-                Alarm sound
-              </div>
-              <div className="hidden text-xs text-slate-500 sm:block">Play a sound when due.</div>
-            </div>
-
-            <label className="relative inline-flex items-center cursor-pointer flex-shrink-0">
-              <input
-                type="checkbox"
-                checked={prefs.sound_enabled}
-                onChange={(e) => setPrefs({ ...prefs, sound_enabled: e.target.checked })}
-                className="sr-only peer"
-              />
-              <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-teal-600"></div>
-            </label>
-          </div>
         </section>
 
         {/* Submit */}
