@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../services/api';
+import { pushStep, pushFailureMessage } from '../services/pushSetup';
 
 export type PushStatus = 'loading' | 'unsupported' | 'available' | 'enabled' | 'denied' | 'error';
 export type PushEnableResult = { enabled: boolean; message?: string };
@@ -15,7 +16,7 @@ function applicationServerKey(value: string) {
 }
 
 function browserSupportsPush() {
-  return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  return window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 }
 
 function matchesKey(subscription: PushSubscription, publicKey: string) {
@@ -36,11 +37,11 @@ export function usePushNotifications() {
     && !(navigator as Navigator & { standalone?: boolean }).standalone;
 
   const getRegistration = useCallback(async () => {
-    const registration = await navigator.serviceWorker.register('/sw.js', {
+    const registration = await pushStep(navigator.serviceWorker.register('/sw.js', {
       scope: '/', updateViaCache: 'none',
-    });
-    // navigator.serviceWorker.ready can briefly resolve to the registration
-    // that was just unregistered. Wait on the newly returned registration.
+    }), 'Notification worker registration');
+    // Wait for this registration to activate rather than waiting indefinitely
+    // on navigator.serviceWorker.ready.
     const deadline = Date.now() + 15_000;
     while (!registration.active && Date.now() < deadline) {
       await new Promise((resolve) => window.setTimeout(resolve, 100));
@@ -54,21 +55,10 @@ export function usePushNotifications() {
       userVisibleOnly: true,
       applicationServerKey: applicationServerKey(publicKey),
     };
-    let registration = await getRegistration();
-    try {
-      return await registration.pushManager.subscribe(options);
-    } catch (error) {
-      // Chromium can retain broken push-provider state after a key change or
-      // interrupted registration. Rebuild this origin's worker once before
-      // surfacing the provider error to the user.
-      if (!(error instanceof Error) || !/push service error/i.test(error.message)) throw error;
-      const stale = await registration.pushManager.getSubscription();
-      await stale?.unsubscribe().catch(() => false);
-      await registration.unregister();
-      await new Promise((resolve) => window.setTimeout(resolve, 500));
-      registration = await getRegistration();
-      return registration.pushManager.subscribe(options);
-    }
+    const registration = await getRegistration();
+    // Do not unregister the worker on provider errors: that also disrupts
+    // working subscriptions and cannot repair browser-level push settings.
+    return pushStep(registration.pushManager.subscribe(options), 'Push registration');
   }, [getRegistration]);
 
   useEffect(() => {
@@ -79,7 +69,7 @@ export function usePushNotifications() {
           setStatus('unsupported');
           setMessage(needsInstall ? 'On iPhone or iPad, add Cue to your Home Screen, open it from its icon, then enable push. Requires iOS 16.4 or later.'
             : !window.isSecureContext ? 'Open Cue using its HTTPS address to enable notifications.'
-              : 'This browser does not support push. Open Cue in a browser that supports notifications.');
+              : 'Background notifications are unavailable in this browser or browsing mode. You can still use Cue and receive in-app reminders while it is open.');
         }
         return;
       }
@@ -91,17 +81,17 @@ export function usePushNotifications() {
         return;
       }
       try {
-        const config = await api.getPushConfig();
+        const config = await pushStep(api.getPushConfig(), 'Loading notification configuration');
         if (!config.supported || !config.public_key) throw new Error('Push notifications are not configured on the server yet.');
         const registration = await getRegistration();
-        let subscription = await registration.pushManager.getSubscription();
+        let subscription = await pushStep(registration.pushManager.getSubscription(), 'Checking browser subscription');
         if (subscription && !matchesKey(subscription, config.public_key)) {
-          await api.removePushSubscription(subscription.endpoint);
-          await subscription.unsubscribe();
+          await pushStep(api.removePushSubscription(subscription.endpoint), 'Removing saved subscription');
+          await pushStep(subscription.unsubscribe(), 'Removing browser subscription');
           subscription = null;
         }
         if (subscription) {
-          await api.savePushSubscription(subscription.toJSON());
+          await pushStep(api.savePushSubscription(subscription.toJSON()), 'Saving notification subscription');
           localStorage.setItem('cue_push_enabled', 'true');
         }
         else localStorage.removeItem('cue_push_enabled');
@@ -110,7 +100,7 @@ export function usePushNotifications() {
         localStorage.removeItem('cue_push_enabled');
         if (active) {
           setStatus('error');
-          setMessage(error instanceof Error ? error.message : 'Could not check notification setup.');
+          setMessage(pushFailureMessage(error));
         }
       }
     };
@@ -119,14 +109,19 @@ export function usePushNotifications() {
   }, [getRegistration, needsInstall]);
 
   const enable = useCallback(async () => {
-    if (!browserSupportsPush()) {
+    if (!browserSupportsPush() || needsInstall) {
       setStatus('unsupported');
-      return { enabled: false, message: 'This browser does not support background push notifications.' };
+      const message = !window.isSecureContext ? 'Open Cue using its HTTPS address to enable notifications.'
+        : needsInstall ? 'Add Cue to your Home Screen and open it from its icon before enabling background notifications.'
+          : 'Background notifications are unavailable in this browser or browsing mode. In-app reminders remain available while Cue is open.';
+      setMessage(message);
+      return { enabled: false, message };
     }
     setBusy(true);
     setMessage('');
     try {
-      const permission = await Notification.requestPermission();
+      setMessage('Allow notifications in the browser prompt. If no prompt appears, check the permission icon beside the address bar.');
+      const permission = await pushStep(Notification.requestPermission(), 'Waiting for notification permission', 30_000);
       if (permission !== 'granted') {
         setStatus(permission === 'denied' ? 'denied' : 'available');
         const message = permission === 'denied'
@@ -138,45 +133,41 @@ export function usePushNotifications() {
           message,
         };
       }
-      const config = await api.getPushConfig();
+      setMessage('Setting up background notifications…');
+      const config = await pushStep(api.getPushConfig(), 'Loading notification configuration');
       if (!config.supported || !config.public_key) throw new Error('Push notifications are not configured on the server yet.');
       const registration = await getRegistration();
-      let existing = await registration.pushManager.getSubscription();
+      let existing = await pushStep(registration.pushManager.getSubscription(), 'Checking browser subscription');
       if (existing && !matchesKey(existing, config.public_key)) {
-        await api.removePushSubscription(existing.endpoint);
-        await existing.unsubscribe();
+        await pushStep(api.removePushSubscription(existing.endpoint), 'Removing saved subscription');
+        await pushStep(existing.unsubscribe(), 'Removing browser subscription');
         existing = null;
       }
       const subscription = existing || await subscribe(config.public_key);
-      await api.savePushSubscription(subscription.toJSON());
+      await pushStep(api.savePushSubscription(subscription.toJSON()), 'Saving notification subscription');
       localStorage.setItem('cue_push_enabled', 'true');
       setStatus('enabled');
+      setMessage('');
       return { enabled: true };
     } catch (error) {
       setStatus('error');
-      const message = !window.isSecureContext
-        ? 'Open Cue using its HTTPS address to enable notifications.'
-        : error instanceof Error && /push service error/i.test(error.message)
-          ? 'Chrome’s Google push service rejected registration after Cue reset and retried it. Try Cue in a new Chrome profile. If that works, this Chrome profile’s push storage or policy is the problem.'
-          : error instanceof Error && error.message
-            ? `Push setup failed: ${error.message}`
-          : 'Push setup failed in this browser.';
+      const message = pushFailureMessage(error);
       setMessage(message);
       return { enabled: false, message };
     } finally {
       setBusy(false);
     }
-  }, [getRegistration, subscribe]);
+  }, [getRegistration, subscribe, needsInstall]);
 
   const disable = useCallback(async () => {
     if (!browserSupportsPush()) return;
     setBusy(true);
     try {
       const registration = await getRegistration();
-      const subscription = await registration.pushManager.getSubscription();
+      const subscription = await pushStep(registration.pushManager.getSubscription(), 'Checking browser subscription');
       if (subscription) {
-        await api.removePushSubscription(subscription.endpoint);
-        await subscription.unsubscribe();
+        await pushStep(api.removePushSubscription(subscription.endpoint), 'Removing saved subscription');
+        await pushStep(subscription.unsubscribe(), 'Removing browser subscription');
       }
       localStorage.removeItem('cue_push_enabled');
       setStatus('available');
@@ -190,9 +181,9 @@ export function usePushNotifications() {
     setBusy(true);
     try {
       const registration = await getRegistration();
-      const subscription = await registration.pushManager.getSubscription();
+      const subscription = await pushStep(registration.pushManager.getSubscription(), 'Checking browser subscription');
       if (!subscription) throw new Error('Enable push on this device first.');
-      await api.testPush(subscription.endpoint);
+      await pushStep(api.testPush(subscription.endpoint), 'Sending test notification');
     } finally {
       setBusy(false);
     }
