@@ -488,17 +488,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
               <div><div className="text-sm font-bold text-slate-900">Device alarms</div><div className="hidden text-xs text-slate-500 sm:block">Ring even when Cue is closed.</div>{nativeStatus.enabled && !nativeStatus.exact && <div className="mt-1 text-xs text-amber-700">Precise timing is off.</div>}</div>
               <div className="flex shrink-0 flex-wrap gap-2"><button type="button" onClick={async () => { const enabled = await enableNativeAlarms(); setNativeStatus(await nativeAlarmStatus()); showToast(enabled ? 'Device alarms enabled.' : 'Device notification permission was not granted.', enabled ? 'success' : 'warning'); }} className="rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-black text-white">{nativeStatus.enabled ? 'Resync alarms' : 'Enable device alarms'}</button>{nativeStatus.enabled && !nativeStatus.exact && <button type="button" onClick={async () => { await requestExactNativeAlarms(); setNativeStatus(await nativeAlarmStatus()); }} className="rounded-xl bg-amber-200 px-4 py-2.5 text-xs font-black text-amber-950">Enable precise timing</button>}{nativeStatus.enabled && isAndroidNativeApp && !nativeStatus.fullScreen && <button type="button" onClick={async () => { await requestFullScreenNativeAlarms(); showToast('Allow full-screen alarms for Cue, then return to the app.', 'info'); }} className="rounded-xl bg-amber-200 px-4 py-2.5 text-xs font-black text-amber-950">Enable lock-screen alarms</button>}</div>
             </div> :
-            <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between">
-              <div>
+            <div className="grid min-w-0 gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-center">
+              <div className="min-w-0">
                 <div className="text-sm font-bold text-slate-900">Background push reminders</div>
                 <div className="hidden text-xs text-slate-500 sm:block">Get reminders when Cue is closed.</div>
                 {push.status === 'enabled' && pwa.isAndroid && <p className="mt-2 text-xs text-teal-800">Enable alert banners in your device’s notification settings.</p>}
                 {push.message && <p role="status" className="mt-2 text-xs text-amber-800">{push.message}</p>}
               </div>
-              <div className="flex shrink-0 flex-wrap gap-2 sm:max-w-56">
+              <div className="flex flex-wrap gap-2 xl:min-w-80">
               <button
                 type="button"
-                disabled={push.busy || push.status === 'loading' || push.status === 'unsupported' || push.status === 'denied'}
+                disabled={push.busy || push.status === 'loading' || push.status === 'unsupported'}
                 onClick={async () => {
                   try {
                     if (push.status === 'enabled') {
@@ -512,10 +512,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
                     showToast(error instanceof Error ? error.message : 'Could not update push reminders.', 'warning');
                   }
                 }}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-black text-white transition hover:bg-teal-700 disabled:opacity-50"
+                className="inline-flex min-h-11 flex-1 basis-36 items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-center text-xs font-black text-white transition hover:bg-teal-700 disabled:opacity-50"
               >
                 {push.busy && <Loader2 className="h-4 w-4 animate-spin" />}
-                {push.status === 'loading' ? 'Checking…' : push.status === 'enabled' ? 'Disable push' : push.status === 'denied' ? 'Blocked in browser' : push.needsInstall ? 'Add to Home Screen first' : 'Enable push'}
+                {push.status === 'loading' ? 'Checking…' : push.status === 'enabled' ? 'Disable push' : push.needsInstall ? 'Add to Home Screen first' : 'Enable push'}
               </button>
               {push.status === 'enabled' && <button type="button" disabled={push.busy}
                 onClick={async () => {
@@ -526,7 +526,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
                     showToast(error instanceof Error ? error.message : 'The test notification failed.', 'warning');
                   }
                 }}
-                className="rounded-xl border border-teal-600 px-4 py-2.5 text-xs font-black text-teal-700 disabled:opacity-50"
+                className="inline-flex min-h-11 flex-1 basis-36 items-center justify-center rounded-xl border border-teal-600 px-4 py-2.5 text-center text-xs font-black text-teal-700 disabled:opacity-50"
               >Test notification</button>}
               </div>
             </div>

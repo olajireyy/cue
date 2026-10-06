@@ -29,8 +29,9 @@ function setup(overrides = {}) {
     clearTimeout: (id) => timers.delete(id) };
   if (overrides.unsupported) delete window.PushManager;
   const navigator = { userAgent: 'Edg/140', serviceWorker: { register: async () => registration }, ...overrides.navigator };
+  const notification = { permission: overrides.permissionState || 'default', requestPermission: overrides.permission || (async () => 'granted') };
   const context = { window, navigator, Error, Promise, Uint8Array, atob,
-    Notification: { permission: 'default', requestPermission: overrides.permission || (async () => 'granted') },
+    Notification: notification,
     localStorage: { setItem: (k, v) => stored.set(k, v), removeItem: (k) => stored.delete(k) } };
   function load(path, require = () => {}) {
     const exports = {};
@@ -49,7 +50,7 @@ function setup(overrides = {}) {
     if (name.endsWith('/api')) return { api };
     return helpers;
   }).usePushNotifications();
-  return { hook, state, effects, helpers, stored, timers, timeout: () => [...timers.values()].forEach((fn) => fn()) };
+  return { hook, state, effects, helpers, stored, timers, notification, timeout: () => [...timers.values()].forEach((fn) => fn()) };
 }
 
 for (const stage of ['permission', 'config', 'subscribe', 'save']) {
@@ -87,11 +88,11 @@ test('late permission after timeout cannot continue registration', async () => {
   assert.equal(h.state[0], 'error');
 });
 
-test('provider failure gives browser-neutral guidance without resetting the worker', async () => {
+test('provider failure names the optional push setting without assuming a browser', async () => {
   const h = setup({ navigator: { brave: {} }, subscribe: async () => { throw new Error('Registration failed - push service error'); } });
   const result = await h.hook.enable();
-  assert.match(result.message, /background push messaging/);
-  assert.doesNotMatch(result.message, /Chrome|Brave|Edge|profile/);
+  assert.match(result.message, /Use Google services for push messaging/);
+  assert.doesNotMatch(result.message, /Chrome|Edge|profile/);
   assert.equal(h.state[1], false);
 });
 
@@ -112,7 +113,7 @@ test('denied permission does not attempt registration', async () => {
 
 test('standard permission and capability errors have actionable messages', () => {
   const h = setup();
-  assert.match(h.helpers.pushFailureMessage(Object.assign(new Error('Denied'), { name: 'NotAllowedError' })), /notification permissions/);
+  assert.match(h.helpers.pushFailureMessage(Object.assign(new Error('Denied'), { name: 'NotAllowedError' })), /permissions.*Notifications.*Allow/);
   assert.match(h.helpers.pushFailureMessage(Object.assign(new Error('Unavailable'), { name: 'NotSupportedError' })), /in-app reminders/);
 });
 
@@ -124,4 +125,29 @@ test('successful setup clears progress and marks enabled only after saving', asy
   assert.equal(h.state[2], '');
   await flush();
   assert.equal(h.timers.size, 0);
+});
+
+
+test('manually granting permission after denial can enable push without another prompt', async () => {
+  const h = setup({ permissionState: 'denied', permission: () => { throw new Error('Must not prompt'); } });
+  assert.equal((await h.hook.enable()).enabled, false);
+  h.notification.permission = 'granted';
+  assert.equal((await h.hook.enable()).enabled, true);
+  assert.equal(h.state[0], 'enabled');
+});
+
+test('permission timeout explains manual site controls and retry', () => {
+  const h = setup();
+  assert.match(h.helpers.pushFailureMessage(new Error('Waiting for notification permission timed out')), /permissions.*Notifications.*Allow.*Enable push/);
+});
+
+test('push guidance is identical regardless of browser identity', () => {
+  const h = setup();
+  const message = h.helpers.pushFailureMessage(new Error('push service error'));
+  assert.match(message, /If your browser has/);
+  assert.doesNotMatch(message, /Brave|Chrome|Edge|Firefox|Safari/);
+  for (const identity of [{ brave: {} }, { userAgent: 'Firefox/140' }, { userAgent: 'Version/18 Safari/605' }, { userAgent: '' }]) {
+    const other = setup({ navigator: identity });
+    assert.equal(other.helpers.pushFailureMessage(new Error('push service error')), message);
+  }
 });

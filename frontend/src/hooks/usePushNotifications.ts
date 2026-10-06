@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../services/api';
-import { pushStep, pushFailureMessage } from '../services/pushSetup';
+import { pushStep, pushFailureMessage, pushPermissionHelp } from '../services/pushSetup';
 
 export type PushStatus = 'loading' | 'unsupported' | 'available' | 'enabled' | 'denied' | 'error';
 export type PushEnableResult = { enabled: boolean; message?: string };
@@ -76,7 +76,7 @@ export function usePushNotifications() {
       if (Notification.permission === 'denied') {
         if (active) {
           setStatus('denied');
-          setMessage('Notifications are blocked. Allow notifications for Cue in your browser or device settings, then reload.');
+          setMessage(`Notifications are blocked. ${pushPermissionHelp()}`);
         }
         return;
       }
@@ -120,13 +120,15 @@ export function usePushNotifications() {
     setBusy(true);
     setMessage('');
     try {
-      setMessage('Allow notifications in the browser prompt. If no prompt appears, check the permission icon beside the address bar.');
-      const permission = await pushStep(Notification.requestPermission(), 'Waiting for notification permission', 30_000);
+      setMessage(`Allow notifications in the browser prompt. ${pushPermissionHelp()}`);
+      const permission = Notification.permission === 'default'
+        ? await pushStep(Notification.requestPermission(), 'Waiting for notification permission', 30_000)
+        : Notification.permission;
       if (permission !== 'granted') {
         setStatus(permission === 'denied' ? 'denied' : 'available');
         const message = permission === 'denied'
-          ? 'Notifications are blocked. Allow notifications for Cue in your browser or device settings, then reload.'
-          : 'Notification permission was not granted.';
+          ? `Notifications are blocked. ${pushPermissionHelp()}`
+          : pushPermissionHelp();
         setMessage(message);
         return {
           enabled: false,
