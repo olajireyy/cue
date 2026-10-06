@@ -7,6 +7,8 @@ export interface KeywordTheme {
 }
 
 export interface Meeting {
+  is_completed?: boolean;
+  remind_at_display?: string;
   id: number;
   title: string;
   starts_at: string;
@@ -201,6 +203,8 @@ export interface UserProfile {
 }
 
 export interface TimelineItem {
+  alarm_status?: string;
+  remind_at?: string | null;
   id: number;
   title: string;
   time_str: string;

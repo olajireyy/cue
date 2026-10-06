@@ -125,8 +125,11 @@ export const SchedulePage: React.FC = () => {
   const [reachedEnd, setReachedEnd] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fetchingRef = useRef(false);
+  const generation = useRef(0);
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeTab, setActiveTab] = useState<'all' | 'today' | 'upcoming' | 'past'>('all');
+  const [activeTab, setActiveTab] = useState<'active' | 'today' | 'completed'>('active');
+  const section = activeTab === 'completed' ? 'completed' : 'active';
+  const sectionRef = useRef(section); sectionRef.current = section;
   const [nowMs, setNowMs] = useState(Date.now());
 
   // Modals state
@@ -151,34 +154,36 @@ export const SchedulePage: React.FC = () => {
   const loadSchedule = (isInitial = false) => {
     if (fetchingRef.current) return;
     fetchingRef.current = true;
+    const requestedSection = section;
+    const requestGeneration = generation.current;
     api
-      .getUpcoming()
+      .getUpcoming(undefined, requestedSection)
       .then((res) => {
+        if (sectionRef.current !== requestedSection || requestGeneration !== generation.current) return;
         const incoming = res.meetings || [];
+        setReachedEnd(!res.has_more);
         setSelectedDetailsMeeting((current) => current ? incoming.find((meeting) => meeting.id === current.id) || current : null);
-        setMeetings((current) => {
-          if (!incoming.length) return res.count === 0 ? [] : current;
-          const seen = new Set(incoming.map((meeting) => meeting.id));
-          const last = incoming[incoming.length - 1];
-          return [...incoming, ...current.filter((meeting) => !seen.has(meeting.id) && (meeting.starts_at > last.starts_at || (meeting.starts_at === last.starts_at && meeting.id > last.id)))];
-        });
+        setMeetings(incoming);
         setTotal(res.count);
         setError(null);
         if (isInitial) setLoading(false);
       })
       .catch((err) => {
+        if (requestGeneration !== generation.current) return;
         setError(err instanceof Error ? err.message : 'Could not load the schedule.');
         if (isInitial) setLoading(false);
       })
-      .finally(() => { fetchingRef.current = false; });
+      .finally(() => { if (requestGeneration === generation.current) fetchingRef.current = false; });
   };
 
   const loadMore = async () => {
     if (fetchingRef.current || loadingMore || reachedEnd || meetings.length >= total) return;
     fetchingRef.current = true;
     setLoadingMore(true);
+    const requestGeneration = generation.current;
     try {
-      const res = await api.getUpcoming(meetings[meetings.length - 1]);
+      const res = await api.getUpcoming(meetings[meetings.length - 1], section);
+      if (requestGeneration !== generation.current) return;
       setMeetings((current) => {
         const seen = new Set(current.map((meeting) => meeting.id));
         return [...current, ...res.meetings.filter((meeting) => !seen.has(meeting.id))];
@@ -187,25 +192,30 @@ export const SchedulePage: React.FC = () => {
       setReachedEnd(!res.has_more);
       setError(null);
     } catch (err) {
+      if (requestGeneration !== generation.current) return;
       setError(err instanceof Error ? err.message : 'Could not load more events.');
     } finally {
-      setLoadingMore(false);
-      fetchingRef.current = false;
+      if (requestGeneration === generation.current) { setLoadingMore(false); fetchingRef.current = false; }
     }
   };
 
   useEffect(() => {
+    generation.current++;
+    setMeetings([]); setLoading(true); setLoadingMore(false); setReachedEnd(false);
+    fetchingRef.current = false;
     loadSchedule(true);
     const stopPolling = pollWhileVisible(() => loadSchedule(false), 60000);
     const refresh = () => loadSchedule(false);
     window.addEventListener('cue:device-alarms-synced', refresh);
+    window.addEventListener('cue:counts-changed', refresh);
     const clockInterval = setInterval(() => setNowMs(Date.now()), 10000);
     return () => {
       stopPolling();
       window.removeEventListener('cue:device-alarms-synced', refresh);
+      window.removeEventListener('cue:counts-changed', refresh);
       clearInterval(clockInterval);
     };
-  }, []);
+  }, [section]);
 
   // Filtered list
   const filteredMeetings = useMemo(() => {
@@ -223,17 +233,19 @@ export const SchedulePage: React.FC = () => {
       }
 
       const mDate = m.starts_at ? new Date(m.starts_at) : null;
-      if (!mDate) return activeTab === 'all';
+      if (!mDate) return activeTab === 'active';
+      const completed = ['dismissed', 'missed'].includes(m.alarm_status || '') || (m.alarm_status !== 'snoozed' && !!m.is_completed);
+      if (completed !== (activeTab === 'completed')) return false;
 
       if (activeTab === 'today') {
         return mDate.toDateString() === todayStr;
-      } else if (activeTab === 'upcoming') {
-        return mDate.getTime() >= now.getTime();
-      } else if (activeTab === 'past') {
-        return mDate.getTime() < now.getTime();
       }
 
       return true;
+    }).sort((a, b) => {
+      const aTime = new Date(a.alarm_status === 'snoozed' ? a.remind_at || a.starts_at : a.starts_at).getTime();
+      const bTime = new Date(b.alarm_status === 'snoozed' ? b.remind_at || b.starts_at : b.starts_at).getTime();
+      return activeTab === 'completed' ? bTime - aTime : aTime - bTime;
     });
   }, [meetings, searchQuery, activeTab, nowMs]);
 
@@ -348,10 +360,9 @@ export const SchedulePage: React.FC = () => {
         {/* Tabs */}
         <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl overflow-x-auto">
           {[
-            { key: 'all', label: 'All' },
+            { key: 'active', label: 'Active' },
             { key: 'today', label: 'Today' },
-            { key: 'upcoming', label: 'Upcoming' },
-            { key: 'past', label: 'Past' },
+            { key: 'completed', label: 'Completed' },
           ].map((tab) => (
             <button
               key={tab.key}
@@ -410,7 +421,7 @@ export const SchedulePage: React.FC = () => {
                 : false;
 
               const isAlarmActive = meeting.alarm_active !== false && !isPassed;
-              const countdown = getCountdownBadge(meeting.starts_at, nowMs);
+              const countdown = ['snoozed', 'dismissed', 'missed', 'ringing'].includes(meeting.alarm_status || '') ? null : getCountdownBadge(meeting.starts_at, nowMs);
 
               return (
                 <motion.div

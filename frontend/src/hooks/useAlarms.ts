@@ -250,6 +250,7 @@ export function useAlarms(pollInterval = 10000) {
       setActiveDueAlarm(null);
       showToast('Alarm dismissed', 'info');
       await fetchAlarms();
+      window.dispatchEvent(new Event('cue:counts-changed'));
     } catch (err: any) {
       showToast(err.message || 'Failed to dismiss alarm', 'error');
     }
@@ -268,6 +269,7 @@ export function useAlarms(pollInterval = 10000) {
       setActiveDueAlarm(null);
       showToast(`Alarm snoozed for ${minutes} minutes`, 'success');
       await fetchAlarms();
+      window.dispatchEvent(new Event('cue:counts-changed'));
     } catch (err: any) {
       showToast(err.message || 'Failed to snooze alarm', 'error');
     }

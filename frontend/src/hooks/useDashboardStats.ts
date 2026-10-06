@@ -49,12 +49,16 @@ export function useDashboardStats(pollInterval = 60000) {
   useEffect(() => {
     isMounted.current = true;
     fetchStats();
+    window.addEventListener('cue:device-alarms-synced', fetchStats);
+    window.addEventListener('cue:counts-changed', fetchStats);
     const stopPolling = pollWhileVisible(fetchStats, pollInterval);
     return () => {
       isMounted.current = false;
       request.current?.abort();
       request.current = null;
       stopPolling();
+      window.removeEventListener('cue:device-alarms-synced', fetchStats);
+      window.removeEventListener('cue:counts-changed', fetchStats);
     };
   }, [fetchStats, pollInterval]);
 

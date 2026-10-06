@@ -22,7 +22,8 @@ from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 from django.views.decorators.csrf import csrf_exempt
-from django.db.models import Q
+from django.db.models import Q, OuterRef, Subquery, Case, When, Value, IntegerField, DateTimeField, F
+from django.db.models.functions import Coalesce
 from django.db import transaction
 from django.conf import settings as django_settings
 from django.utils import timezone
@@ -51,6 +52,25 @@ from cue.extractor.preferences import UserPreferences
 from cue.extractor import extract_meetings, should_scan
 from cue.watchers.email_watcher import fetch_unseen_emails, test_email_connection
 from cue.alarms.notifier import send_meeting_alert
+
+
+def _schedule_state(queryset):
+    """Classify before pagination; only the latest alarm revision is authoritative."""
+    latest = Alarm.objects.filter(meeting_id=OuterRef('pk')).order_by('-id')
+    now = timezone.now()
+    queryset = queryset.annotate(
+        latest_triggered=Subquery(latest.values('triggered')[:1]),
+        latest_remind=Subquery(latest.values('remind_at')[:1]),
+        latest_snoozed=Subquery(latest.values('snoozed_at')[:1]),
+        event_end=Coalesce('ends_at', F('starts_at') + timedelta(hours=1), output_field=DateTimeField()),
+    )
+    return queryset.annotate(schedule_completed=Case(
+        When(latest_triggered=1, then=Value(1)),
+        When(latest_remind__lt=now - timedelta(minutes=15), then=Value(1)),
+        When(latest_snoozed__isnull=False, then=Value(0)),
+        When(event_end__lt=now, then=Value(1)),
+        default=Value(0), output_field=IntegerField(),
+    ))
 
 
 def _get_or_create_user_prefs(user: User) -> UserPreference:
@@ -1520,13 +1540,14 @@ def dashboard_stats_api(request):
     email_cnt = EmailAccount.objects.filter(user=user, is_active=True).count() if user else EmailAccount.objects.filter(is_active=True).count()
 
     now = datetime.now()
-    cutoff_recent = _to_aware_dt(now - timedelta(hours=24))
-    active_or_future = list(Meeting.objects.filter(user_filter, status__in=['pending', 'confirmed'], starts_at__gte=cutoff_recent).order_by('starts_at')[:8])
-    if len(active_or_future) < 8:
-        older = list(Meeting.objects.filter(user_filter, status__in=['pending', 'confirmed'], starts_at__lt=cutoff_recent).order_by('-starts_at')[:8 - len(active_or_future)])
-        all_meetings = active_or_future + older
-    else:
-        all_meetings = active_or_future
+    all_meetings = _schedule_state(Meeting.objects.filter(
+        user_filter, status__in=['pending', 'confirmed']
+    )).filter(schedule_completed=0).prefetch_related('alarms').annotate(
+        next_time=Case(When(latest_snoozed__isnull=False, then=F('latest_remind')),
+                       default=F('starts_at'), output_field=DateTimeField())
+    ).annotate(snooze_priority=Case(When(latest_snoozed__isnull=False, then=Value(0)),
+                                  default=Value(1), output_field=IntegerField())
+    ).order_by('snooze_priority', '-latest_snoozed', 'next_time', 'id')[:8]
 
     today_timeline = []
     cat_meetings = 0
@@ -1582,6 +1603,12 @@ def dashboard_stats_api(request):
         else:
             cat_others += 1
 
+        alarm = max(m.alarms.all(), key=lambda item: item.id, default=None)
+        alarm_status = alarm.status_label if alarm else 'inactive'
+        if alarm_status in ('snoozed', 'ringing', 'dismissed', 'missed'):
+            countdown_badge = alarm_status.capitalize()
+        if alarm_status == 'snoozed':
+            time_str = alarm.remind_at_dt.strftime('%I:%M %p')
         is_ended = (countdown_badge == "Ended")
         if len(today_timeline) < 8:
             today_timeline.append({
@@ -1593,6 +1620,8 @@ def dashboard_stats_api(request):
                 'location': m.location or '',
                 'category': category,
                 'countdown_badge': countdown_badge,
+                'alarm_status': alarm_status,
+                'remind_at': iso_datetime(alarm.remind_at) if alarm else None,
                 'status': 'ended' if is_ended else m.status,
                 'is_ended': is_ended,
                 'sender': m.sender_display,
@@ -1783,12 +1812,17 @@ def upcoming_list_api(request):
     pref = _get_or_create_user_prefs(user) if user else None
     default_lead = pref.reminder_minutes_before if pref else 15
 
-    queryset = Meeting.objects.filter(user_filter, status='confirmed').prefetch_related('alarms').order_by('starts_at', 'id')
+    queryset = _schedule_state(Meeting.objects.filter(user_filter, status='confirmed')).prefetch_related('alarms').order_by('starts_at', 'id')
+    section = request.GET.get('section')
+    if section in ('active', 'completed') and 'meeting_id' not in request.GET:
+        queryset = queryset.filter(schedule_completed=1 if section == 'completed' else 0)
     if 'meeting_id' in request.GET:
         try:
             queryset = queryset.filter(pk=int(request.GET['meeting_id']))
         except (TypeError, ValueError):
             queryset = queryset.none()
+    if section == 'completed':
+        queryset = queryset.order_by('-starts_at', '-id')
     total = queryset.count()
     after_start = request.GET.get('after_start')
     try:
@@ -1796,7 +1830,10 @@ def upcoming_list_api(request):
     except (TypeError, ValueError):
         after_id = 0
     if after_start and after_id > 0:
-        queryset = queryset.filter(Q(starts_at__gt=after_start) | Q(starts_at=after_start, id__gt=after_id))
+        if section == 'completed':
+            queryset = queryset.filter(Q(starts_at__lt=after_start) | Q(starts_at=after_start, id__lt=after_id))
+        else:
+            queryset = queryset.filter(Q(starts_at__gt=after_start) | Q(starts_at=after_start, id__gt=after_id))
     available = queryset.count()
     try:
         offset = max(0, int(request.GET.get('offset', 0)))
@@ -1860,6 +1897,7 @@ def upcoming_list_api(request):
             'is_expired': bool(m.is_expired),
             'alarm_id': alarm_id,
             'alarm_active': alarm_active,
+            'is_completed': bool(m.schedule_completed),
             'alarm_status': alarm.status_label if alarm else 'inactive',
             'remind_at': iso_datetime(remind_at),
             'remind_at_display': remind_at_display,

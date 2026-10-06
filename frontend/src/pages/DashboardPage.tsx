@@ -103,7 +103,7 @@ export const DashboardPage: React.FC = () => {
                 <div><div className="text-3xl font-black tracking-[-0.04em] text-slate-950">{nextEvent.time_str}</div><div className="mt-1 text-xs font-bold text-orange-800">{nextEvent.countdown_badge || 'On your schedule'}</div></div>
               </div>
               <div className="flex min-w-0 flex-col justify-center p-6 sm:p-7">
-                <span className={`w-fit rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider ${nextEvent.status === 'confirmed' ? 'bg-teal-100 text-teal-800' : 'bg-amber-100 text-amber-800'}`}>{nextEvent.status}</span>
+                <span className={`w-fit rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider ${nextEvent.status === 'confirmed' ? 'bg-teal-100 text-teal-800' : 'bg-amber-100 text-amber-800'}`}>{nextEvent.alarm_status && nextEvent.alarm_status !== 'inactive' ? nextEvent.alarm_status : nextEvent.status}</span>
                 <h3 className="mt-3 text-2xl font-black tracking-tight text-slate-950">{nextEvent.title}</h3>
                 <p className="mt-2 text-sm text-slate-500">{nextEvent.starts_at_display}{nextEvent.location ? ` · ${nextEvent.location}` : ''}</p>
                 {(nextEvent.sender || nextEvent.group) && <p className="mt-4 text-xs font-semibold text-slate-400">From {[nextEvent.sender, nextEvent.group].filter(Boolean).join(' · ')}</p>}
@@ -120,7 +120,7 @@ export const DashboardPage: React.FC = () => {
                   <div className="w-20 text-xs font-black text-slate-700">{item.time_str}</div>
                   <div className={`h-2 w-2 rounded-full ${item.status === 'ended' ? 'bg-slate-300' : 'bg-teal-500'}`} />
                   <div className="min-w-0 flex-1 truncate text-sm font-bold text-slate-800">{item.title}</div>
-                  <div className="hidden text-xs text-slate-400 sm:block">{item.countdown_badge}</div>
+                  <div className="shrink-0 text-xs text-slate-500">{item.countdown_badge}</div>
                 </div>
               ))}
             </div>

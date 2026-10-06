@@ -253,6 +253,18 @@ def parse_datetime_range(text: str, reference_time: Optional[datetime] = None) -
             minute=minute
         )
 
+        # A bare time explicitly for today, entered after noon, refers to the
+        # remaining evening occurrence. Never reinterpret explicit AM/24h times
+        # or historical wording, and never move an explicit today to tomorrow.
+        explicit_period = re.search(r"\b(?:a\.?m\.?|p\.?m\.?|morning|afternoon|evening|night|tonight|earlier|already|was|had|hrs?|hours?)\b", text, re.I)
+        clock = re.search(r"\b(\d{1,2}):\d{2}\b", text)
+        leading_zero = clock and clock.group(1).startswith('0')
+        if (not range_result and date_result == today and now.hour >= 12
+                and re.search(r"\btoday\b", text, re.I) and not explicit_period
+                and not leading_zero and 1 <= hour <= 11 and starts_at < now
+                and starts_at + timedelta(hours=12) >= now):
+            starts_at += timedelta(hours=12)
+
         if starts_at < now and (date_result < today or re.search(r"\b(?:yesterday|last\s+\w+)\b", text, re.IGNORECASE)):
             return (None, None)
 

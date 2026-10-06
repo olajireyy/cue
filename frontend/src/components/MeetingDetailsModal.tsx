@@ -75,6 +75,9 @@ export const MeetingDetailsModal: React.FC<MeetingDetailsModalProps> = ({
   const isPassed = targetTime > 0 && diffMs < 0;
 
   const getCountdown = () => {
+    if (meeting.alarm_status && ['snoozed', 'ringing', 'dismissed', 'missed'].includes(meeting.alarm_status)) {
+      return { label: meeting.alarm_status.charAt(0).toUpperCase() + meeting.alarm_status.slice(1), color: 'bg-teal-50 text-teal-700 border-teal-200' };
+    }
     if (!meeting.starts_at) return null;
     try {
       if (diffMs > 0) {
@@ -335,12 +338,12 @@ export const MeetingDetailsModal: React.FC<MeetingDetailsModalProps> = ({
               <div className="flex items-center gap-3 min-w-0 flex-1">
                 <div
                   className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${
-                    meeting.status === 'confirmed' && meeting.alarm_active !== false && !isPassed
+                    meeting.status === 'confirmed' && meeting.alarm_active !== false && (!isPassed || meeting.alarm_status === 'snoozed')
                       ? 'bg-teal-600 text-white shadow-sm'
                       : 'bg-slate-200 text-slate-500'
                   }`}
                 >
-                  {meeting.status === 'confirmed' && meeting.alarm_active !== false && !isPassed ? (
+                  {meeting.status === 'confirmed' && meeting.alarm_active !== false && (!isPassed || meeting.alarm_status === 'snoozed') ? (
                     <Bell className="w-4 h-4" />
                   ) : (
                     <BellOff className="w-4 h-4" />
@@ -376,7 +379,7 @@ export const MeetingDetailsModal: React.FC<MeetingDetailsModalProps> = ({
                     {meeting.reminder_tier_display || 'Standard Cadence'}
                   </div>
                   <div className="text-[11px] text-slate-600 font-medium">
-                    {meeting.reminder_schedule_summary || '7d, 3d, 1d, 2h & 30m before'}
+                    {meeting.alarm_status === 'snoozed' ? `Snoozed until ${meeting.remind_at_display || (meeting.remind_at ? new Date(meeting.remind_at).toLocaleString() : 'the next alarm')}` : meeting.reminder_schedule_summary || '7d, 3d, 1d, 2h & 30m before'}
                   </div>
                 </div>
               </div>

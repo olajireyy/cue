@@ -15,6 +15,18 @@ class TestExtractor(unittest.TestCase):
             auto_alarm=False,
         )
 
+    def test_today_bare_time_entered_in_afternoon_uses_remaining_evening(self):
+        reference = datetime(2026, 10, 6, 14)
+        for text, hour in [('Meeting today at 8:30', 20), ('Meeting today at 8:30 AM', 8),
+                           ('Meeting today at 08:30', 8), ('Meeting today at 8:30 this morning', 8),
+                           ('Meeting tomorrow at 8:30', 8)]:
+            with self.subTest(text=text):
+                start, _ = parse_datetime_range(text, reference_time=reference)
+                self.assertEqual(start.hour, hour)
+        start, _ = parse_datetime_range('Meeting today at 8:30', reference_time=datetime(2026, 10, 6, 22))
+        self.assertEqual(start.date(), reference.date())
+        self.assertLess(start, datetime(2026, 10, 6, 22))
+
     def test_parse_time_12h(self):
         self.assertEqual(parse_time("meeting at 3pm"), (15, 0))
         self.assertEqual(parse_time("call at 9:30 AM"), (9, 30))

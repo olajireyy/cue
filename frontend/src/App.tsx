@@ -35,13 +35,22 @@ const AppLayout: React.FC = () => {
   const [pendingCount, setPendingCount] = useState(0);
   const [reviewCount, setReviewCount] = useState(0);
   const [backendOnline, setBackendOnline] = useState(true);
-  const [connected, setConnected] = useState(navigator.onLine);
+  const [connected, setConnected] = useState(true);
   useEffect(() => {
-    const offline = () => setConnected(false);
-    const online = () => { api.retryNow(); setConnected(true); };
-    const connection = (event: Event) => setConnected((event as CustomEvent<boolean>).detail);
+    // Connectivity can briefly be unknown while the native WebView starts.
+    // Confirm failures before showing a banner; success cancels the pending warning.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const update = (online: boolean) => {
+      if (online) { clearTimeout(timer); timer = undefined; setConnected(true); }
+      else if (!timer) timer = setTimeout(() => { timer = undefined; setConnected(false); }, 5000);
+    };
+    const offline = () => update(false);
+    const online = () => { api.retryNow(); update(true); };
+    const connection = (event: Event) => update((event as CustomEvent<boolean>).detail);
+    if (!navigator.onLine) offline();
     window.addEventListener('offline', offline); window.addEventListener('online', online); window.addEventListener('cue:connection', connection);
-    return () => { window.removeEventListener('offline', offline); window.removeEventListener('online', online); window.removeEventListener('cue:connection', connection); };
+    return () => { clearTimeout(timer); window.removeEventListener('offline', offline); window.removeEventListener('online', online); window.removeEventListener('cue:connection', connection); };
+
   }, []);
   const [emailConnected, setEmailConnected] = useState(false);
 

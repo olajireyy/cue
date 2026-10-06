@@ -156,14 +156,18 @@ export const api = {
       const result = await request<{ meetings: Meeting[] }>(`/api/upcoming/?meeting_id=${id}`);
       return result.meetings[0];
     } catch (error) {
-      const saved = cachedResponse('/api/upcoming/') as { meetings: Meeting[] } | undefined;
-      const meeting = saved?.meetings.find((item) => item.id === id);
+      const saved = ['/api/upcoming/', '/api/upcoming/?section=active', '/api/upcoming/?section=completed']
+        .flatMap((url) => (cachedResponse(url) as { meetings: Meeting[] } | undefined)?.meetings || []);
+      const meeting = saved.find((item) => item.id === id);
       if (meeting) return meeting;
       throw error;
     }
   },
-  async getUpcoming(after?: Pick<Meeting, 'starts_at' | 'id'>): Promise<{ meetings: Meeting[]; count: number; has_more: boolean }> {
-    const result = await request<{ meetings: Meeting[]; count: number; has_more: boolean }>(after ? `/api/upcoming/?after_start=${encodeURIComponent(after.starts_at)}&after_id=${after.id}` : '/api/upcoming/');
+  async getUpcoming(after?: Pick<Meeting, 'starts_at' | 'id'>, section?: 'active' | 'completed'): Promise<{ meetings: Meeting[]; count: number; has_more: boolean }> {
+    const params = new URLSearchParams();
+    if (section) params.set('section', section);
+    if (after) { params.set('after_start', after.starts_at); params.set('after_id', String(after.id)); }
+    const result = await request<{ meetings: Meeting[]; count: number; has_more: boolean }>(`/api/upcoming/${params.size ? '?' + params : ''}`);
     const { pendingDeviceActions } = await import('./nativeAlarms');
     const pending = await pendingDeviceActions();
     return { ...result, meetings: result.meetings.map((meeting) => {

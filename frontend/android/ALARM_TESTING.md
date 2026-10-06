@@ -40,3 +40,9 @@ The app does not request general draw-over-other-apps access. It uses Android al
 Deploy migration 0025 first. Verify explicit Snoozed, Dismissed and Missed labels on two signed-in devices. Dismiss on the phone without reopening the app and verify an online laptop stops its active alarm; repeat with the phone offline and reconnect. Test an expired session separately. While ringing, snapshot checks occur every 15 seconds; Firebase invalidations are best-effort. Disconnected devices cannot receive immediate changes.
 
 Let one alarm go unanswered through its initial ring plus two automatic snoozes, then confirm Missed with no fourth ring. Check icon accessibility labels, Details behind the lock screen, status/navigation-bar spacing and large text. Record actual lateness and exact/full-screen permissions. Verify the last loaded schedule remains readable offline, its banner is visible, and logging out removes the saved account data.
+
+## Redesigned screen and schedule acceptance
+
+Install a rebuilt APK for the new dark event card, clock, saved details and circular icon controls. Check 200% font size, a small phone, rotation, status-bar contrast and TalkBack labels. Details must request unlock before opening the event. With another app open, check the ongoing heads-up alarm and expanded event text under allowed and denied full-screen permissions. Do not expect a general floating overlay: no draw-over-other-apps permission is requested. Confirm one-minute timeout still removes the ringing notification and schedules the next permitted retry.
+
+Snooze an event whose start has passed: dashboard should say Snoozed with the revised time and it should remain Active. Dismiss it: it should move to Completed. Repeat after loading more than 50 older events. Verify that a transient startup connection error does not flash the offline banner, while a sustained offline state shows it after five seconds.

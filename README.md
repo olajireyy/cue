@@ -110,3 +110,15 @@ Android attempts authenticated synchronization after actions and every 15 second
 The last loaded schedule, alarm list, preferences and profile are cached locally for up to seven days and cleared on logout/account change. An offline banner distinguishes saved information from live data. Scans, new messages and server edits still require a connection; native ringing controls work offline. No live due-alarm poll or credential is cached. A native APK includes its UI assets; browser offline launch also depends on its cached assets.
 
 Native screens apply system-bar/cutout insets and provide accessible icon controls plus Details. Exact timing and lock-screen permissions still matter; Android can show a heads-up banner while the phone is in use. Deploy the migration and build a new APK before device testing. The revised native compilation and physical acceptance remain pending; frontend and backend checks do not prove Android delivery.
+
+### Schedule and alarm screen follow-up
+
+The schedule opens on Active, with Today and Completed tabs. Completed contains dismissed or missed alarms and ended events; a current snooze stays active even after the original event ends. The server filters before pagination, so old events cannot crowd upcoming events out of the first page. Completed pages show newest events first. Dashboard Next up uses the latest alarm state and the snooze time, and refreshes after local alarm actions or native synchronization.
+
+Connection failures must persist for five seconds before the offline banner appears; a successful connection cancels the warning. This avoids a brief startup failure immediately showing an offline message. The banner still appears for sustained loss of connectivity.
+
+For an explicit "today at 8:30" entered after noon, Cue chooses 8:30 PM when that evening occurrence is still ahead. Explicit AM, a leading-zero 24-hour clock, historical wording and time ranges are not reinterpreted by this rule. If the evening occurrence has also passed, Cue does not move an explicit today to tomorrow.
+
+The Android alarm screen now uses a dark event card, clock, readable saved event information, a Details link, and separate circular snooze/dismiss icons with accessibility labels. It still renders natively without network access. Rebuild and install the APK to get this screen. The ongoing alarm notification includes expanded event information. Android controls heads-up presentation while unlocked; Cue does not request general draw-over-other-apps access. Full-screen permission supports persistent heads-up alarms on Android 14, but device settings and implementation still matter. The one-minute ringing limit and automatic snoozes remain in effect.
+
+The owner reports that the prior APK's full-screen alarm works. This revised screen still requires APK compilation and physical-device checks, including large text, a locked and unlocked phone, and opening event details. That report is not verification of this new UI.

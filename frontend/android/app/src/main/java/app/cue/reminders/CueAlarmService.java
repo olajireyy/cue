@@ -55,6 +55,8 @@ public class CueAlarmService extends Service {
         }
         return new NotificationCompat.Builder(context,CHANNEL).setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(row.optString("title","Cue alarm")).setContentText(row.optString("body"))
+            .setStyle(new NotificationCompat.BigTextStyle().bigText(row.optString("body")))
+            .setAutoCancel(false)
             .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setOngoing(true).setOnlyAlertOnce(true)
             .setContentIntent(open(context,row)).setFullScreenIntent(open(context,row),true)
