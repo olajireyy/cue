@@ -13,6 +13,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(CueAlarmSettingsPlugin.class);
+        registerPlugin(CueAlarmPlugin.class);
         super.onCreate(savedInstanceState);
         getBridge().getWebView().getSettings().setSupportZoom(false);
         getBridge().getWebView().getSettings().setBuiltInZoomControls(false);

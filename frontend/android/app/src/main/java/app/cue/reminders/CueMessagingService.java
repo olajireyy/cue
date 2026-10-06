@@ -28,6 +28,27 @@ public class CueMessagingService extends FirebaseMessagingService {
         String body = data.getOrDefault("body", "Open Cue for details.");
         String type = data.getOrDefault("cue_notification_type", "update");
         boolean alarm = "alarm".equals(type);
+        // A locally owned alarm already has an offline full-screen path.
+        // Keep FCM for alarms this installation has not synchronized yet.
+        if (alarm) {
+            try {
+                int alarmId = Integer.parseInt(data.getOrDefault("cue_alarm_id", "0"));
+                int owner=CueAlarmStore.read(this).optInt("owner");
+                if (data.containsKey("cue_user_id") && Integer.parseInt(data.get("cue_user_id")) != owner) return;
+                org.json.JSONObject local=CueAlarmStore.get(this,alarmId);
+                long remoteAt=Long.parseLong(data.getOrDefault("cue_alarm_at","0"));
+                if (local!=null && local.optLong("at")>=remoteAt &&
+                    (local.optBoolean("armed") || !"waiting".equals(local.optString("state")))) return;
+                if(remoteAt>0 && data.containsKey("cue_user_id")) {
+                    org.json.JSONObject row=new org.json.JSONObject().put("id",alarmId).put("at",remoteAt)
+                        .put("title",title).put("body",body).put("sound",data.getOrDefault("sound","morning"))
+                        .put("snooze",Integer.parseInt(data.getOrDefault("snooze_minutes","5")))
+                        .put("repeat",!"false".equals(data.get("repeat_chime")));
+                    if(CueAlarmStore.receiveRemote(this,owner,row)) CueAlarmReceiver.deliver(this,alarmId,remoteAt);
+                    return;
+                }
+            } catch (Exception error) { android.util.Log.e("CueAlarm","Remote alarm could not be handled",error); return; }
+        }
         int id = stableId(data.get(alarm ? "cue_alarm_id" : "cue_meeting_id"));
         String sound = data.getOrDefault("sound", "cue");
         String channelId = "cue-native-" + sound + "-v2";

@@ -213,6 +213,10 @@ export const api = {
   async registerNativeDevice(platform: 'ios' | 'android', token: string): Promise<void> {
     await request('/api/native/register/', { method: 'POST', body: JSON.stringify({ platform, token }) });
   },
+  async applyNativeAlarmAction(action: { alarm_id: number; expected_at: number; target_at: number; action: string }): Promise<{ applied: boolean }> {
+    if (!pushCsrfToken) await api.getPushConfig();
+    return request('/api/native/alarm-action/', { method: 'POST', headers: { 'X-CSRFToken': pushCsrfToken }, body: JSON.stringify(action) });
+  },
   async syncNativeDevice(token: string, scheduled_alarms: Record<string, string>): Promise<void> {
     await request('/api/native/sync/', { method: 'POST', body: JSON.stringify({ token, scheduled_alarms }) });
   },

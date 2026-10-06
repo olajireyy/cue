@@ -1,0 +1,35 @@
+# Android device alarm verification
+
+This implementation adds native local scheduling, a ringing screen and durable offline actions. It requires a newly built APK. Browser/PWA notifications do not gain this native screen. A source implementation is not a verified Android release.
+
+Validation on 6 October 2026: the frontend production build, 20 frontend tests and 13 focused backend tests passed. The local Android compile attempt was stopped during the slow Gradle distribution download; no Android SDK was found at the standard local locations. Java compilation, instrumentation execution and physical-device acceptance remain pending.
+
+## Build
+
+Use JDK 21, Android SDK platform 36 and the repository's Gradle wrapper. From the repository root:
+
+```powershell
+$env:VITE_CUE_API_ORIGIN = 'https://cue-nb8t.onrender.com'
+npm --prefix frontend ci
+npm --prefix frontend run native:sync
+.\frontend\android\gradlew.bat -p frontend/android assembleDebug assembleDebugAndroidTest
+```
+
+The application APK is `app/build/outputs/apk/debug/app-debug.apk` beneath this directory. The existing manual GitHub Android workflow can also build it. Supply Firebase configuration for the remote fallback; synchronized local alarms do not need FCM at their due time. Deploy the backend action endpoint before testing reconnect synchronization.
+
+Run `connectedDebugAndroidTest` only against a dedicated emulator/test installation. `CueAlarmStoreTest` clears its native schedule and outbox before and after each test. It checks stale/repeated broadcasts, durable snooze, action replay protection, and account isolation. It does not measure physical lock-screen presentation or vendor battery restrictions.
+
+## Device acceptance
+
+Record Android version, phone model, APK source commit, notification/exact/full-screen permissions, expected ring time and actual behavior. Use a test account and fictional event data.
+
+1. Enable device alarms and the available precise-timing and lock-screen permissions. Approve a reminder several minutes ahead, allow sync, and close the activity. Confirm that the native screen or permitted heads-up notification appears with sound and working actions.
+2. Repeat while locked and offline. Snooze without internet, verify a second ring at the local snooze time, then dismiss. Reopen online; confirm the original actions reconcile without another ring or a second snooze extension.
+3. Edit, cancel and delete reminders while online. Wait for synchronization and verify the previous schedule does not fire. Repeat with the phone offline to demonstrate the explicit limitation: remote changes cannot reach an offline saved schedule until sync.
+4. Schedule a future alarm, reboot, unlock once, and verify restoration. Alarms whose time passed during shutdown are not replayed by the boot receiver. Force-stop is a separate unsupported-until-reopened state, not the same as closing the activity.
+5. Deny exact or full-screen permission individually. Verify truthful degraded behavior and recovery after granting permission. Android may show a heads-up notification instead of taking over the screen while the device is in use.
+6. Allow both local delivery and remote FCM. Verify one ringing instance, and repeat with delayed push delivery after snooze/dismiss. Test two simultaneous events: handling one must expose the next.
+7. Log out, then sign in to a different account. The previous account's saved alarms and queued actions must not ring or modify the new account. Test logout without a registered FCM token as well.
+8. Verify sound-disabled and repeat-disabled preferences, rotation, large text, notification actions and ten-minute audio cutoff. Check that snooze/dismiss closes the native screen and stops sound.
+
+The app does not request general draw-over-other-apps access. It uses Android alarm and notification APIs with user-granted permissions. [Full-screen intent restrictions](https://developer.android.com/about/versions/14/behavior-changes-14), [foreground service types and boot restrictions](https://developer.android.com/develop/background-work/services/fgs/service-types).

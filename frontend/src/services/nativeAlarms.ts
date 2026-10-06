@@ -11,12 +11,35 @@ const CueAlarmSettings = registerPlugin<{
   openFullScreenSettings: () => Promise<void>;
 }>('CueAlarmSettings');
 let nativePushToken: string | null = null;
+type DeviceAction = { uuid: string; alarm_id: number; expected_at: number; target_at: number; action: string };
+const CueDeviceAlarms = registerPlugin<{
+  setOwner: (options: { owner: number }) => Promise<void>;
+  sync: (options: { owner: number; alarms: unknown[] }) => Promise<void>;
+  clear: () => Promise<void>;
+  pendingActions: () => Promise<{ actions: DeviceAction[] }>;
+  acknowledge: (options: { uuid: string }) => Promise<void>;
+  owns: (options: { id: number }) => Promise<{ owned: boolean }>;
+}>('CueDeviceAlarms');
+let alarmOwner: number | null = null;
+let syncInFlight: Promise<void> | null = null;
+
+export async function deviceOwnsAlarm(id: number) {
+  if (!isAndroidNativeApp) return false;
+  return CueDeviceAlarms.owns({ id }).then((result) => result.owned).catch(() => false);
+}
 
 export async function unregisterNativeDevice() {
+  alarmOwner = null;
+  if (isAndroidNativeApp) await CueDeviceAlarms.clear();
+  if (isNativeApp) {
+    const pending = await LocalNotifications.getPending();
+    if (pending.notifications.length) await LocalNotifications.cancel({ notifications: pending.notifications });
+  }
   if (!nativePushToken) return;
-  await api.unregisterNativeDevice(nativePushToken);
+  const oldToken = nativePushToken;
   nativePushToken = null;
-  await PushNotifications.unregister();
+  try { await api.unregisterNativeDevice(oldToken); }
+  finally { await PushNotifications.unregister(); }
 }
 
 async function registerNativePush() {
@@ -71,20 +94,51 @@ async function prepareChannels() {
   }
 }
 
-export async function syncNativeAlarms() {
+export function syncNativeAlarms(): Promise<void> {
+  if (syncInFlight) return syncInFlight;
+  syncInFlight = performAlarmSync().finally(() => { syncInFlight = null; });
+  return syncInFlight;
+}
+
+async function performAlarmSync() {
   if (!isNativeApp) return;
+  const owner = alarmOwner;
+  if (isAndroidNativeApp && !owner) return;
   const status = await nativeAlarmStatus();
   if (!status.enabled) return;
+  if (isAndroidNativeApp) {
+    const pending = await CueDeviceAlarms.pendingActions();
+    for (const action of pending.actions) {
+      if (alarmOwner !== owner) return;
+      await api.applyNativeAlarmAction(action);
+      if (alarmOwner !== owner) return;
+      await CueDeviceAlarms.acknowledge({ uuid: action.uuid });
+    }
+  }
   const [result, prefs] = await Promise.all([api.getAlarms(), api.getRules()]);
+  if (isAndroidNativeApp && alarmOwner !== owner) return;
   await prepareChannels();
   const now = Date.now();
   const sound = prefs.sound_enabled ? (prefs.alarm_sound || 'morning') : 'silent';
   const alarms = result.alarms
-    .filter((alarm) => !alarm.triggered && Number.isSafeInteger(alarm.id) && alarm.id > 0 && alarm.id < 2147483647)
+    .filter((alarm) => !alarm.triggered && alarm.meeting_status !== 'dismissed' && alarm.meeting_status !== 'pending' && Number.isSafeInteger(alarm.id) && alarm.id > 0 && alarm.id < 2147483647)
     .map((alarm) => ({ alarm, at: new Date(alarm.remind_at_utc || alarm.remind_at) }))
-    .filter(({ at }) => Number.isFinite(at.getTime()) && at.getTime() > now)
+    .filter(({ at }) => Number.isFinite(at.getTime()) && at.getTime() > now - (isAndroidNativeApp ? 15 * 60_000 : 0))
     .sort((a, b) => a.at.getTime() - b.at.getTime())
     .slice(0, 60);
+  if (isAndroidNativeApp) {
+    const legacy = (await LocalNotifications.getPending()).notifications.filter((item) => item.extra?.cueAlarmId);
+    if (legacy.length) await LocalNotifications.cancel({ notifications: legacy });
+    if (alarmOwner !== owner) return;
+    await CueDeviceAlarms.sync({ owner, alarms: alarms.map(({ alarm, at }) => ({
+      id: alarm.id, at: at.getTime(), title: alarm.title,
+      body: [alarm.starts_at_display, alarm.location].filter(Boolean).join(' · '),
+      sound, snooze: prefs.snooze_minutes || 5, repeat: prefs.repeat_chime !== false,
+    })) });
+    window.dispatchEvent(new Event('cue:device-alarms-synced'));
+    if (nativePushToken) await api.syncNativeDevice(nativePushToken, Object.fromEntries(alarms.map(({ alarm }) => [String(alarm.id), alarm.remind_at])));
+    return;
+  }
   const wanted = new Map(alarms.map(({ alarm, at }) => [alarm.id, { alarm, at }]));
   const pending = (await LocalNotifications.getPending()).notifications.filter((item) => item.extra?.cueAlarmId);
   const stale = pending.filter((item) => {
@@ -114,8 +168,13 @@ export async function syncNativeAlarms() {
   }
 }
 
-export async function startNativeAlarmSync() {
+export async function startNativeAlarmSync(owner?: number) {
   if (!isNativeApp) return () => {};
+  if (isAndroidNativeApp) {
+    if (!owner) return () => {};
+    alarmOwner = owner;
+    await CueDeviceAlarms.setOwner({ owner });
+  }
   const safeSync = () => { void syncNativeAlarms().catch((error) => console.warn('Cue could not sync device alarms:', error)); };
   const openNativeUrl = async (rawUrl: string) => {
     try {

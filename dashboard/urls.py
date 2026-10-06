@@ -71,6 +71,7 @@ urlpatterns = [
     path('api/push/test/', views.push_test_api, name='push_test_api'),
     path('api/native/register/', views.native_device_register_api, name='native_device_register_api'),
     path('api/native/sync/', views.native_device_sync_api, name='native_device_sync_api'),
+    path('api/native/alarm-action/', views.native_alarm_action_api, name='native_alarm_action_api'),
     path('api/native/unregister/', views.native_device_unregister_api, name='native_device_unregister_api'),
 
     # Rules & Mobile App & Web REST APIs

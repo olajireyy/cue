@@ -112,6 +112,7 @@ export interface Message {
 }
 
 export interface Alarm {
+  meeting_status?: 'pending' | 'confirmed' | 'dismissed';
   id: number;
   meeting_id?: number;
   title: string;

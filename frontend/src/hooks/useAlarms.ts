@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { api } from '../services/api';
+import { deviceOwnsAlarm } from '../services/nativeAlarms';
 import { Alarm, DueAlarm, UserPreferences } from '../types';
 import { useToast } from './useToast';
 
@@ -124,6 +125,10 @@ export function useAlarms(pollInterval = 10000) {
       });
       if (isMounted.current && data.due_alarms && data.due_alarms.length > 0) {
         const topDue = data.due_alarms[0];
+        if (await deviceOwnsAlarm(topDue.alarm_id)) {
+          if (isMounted.current) setActiveDueAlarm((current) => current?.is_preview ? current : null);
+          return;
+        }
         if (lastAlertedId.current !== topDue.alarm_id) {
           lastAlertedId.current = topDue.alarm_id;
           setActiveDueAlarm(topDue);
@@ -179,12 +184,15 @@ export function useAlarms(pollInterval = 10000) {
     const checkOnReturn = () => { if (!document.hidden) void checkDue(); };
     window.addEventListener('focus', checkOnReturn);
     window.addEventListener('cue:alarm-preferences-changed', checkOnReturn);
+    const nativeSynced = () => setActiveDueAlarm((current) => current?.is_preview ? current : null);
+    window.addEventListener('cue:device-alarms-synced', nativeSynced);
     document.addEventListener('visibilitychange', checkOnReturn);
     return () => {
       isMounted.current = false;
       clearInterval(interval);
       window.removeEventListener('focus', checkOnReturn);
       window.removeEventListener('cue:alarm-preferences-changed', checkOnReturn);
+      window.removeEventListener('cue:device-alarms-synced', nativeSynced);
       document.removeEventListener('visibilitychange', checkOnReturn);
     };
   }, [fetchAlarms, checkDue, pollInterval]);

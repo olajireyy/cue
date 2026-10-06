@@ -1257,6 +1257,50 @@ def alarm_snooze_api(request, alarm_id):
         return JsonResponse({'success': False, 'error': 'Alarm not found'}, status=404)
 
 
+@require_POST
+@transaction.atomic
+def native_alarm_action_api(request):
+    """Replay a device action only against the alarm revision it observed."""
+    data = _get_request_json(request)
+    if not isinstance(data, dict):
+        return JsonResponse({'error': 'Invalid device alarm action.'}, status=400)
+    alarm_id, expected, target = data.get('alarm_id'), data.get('expected_at'), data.get('target_at')
+    action = data.get('action')
+    if (action not in ('snooze', 'dismiss') or
+            any(isinstance(value, bool) or not isinstance(value, int) or value <= 0
+                for value in (alarm_id, expected, target)) or
+            max(expected, target) > 32503680000000):
+        return JsonResponse({'error': 'Invalid device alarm action.'}, status=400)
+    if action == 'snooze' and (target <= expected or target > int((timezone.now() + timedelta(days=1)).timestamp() * 1000)):
+        return JsonResponse({'error': 'Invalid snooze time.'}, status=400)
+    alarm = Alarm.objects.select_for_update().filter(pk=alarm_id, meeting__user=request.user).first()
+    if not alarm or alarm.meeting.status != 'confirmed':
+        return JsonResponse({'success': True, 'applied': False})
+    current = int(alarm.remind_at.timestamp() * 1000)
+    if action == 'snooze' and current == target:
+        return JsonResponse({'success': True, 'applied': True})
+    if current != expected:
+        return JsonResponse({'success': True, 'applied': False})
+    if action == 'dismiss':
+        if not alarm.triggered:
+            alarm.triggered = True
+            alarm.acknowledged_at = timezone.now()
+            alarm.save(update_fields=['triggered', 'acknowledged_at'])
+    else:
+        if alarm.triggered:
+            return JsonResponse({'success': True, 'applied': False})
+        moment = datetime.fromtimestamp(target / 1000, tz=datetime_timezone.utc)
+        if Alarm.objects.filter(meeting=alarm.meeting, remind_at=moment).exclude(pk=alarm.pk).exists():
+            return JsonResponse({'success': True, 'applied': False})
+        alarm.remind_at = moment
+        alarm.acknowledged_at = None
+        alarm.push_sent_at = None
+        alarm.desktop_alerted_at = None
+        alarm.native_sent_at = None
+        alarm.save()
+    return JsonResponse({'success': True, 'applied': True})
+
+
 def api_alarms_list(request):
     """Return all active and past alarms with meeting details."""
     user = request.user if request.user.is_authenticated else None
@@ -1278,6 +1322,7 @@ def api_alarms_list(request):
             'remind_at': iso_datetime(a.remind_at),
             'remind_at_display': a.remind_at_display,
             'triggered': bool(a.triggered),
+            'meeting_status': m.status if m else 'dismissed',
             'reminder_minutes': reminder_mins,
             'source': m.source if m else '',
             'channel': m.channel_display if m else 'Direct',

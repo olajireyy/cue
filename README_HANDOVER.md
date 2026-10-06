@@ -180,12 +180,22 @@ A `session_unreadable` response (503) means saved state could not be decrypted o
 | In-app overlay/audio | Open Cue client, permitted audio interaction, due-alarm polling |
 | Browser push | HTTPS or local secure context, active service worker, device permission, subscription, stable VAPID keys, scheduler |
 | Windows alarm window | Local `cue_worker` and desktop helper on the Windows machine |
-| Android local notification | Installed native app, synchronized alarms, notification and applicable alarm permissions |
+| Android device alarm | Rebuilt APK, saved native schedule, notification permission; precise timing and full-screen behavior need the applicable special permissions |
 | Android remote fallback | Registered token, Firebase configuration, backend FCM credentials, scheduler |
 | iOS local notification | Signed app, synchronized alarms, permission and bundled sounds |
 | iOS remote fallback | APNs token, signing credentials, bundle/environment match, scheduler |
 
 Known alarms are synchronized to native devices, up to 60 future items, so local delivery can operate without a server round trip at the due instant. An alarm discovered after the last sync needs remote delivery or another sync. Server markers distinguish delivery channels; provider acceptance does not certify device presentation.
+
+### Android native alarm implementation
+
+The local Android work following `f8a72e7` replaces Capacitor alarm notifications with `CueAlarmStore`, an AlarmManager receiver, `CueAlarmService` and `CueAlarmActivity`. It stores up to 60 active alarms, including a 15-minute catch-up window, in app-private preferences. An exact alarm clock request is used when permitted; otherwise delivery is inexact and may fall back to a notification if Android refuses background playback. A full-screen intent requests the native alarm surface; Android decides whether to display it full-screen or as a notification. This does not grant unrestricted drawing over other apps.
+
+Snooze and dismiss change local state immediately and queue ordered actions. On reconnection while Cue is running, the client replays them through the CSRF-protected POST `/api/native/alarm-action/`, using the observed alarm timestamp and an absolute snooze timestamp. Repeated requests do not extend snooze; stale revisions and foreign/cancelled alarms are ignored. Failed requests remain queued. A successful schedule sync removes the old Capacitor copies, replaces changed schedules, and retains recent handled revisions to suppress delayed FCM duplicates. Account changes and logout clear local alarm state. Local alarm data is excluded from Android app backup.
+
+Future saved alarms are restored after boot/package replacement; already-past alarms are marked handled rather than launching playback from boot. A switched-off or force-stopped app/device cannot be promised delivery. Changes made elsewhere need another sync; an offline phone may still ring from its last saved schedule. Remote pushes for unsynchronized alarms can enter the same native screen, while local copies are suppressed. Sound/vibration are bounded to ten minutes; notification actions remain available. The device sync interval remains 60 seconds while the client runs, rather than polling the backend at alarm time.
+
+The Android instrumentation suite needs an isolated emulator/test installation because it clears native alarm state. See [ALARM_TESTING.md](frontend/android/ALARM_TESTING.md). The frontend build, 20 frontend tests and 13 focused backend tests passed during development. APK compilation and physical-device acceptance must be recorded separately; these tests do not prove lock-screen delivery. Windows and iOS implementations were not extended by this Android work.
 
 Web push setup checks browser capabilities, bounds permission waiting to 30 seconds and individual setup operations to 20 seconds, and reports the failed stage. Worker activation has a separate 15-second limit. These are per-step limits, not a total setup deadline. Generic provider failures no longer unregister the service worker. If the permission prompt is absent, allow Notifications through site controls or browser settings, return, and select Enable push. A manually granted permission is reused without requesting another prompt. If the browser exposes a separate push messaging setting, including “Use Google services for push messaging”, enable it as well. Guidance does not assume a browser brand; unsupported contexts retain in-app reminders while Cue is open.
 

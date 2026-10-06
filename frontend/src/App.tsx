@@ -53,9 +53,9 @@ const AppLayout: React.FC = () => {
   useEffect(() => {
     let disposed = false;
     let stop = () => {};
-    void startNativeAlarmSync().then((cleanup) => { if (disposed) cleanup(); else stop = cleanup; }).catch((error) => console.warn('Native alarm sync unavailable:', error));
+    void startNativeAlarmSync(user?.id).then((cleanup) => { if (disposed) cleanup(); else stop = cleanup; }).catch((error) => console.warn('Native alarm sync unavailable:', error));
     return () => { disposed = true; stop(); };
-  }, []);
+  }, [user?.id]);
 
   useEffect(() => {
     if (!mobileMoreOpen) return;

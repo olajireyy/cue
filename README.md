@@ -61,9 +61,12 @@ npm --prefix frontend run build
 npm --prefix whatsapp_bridge test
 node --test frontend/src/services/polling.test.mjs
 node --test frontend/src/services/pushSetup.test.mjs
+node --test frontend/src/services/nativeAlarms.test.mjs
 ```
 
 Tests exercise application behavior and mocked provider failure paths. Physical device delivery and real provider connectivity need separate acceptance tests.
+
+Android device alarms now have a native implementation for local scheduling, a ringing screen, and offline snooze/dismiss. A rebuilt APK is required; browser push cannot display this screen over other apps. See [Android alarm acceptance checks](frontend/android/ALARM_TESTING.md) for permissions, build commands, and remaining device verification. The implementation is not yet a verified release.
 
 ## Deploy
 

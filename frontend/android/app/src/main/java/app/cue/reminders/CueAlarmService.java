@@ -1,0 +1,91 @@
+package app.cue.reminders;
+
+import android.app.*;
+import android.content.*;
+import android.media.*;
+import android.net.Uri;
+import android.os.*;
+import androidx.core.app.NotificationCompat;
+import org.json.JSONObject;
+
+/** A single foreground ringing service queues simultaneous alarms. */
+public class CueAlarmService extends Service {
+    private static CueAlarmService running;
+    static final int NOTICE=47001;
+    private static final String CHANNEL="cue-device-alarm-v1";
+    private MediaPlayer player;
+    private Vibrator vibrator;
+    private AudioManager audio;
+    private AudioFocusRequest focus;
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private String playing="";
+    private final Runnable quiet=() -> stopSound();
+
+    public static void refresh(Context c) {
+        CueAlarmService service=running;
+        if(service!=null) service.handler.post(service::showNext);
+        else if(CueAlarmStore.ringing(c)==null) c.getSystemService(NotificationManager.class).cancel(NOTICE);
+    }
+    @Override public void onCreate() { super.onCreate(); running=this; }
+    @Override public int onStartCommand(Intent intent,int flags,int startId) { showNext(); return START_NOT_STICKY; }
+    @Override public IBinder onBind(Intent intent) { return null; }
+    static PendingIntent open(Context c,JSONObject row) {
+        Intent intent=new Intent(c,CueAlarmActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra("id",row.optInt("id")).putExtra("at",row.optLong("at"));
+        return PendingIntent.getActivity(c,row.optInt("id"),intent,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+    }
+    static PendingIntent action(Context c,JSONObject row,boolean snooze) {
+        Intent intent=new Intent(c,CueAlarmActionReceiver.class).setData(Uri.parse("cue-action://"+(snooze?"snooze":"dismiss")+"/"+row.optInt("id")+"/"+row.optLong("at")))
+            .putExtra("id",row.optInt("id")).putExtra("at",row.optLong("at")).putExtra("snooze",snooze);
+        return PendingIntent.getBroadcast(c,0,intent,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+    }
+    static Notification notification(Context context,JSONObject row) {
+        NotificationManager manager=context.getSystemService(NotificationManager.class);
+        if(Build.VERSION.SDK_INT>=26) {
+            NotificationChannel channel=new NotificationChannel(CHANNEL,"Device alarms",NotificationManager.IMPORTANCE_HIGH);
+            channel.setSound(null,null); channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE); manager.createNotificationChannel(channel);
+        }
+        return new NotificationCompat.Builder(context,CHANNEL).setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(row.optString("title","Cue alarm")).setContentText(row.optString("body"))
+            .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setOngoing(true).setOnlyAlertOnce(true)
+            .setContentIntent(open(context,row)).setFullScreenIntent(open(context,row),true)
+            .addAction(0,"Snooze "+row.optInt("snooze",5)+"m",action(context,row,true))
+            .addAction(0,"Dismiss",action(context,row,false)).build();
+    }
+    private void showNext() {
+        JSONObject row=CueAlarmStore.ringing(this);
+        if(row==null) { stopForeground(true); stopSelf(); return; }
+        startForeground(NOTICE,notification(this,row));
+        String key=row.optInt("id")+":"+row.optLong("at");
+        if(key.equals(playing)) return;
+        stopSound(); playing=key;
+        if(!"silent".equals(row.optString("sound"))) {
+            try {
+                audio=getSystemService(AudioManager.class);
+                AudioAttributes attributes=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
+                if(Build.VERSION.SDK_INT>=26) { focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(attributes).build(); audio.requestAudioFocus(focus); }
+                int resource=getResources().getIdentifier("cue_"+row.optString("sound","morning"),"raw",getPackageName());
+                if(resource==0) resource=R.raw.cue_morning;
+                player=new MediaPlayer(); player.setAudioAttributes(attributes);
+                player.setDataSource(this,Uri.parse("android.resource://"+getPackageName()+"/"+resource));
+                player.setWakeMode(this,PowerManager.PARTIAL_WAKE_LOCK);
+                player.setLooping(row.optBoolean("repeat",true)); player.prepare(); player.start();
+                vibrator=(Vibrator)getSystemService(VIBRATOR_SERVICE);
+                int vibrationRepeat=row.optBoolean("repeat",true)?0:-1;
+                if(Build.VERSION.SDK_INT>=26) vibrator.vibrate(VibrationEffect.createWaveform(new long[]{0,500,700},vibrationRepeat));
+                else vibrator.vibrate(new long[]{0,500,700},vibrationRepeat);
+                // Bound battery/audio usage; the notification keeps its actions.
+                handler.postDelayed(quiet,10*60_000L);
+            } catch(Exception e) { android.util.Log.e("CueAlarm","Alarm sound unavailable",e); stopSound(); }
+        }
+    }
+    private void stopSound() {
+        handler.removeCallbacks(quiet);
+        if(player!=null) { player.release(); player=null; }
+        if(vibrator!=null) { vibrator.cancel(); vibrator=null; }
+        if(audio!=null && focus!=null && Build.VERSION.SDK_INT>=26) audio.abandonAudioFocusRequest(focus);
+        focus=null;
+    }
+    @Override public void onDestroy() { stopSound(); if(running==this) running=null; super.onDestroy(); }
+}
