@@ -35,6 +35,14 @@ const AppLayout: React.FC = () => {
   const [pendingCount, setPendingCount] = useState(0);
   const [reviewCount, setReviewCount] = useState(0);
   const [backendOnline, setBackendOnline] = useState(true);
+  const [connected, setConnected] = useState(navigator.onLine);
+  useEffect(() => {
+    const offline = () => setConnected(false);
+    const online = () => { api.retryNow(); setConnected(true); };
+    const connection = (event: Event) => setConnected((event as CustomEvent<boolean>).detail);
+    window.addEventListener('offline', offline); window.addEventListener('online', online); window.addEventListener('cue:connection', connection);
+    return () => { window.removeEventListener('offline', offline); window.removeEventListener('online', online); window.removeEventListener('cue:connection', connection); };
+  }, []);
   const [emailConnected, setEmailConnected] = useState(false);
 
   const { user, logout } = useAuth();
@@ -127,6 +135,7 @@ const AppLayout: React.FC = () => {
             ? 'px-4 sm:px-6 lg:px-10 xl:px-12'
             : 'px-5 sm:px-8 lg:px-12 xl:px-16 2xl:px-20'
         }`}>
+          {!connected && <div role="status" className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">Offline or unable to reach Cue. Showing saved information where available. Messages and scans cannot update. Saved phone alarms and their snooze/dismiss controls still work; changes sync when connected.</div>}
           {needsSetup && pathname !== '/setup' && setupRouteAllowed && <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-teal-50 px-4 py-3 text-sm text-teal-900"><span>Set up Cue · Choose a source and save your detection rules.</span><Link to="/setup" className="font-bold underline underline-offset-4">Back to setup</Link></div>}
           {needsSetup && !setupRouteAllowed ? <Navigate to="/setup" replace /> : <Suspense fallback={pathname === '/' ? <DashboardSkeleton /> : <PageLoader />}>
           <Routes>

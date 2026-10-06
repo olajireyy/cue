@@ -1,3 +1,4 @@
+import { cachedResponse, saveResponse, reportConnection, clearOffline } from './offline';
 import {
   DashboardStats,
   Meeting,
@@ -14,13 +15,16 @@ import {
 let backendRetryAt = 0;
 let pushCsrfToken = '';
 const apiOrigin = (import.meta.env.VITE_CUE_API_ORIGIN || '').replace(/\/$/, '');
-const backendUnavailableMessage = () => ['localhost', '127.0.0.1'].includes(window.location.hostname)
-  ? 'Cue backend is offline. Start Cue with run_app.bat and retry.'
-  : 'Cue is restarting or temporarily unavailable. Wait a moment and retry.';
+const backendUnavailableMessage = () => navigator.onLine === false
+  ? 'No internet connection. Saved information is available; messages and scans will update when you reconnect.'
+  : 'Could not connect to Cue. Check your internet connection and try again.';
 
 async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   const method = (options.method || 'GET').toUpperCase();
-  if (method === 'GET' && Date.now() < backendRetryAt) {
+  if (navigator.onLine === false || (method === 'GET' && Date.now() < backendRetryAt)) {
+    reportConnection(false);
+    const cached = method === 'GET' ? cachedResponse(url) : undefined;
+    if (cached !== undefined) return cached as T;
     throw new Error(backendUnavailableMessage());
   }
   const defaultHeaders: Record<string, string> = {
@@ -33,8 +37,7 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   }
 
   const controller = new AbortController();
-  const timeout = url.startsWith('/api/whatsapp/')
-    ? window.setTimeout(() => controller.abort(), 15000) : undefined;
+  const timeout = window.setTimeout(() => controller.abort(), 15000);
   let response: Response;
   try {
     response = await fetch(`${apiOrigin}${url}`, {
@@ -46,7 +49,9 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   } catch {
     if (options.signal?.aborted) throw new DOMException('Request cancelled', 'AbortError');
     if (method === 'GET') backendRetryAt = Date.now() + 30_000;
-    if (controller.signal.aborted) throw new Error('Cue did not respond. Check the backend and retry.');
+    reportConnection(false);
+    const cached = method === 'GET' ? cachedResponse(url) : undefined;
+    if (cached !== undefined) return cached as T;
     throw new Error(backendUnavailableMessage());
   } finally {
     if (timeout !== undefined) window.clearTimeout(timeout);
@@ -62,10 +67,13 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
 
   const data = await response.json();
   if (!response.ok) {
+    if (response.status === 401) clearOffline();
     if (response.status === 503 && method === 'GET') backendRetryAt = Date.now() + 30_000;
     throw new Error(data.message || data.error || `HTTP error ${response.status}`);
   }
   backendRetryAt = 0;
+  reportConnection(true);
+  if (method === 'GET') saveResponse(url, data);
   return data as T;
 }
 
@@ -81,12 +89,14 @@ export const api = {
     return request('/api/auth/me/');
   },
   async login(credentials: { username: string; password: string }): Promise<{ success: boolean; user: UserProfile; message?: string }> {
+    pushCsrfToken = '';
     return request('/api/auth/login/', {
       method: 'POST',
       body: JSON.stringify(credentials),
     });
   },
   async register(data: { full_name?: string; username: string; email: string; password: string }): Promise<{ success: boolean; user: UserProfile; message?: string }> {
+    pushCsrfToken = '';
     return request('/api/auth/register/', {
       method: 'POST',
       body: JSON.stringify(data),
@@ -141,8 +151,29 @@ export const api = {
   },
 
   // Schedule & Upcoming
+  async getMeetingDetails(id: number): Promise<Meeting | undefined> {
+    try {
+      const result = await request<{ meetings: Meeting[] }>(`/api/upcoming/?meeting_id=${id}`);
+      return result.meetings[0];
+    } catch (error) {
+      const saved = cachedResponse('/api/upcoming/') as { meetings: Meeting[] } | undefined;
+      const meeting = saved?.meetings.find((item) => item.id === id);
+      if (meeting) return meeting;
+      throw error;
+    }
+  },
   async getUpcoming(after?: Pick<Meeting, 'starts_at' | 'id'>): Promise<{ meetings: Meeting[]; count: number; has_more: boolean }> {
-    return request(after ? `/api/upcoming/?after_start=${encodeURIComponent(after.starts_at)}&after_id=${after.id}` : '/api/upcoming/');
+    const result = await request<{ meetings: Meeting[]; count: number; has_more: boolean }>(after ? `/api/upcoming/?after_start=${encodeURIComponent(after.starts_at)}&after_id=${after.id}` : '/api/upcoming/');
+    const { pendingDeviceActions } = await import('./nativeAlarms');
+    const pending = await pendingDeviceActions();
+    return { ...result, meetings: result.meetings.map((meeting) => {
+      const action = pending.filter((item) => item.alarm_id === meeting.alarm_id).at(-1);
+      if (!action) return meeting;
+      const snoozed = action.action === 'snooze' || action.action === 'auto_snooze';
+      return { ...meeting, alarm_status: snoozed ? 'snoozed' as const : action.action === 'missed' ? 'missed' as const : 'dismissed' as const,
+        alarm_active: snoozed, remind_at: new Date(action.target_at).toISOString(), remind_at_display: new Date(action.target_at).toLocaleString() };
+    }) };
+
   },
   async editMeeting(meetingId: number, data: {
     title?: string;
@@ -189,7 +220,7 @@ export const api = {
     if (!pushCsrfToken) await api.getPushConfig();
     return request('/api/push/test/', { method: 'POST', headers: { 'X-CSRFToken': pushCsrfToken }, body: JSON.stringify({ endpoint }) });
   },
-  async getPushConfig(): Promise<{ supported: boolean; public_key: string | null; subscription_count: number }> {
+  async getPushConfig(): Promise<{ supported: boolean; public_key: string | null; subscription_count: number; csrf_token: string }> {
     const config = await request<{ supported: boolean; public_key: string | null; subscription_count: number; csrf_token: string }>('/api/push/config/');
     pushCsrfToken = config.csrf_token;
     return config;

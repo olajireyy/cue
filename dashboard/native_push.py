@@ -66,6 +66,8 @@ def send_native_push(device, alarm, pref):
                 'title': title, 'body': body,
                 'cue_notification_type': 'alarm',
                 'cue_alarm_id': str(alarm.pk),
+                'cue_meeting_id': str(alarm.meeting_id),
+                'cue_retry_count': str(alarm.automatic_snooze_count),
                 'cue_alarm_at': str(int(alarm.remind_at.timestamp() * 1000)),
                 'cue_user_id': str(device.user_id),
                 'repeat_chime': 'false' if pref and not pref.repeat_chime else 'true',
@@ -124,9 +126,8 @@ def dispatch_due_native_pushes(now=None):
             alarm_time = iso_datetime(alarm.remind_at)
             already_delivered = device.delivered_alarms.get(str(alarm.pk)) == alarm_time
             scheduled_on_device = device.scheduled_alarms.get(str(alarm.pk)) == alarm_time
-            # Android's local notification guarantees precise timing. The FCM
-            # copy upgrades it to a full-screen alarm when the user granted
-            # that special permission. iOS local delivery needs no duplicate.
+            # Keep the Android fallback for older/unsynchronized installs.
+            # New Android clients deduplicate locally owned revisions.
             if already_delivered or (scheduled_on_device and device.platform != 'android'):
                 continue
             try:
@@ -225,3 +226,19 @@ def dispatch_meeting_native_pushes(now=None):
             update.native_sent_at = timezone.now()
             update.save(update_fields=['native_sent_at'])
     return sent
+
+
+def notify_alarm_state(user_id):
+    """Best-effort invalidation; authoritative state is fetched with the device session."""
+    if not os.getenv('CUE_FIREBASE_SERVICE_ACCOUNT_JSON'):
+        return
+    try:
+        from firebase_admin import messaging
+        _firebase_app()
+        tokens = list(NativePushDevice.objects.filter(user_id=user_id, platform='android', is_active=True).values_list('token', flat=True)[:20])
+        if tokens:
+            messaging.send_each_for_multicast(messaging.MulticastMessage(
+                tokens=tokens, data={'cue_notification_type': 'alarm_state', 'cue_user_id': str(user_id)},
+                android=messaging.AndroidConfig(priority='normal', collapse_key='cue-alarm-state', ttl=timedelta(minutes=5))))
+    except Exception:
+        logger.warning('Alarm state push unavailable; devices will reconcile on return')

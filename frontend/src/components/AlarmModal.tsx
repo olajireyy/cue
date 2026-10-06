@@ -13,6 +13,7 @@ interface AlarmModalProps {
 }
 
 export const AlarmModal: React.FC<AlarmModalProps> = ({ alarm, options, onDismiss, onSnooze }) => {
+  const [showDetails, setShowDetails] = useState(false);
   const [showSnoozeChoices, setShowSnoozeChoices] = useState(false);
   const dismissRef = useRef<HTMLButtonElement>(null);
 
@@ -65,21 +66,22 @@ export const AlarmModal: React.FC<AlarmModalProps> = ({ alarm, options, onDismis
           <p className="mb-3 text-[11px] font-black uppercase tracking-[0.24em] text-amber-200">{alarm.is_preview ? 'Alarm preview' : 'Alarm ringing'}</p>
           <h2 id="cue-alarm-title" className="mx-auto max-w-lg break-words text-3xl font-black leading-tight tracking-tight sm:text-5xl">{alarm.title}</h2>
 
-          <div className="mx-auto mt-7 max-w-md rounded-2xl border border-white/10 bg-white/[0.07] px-4 py-4 text-left shadow-inner">
+          <div hidden={!showDetails} className="mx-auto mt-7 max-w-md rounded-2xl border border-white/10 bg-white/[0.07] px-4 py-4 text-left shadow-inner">
             <div id="cue-alarm-time" className="flex min-w-0 items-center gap-3 text-base font-bold text-white sm:text-lg"><Clock className="h-5 w-5 shrink-0 text-teal-300" /><span className="min-w-0 break-words">{alarm.starts_at_display}</span></div>
             {alarm.location && <div className="mt-3 flex min-w-0 items-start gap-3 border-t border-white/10 pt-3 text-sm text-slate-300"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-teal-300" /><span className="min-w-0 break-all text-left">{alarm.location}</span></div>}
           </div>
 
           <div className="mx-auto mt-7 grid max-w-md gap-3 sm:grid-cols-2">
             {!alarm.is_preview && <div className="flex min-w-0 gap-1 rounded-2xl bg-white/10 p-1">
-              <button type="button" onClick={() => onSnooze(defaultSnooze)} className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl px-3 text-sm font-bold text-white transition hover:bg-white/10"><RotateCcw className="h-4 w-4" />Snooze {defaultSnooze}m</button>
+              <button type="button" onClick={() => onSnooze(defaultSnooze)} aria-label="Snooze alarm" title="Snooze" className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl px-3 text-sm font-bold text-white transition hover:bg-white/10"><RotateCcw className="h-6 w-6" /></button>
               <button type="button" onClick={() => setShowSnoozeChoices((open) => !open)} aria-label="Choose snooze duration" aria-expanded={showSnoozeChoices} className="flex w-11 items-center justify-center rounded-xl text-slate-200 transition hover:bg-white/10"><ChevronDown className="h-4 w-4" /></button>
             </div>}
-            <button ref={dismissRef} type="button" onClick={onDismiss} className={`flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-teal-300 px-5 text-sm font-black text-slate-950 shadow-lg shadow-teal-950/30 transition hover:bg-teal-200 ${alarm.is_preview ? 'sm:col-span-2' : ''}`}><Check className="h-5 w-5" />{alarm.is_preview ? 'Close preview' : 'Dismiss alarm'}</button>
+            <button ref={dismissRef} type="button" onClick={onDismiss} aria-label={alarm.is_preview ? "Close preview" : "Dismiss alarm"} title="Dismiss" className={`flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-teal-300 px-5 text-sm font-black text-slate-950 shadow-lg shadow-teal-950/30 transition hover:bg-teal-200 ${alarm.is_preview ? 'sm:col-span-2' : ''}`}><Check className="h-5 w-5" /></button>
           </div>
           {showSnoozeChoices && !alarm.is_preview && <div className="mx-auto mt-3 flex max-w-md flex-wrap justify-center gap-2" aria-label="Snooze choices">{([5, 10, 15, 30] as const).filter((minutes) => minutes !== defaultSnooze).map((minutes) => <button key={minutes} type="button" onClick={() => onSnooze(minutes)} className="rounded-full bg-white/10 px-4 py-2 text-xs font-bold text-slate-100 hover:bg-white/20">{minutes} minutes</button>)}</div>}
+          <button type="button" aria-expanded={showDetails} onClick={() => setShowDetails((value) => !value)} className="mt-5 rounded-xl px-4 py-3 text-sm font-bold text-teal-200">Details</button>
           {linkUrl && <a href={linkUrl} target="_blank" rel="noreferrer" className="mt-6 inline-flex items-center justify-center gap-2 text-sm font-semibold text-teal-200 underline-offset-4 hover:underline"><ExternalLink className="h-4 w-4" />Join call</a>}
-          {!alarm.is_preview && <p className="mt-7 text-xs leading-5 text-slate-400">Cue keeps ringing while this screen is open, until you snooze or dismiss.</p>}
+          {!alarm.is_preview && <p className="mt-7 text-xs leading-5 text-slate-400">Rings for up to one minute. Unanswered alarms snooze automatically twice while connected.</p>}
         </div>
       </motion.section>
     </div>

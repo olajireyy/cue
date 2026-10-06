@@ -1,3 +1,4 @@
+export type AlarmStatus = 'scheduled' | 'ringing' | 'snoozed' | 'dismissed' | 'missed' | 'inactive';
 export interface KeywordTheme {
   bg: string;
   color: string;
@@ -26,6 +27,7 @@ export interface Meeting {
   status: 'pending' | 'confirmed' | 'dismissed';
   alarm_id?: number;
   alarm_active?: boolean;
+  alarm_status?: AlarmStatus;
   remind_at?: string;
   reminder_minutes?: number;
   reminder_interval_display?: string;
@@ -112,6 +114,8 @@ export interface Message {
 }
 
 export interface Alarm {
+  alarm_status?: AlarmStatus;
+  automatic_snooze_count?: number;
   meeting_status?: 'pending' | 'confirmed' | 'dismissed';
   id: number;
   meeting_id?: number;
@@ -130,6 +134,8 @@ export interface Alarm {
 }
 
 export interface DueAlarm {
+  remind_at_utc?: string;
+  automatic_snooze_count?: number;
   alarm_id: number;
   meeting_id: number;
   title: string;
@@ -306,6 +312,7 @@ export interface GlobalSearchResult {
     group?: string;
     status: string;
     alarm_active?: boolean;
+  alarm_status?: AlarmStatus;
     reminder_tier_display?: string;
   }>;
   inbox: Array<{

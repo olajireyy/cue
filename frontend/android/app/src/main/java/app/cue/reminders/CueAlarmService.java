@@ -19,14 +19,22 @@ public class CueAlarmService extends Service {
     private AudioFocusRequest focus;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private String playing="";
-    private final Runnable quiet=() -> stopSound();
+    private final Runnable quiet=() -> {
+        JSONObject row=CueAlarmStore.ringing(this);
+        stopSound();
+        if(row!=null) try { CueAlarmStore.timeout(this,row.optInt("id"),row.optLong("at")); }
+        catch(Exception e) { android.util.Log.e("CueAlarm","Could not save missed alarm",e); }
+    };
+    private final Runnable reconcile=new Runnable() { public void run() {
+        CueAlarmSync.request(CueAlarmService.this); handler.postDelayed(this,15000);
+    }};
 
     public static void refresh(Context c) {
         CueAlarmService service=running;
         if(service!=null) service.handler.post(service::showNext);
         else if(CueAlarmStore.ringing(c)==null) c.getSystemService(NotificationManager.class).cancel(NOTICE);
     }
-    @Override public void onCreate() { super.onCreate(); running=this; }
+    @Override public void onCreate() { super.onCreate(); running=this; handler.post(reconcile); }
     @Override public int onStartCommand(Intent intent,int flags,int startId) { showNext(); return START_NOT_STICKY; }
     @Override public IBinder onBind(Intent intent) { return null; }
     static PendingIntent open(Context c,JSONObject row) {
@@ -75,10 +83,9 @@ public class CueAlarmService extends Service {
                 int vibrationRepeat=row.optBoolean("repeat",true)?0:-1;
                 if(Build.VERSION.SDK_INT>=26) vibrator.vibrate(VibrationEffect.createWaveform(new long[]{0,500,700},vibrationRepeat));
                 else vibrator.vibrate(new long[]{0,500,700},vibrationRepeat);
-                // Bound battery/audio usage; the notification keeps its actions.
-                handler.postDelayed(quiet,10*60_000L);
             } catch(Exception e) { android.util.Log.e("CueAlarm","Alarm sound unavailable",e); stopSound(); }
         }
+        handler.postDelayed(quiet,60_000L);
     }
     private void stopSound() {
         handler.removeCallbacks(quiet);
@@ -87,5 +94,5 @@ public class CueAlarmService extends Service {
         if(audio!=null && focus!=null && Build.VERSION.SDK_INT>=26) audio.abandonAudioFocusRequest(focus);
         focus=null;
     }
-    @Override public void onDestroy() { stopSound(); if(running==this) running=null; super.onDestroy(); }
+    @Override public void onDestroy() { handler.removeCallbacks(reconcile); stopSound(); if(running==this) running=null; super.onDestroy(); }
 }

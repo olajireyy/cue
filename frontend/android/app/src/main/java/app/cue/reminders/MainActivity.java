@@ -15,9 +15,16 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(CueAlarmSettingsPlugin.class);
         registerPlugin(CueAlarmPlugin.class);
         super.onCreate(savedInstanceState);
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(getWindow(),false);
         getBridge().getWebView().getSettings().setSupportZoom(false);
         getBridge().getWebView().getSettings().setBuiltInZoomControls(false);
         getBridge().getWebView().getSettings().setDisplayZoomControls(false);
+        android.view.View root=findViewById(android.R.id.content);
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root,(view,insets)-> {
+            androidx.core.graphics.Insets bars=insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+            view.setPadding(bars.left,bars.top,bars.right,bars.bottom); return androidx.core.view.WindowInsetsCompat.CONSUMED;
+        });
+        androidx.core.view.ViewCompat.requestApplyInsets(root);
         handleCueIntent(getIntent());
     }
 

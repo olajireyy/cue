@@ -1,3 +1,4 @@
+import { clearOffline } from '../services/offline';
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { api } from '../services/api';
 import { UserProfile, UserPreferences } from '../types';
@@ -51,12 +52,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [checkAuth]);
 
   const login = async (credentials: { username: string; password: string }) => {
+    clearOffline();
     setLoading(true);
     try {
       const res = await api.login(credentials);
       if (res.success && res.user) {
         setUser(res.user);
         setIsAuthenticated(true);
+        void api.getMe().catch(() => {});
         showToast(res.message || `Welcome back, ${res.user.display_name}!`, 'success');
       } else {
         throw new Error(res.message || 'Login failed');
@@ -70,12 +73,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const register = async (data: { full_name?: string; username: string; email: string; password: string }) => {
+    clearOffline();
     setLoading(true);
     try {
       const res = await api.register(data);
       if (res.success && res.user) {
         setUser(res.user);
         setIsAuthenticated(true);
+        void api.getMe().catch(() => {});
         showToast(res.message || 'Account created successfully!', 'success');
       } else {
         throw new Error(res.message || 'Registration failed');
@@ -89,6 +94,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = async () => {
+    clearOffline();
     try { await unregisterNativeDevice(); } catch {}
     try {
       await api.logout();

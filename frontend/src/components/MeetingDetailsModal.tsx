@@ -362,7 +362,7 @@ export const MeetingDetailsModal: React.FC<MeetingDetailsModalProps> = ({
                           : 'bg-slate-200 text-slate-600'
                       }`}
                     >
-                      {meeting.status === 'pending'
+                      {meeting.alarm_status ? meeting.alarm_status.charAt(0).toUpperCase() + meeting.alarm_status.slice(1) : meeting.status === 'pending'
                         ? 'After scheduling'
                         : isPassed
                         ? 'Completed'

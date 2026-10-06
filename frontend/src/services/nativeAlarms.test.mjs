@@ -11,6 +11,7 @@ async function setup(platform = 'android') {
   const listener = async () => ({ remove: async () => {} });
   const action = { uuid: 'a', alarm_id: 1, expected_at: 1000, target_at: 301000, action: 'snooze' };
   const device = {
+    configure: async () => {},
     setOwner: async (v) => calls.push(['owner', v]),
     sync: async (v) => calls.push(['sync', v]),
     clear: async () => calls.push(['clear']),
@@ -19,6 +20,7 @@ async function setup(platform = 'android') {
     owns: async () => ({ owned: true }),
   };
   const api = {
+    getPushConfig: async () => ({ csrf_token: "test" }),
     applyNativeAlarmAction: async (v) => { calls.push(['action', v]); return { applied: true }; },
     getAlarms: async () => ({ alarms: [
       { id: 1, title: 'Future', remind_at: new Date(Date.now()+60000).toISOString(), triggered: false, meeting_status: 'confirmed' },
@@ -42,7 +44,7 @@ async function setup(platform = 'android') {
     './api': { api },
   };
   const exports = {};
-  vm.runInNewContext(ts.transpileModule(readFileSync(new URL('./nativeAlarms.ts', import.meta.url), 'utf8'), {
+  vm.runInNewContext(ts.transpileModule(readFileSync(new URL('./nativeAlarms.ts', import.meta.url), 'utf8').replaceAll('import.meta.env.VITE_CUE_API_ORIGIN', '"https://cue.example"'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS },
   }).outputText, { exports, require: (name) => modules[name], console, Event,
     window: { setInterval: () => 1, clearInterval() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent() {} } });

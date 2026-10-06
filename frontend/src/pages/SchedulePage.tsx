@@ -1,4 +1,5 @@
 import { pollWhileVisible } from '../services/polling';
+import { useSearchParams } from 'react-router-dom';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -114,6 +115,9 @@ function getCountdownBadge(startsAtStr: string, nowMs: number) {
 }
 
 export const SchedulePage: React.FC = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const detailId = Number(searchParams.get('meeting'));
+  const requestedDetail = useRef<number | null>(null);
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -131,6 +135,19 @@ export const SchedulePage: React.FC = () => {
 
   const { showToast } = useToast();
 
+  useEffect(() => {
+    if (!Number.isSafeInteger(detailId) || detailId <= 0) { requestedDetail.current = null; return; }
+    const matching = meetings.find((meeting) => meeting.id === detailId);
+    if (matching) { setSelectedDetailsMeeting(matching); return; }
+    if (loading || requestedDetail.current === detailId) return;
+    requestedDetail.current = detailId;
+    let cancelled = false;
+    void api.getMeetingDetails(detailId).then((meeting) => {
+      if (!cancelled && meeting) setSelectedDetailsMeeting(meeting);
+    }).catch((error) => { if (!cancelled) showToast(error.message || 'Details are not saved on this device.', 'error'); });
+    return () => { cancelled = true; };
+  }, [detailId, loading, showToast]);
+
   const loadSchedule = (isInitial = false) => {
     if (fetchingRef.current) return;
     fetchingRef.current = true;
@@ -138,6 +155,7 @@ export const SchedulePage: React.FC = () => {
       .getUpcoming()
       .then((res) => {
         const incoming = res.meetings || [];
+        setSelectedDetailsMeeting((current) => current ? incoming.find((meeting) => meeting.id === current.id) || current : null);
         setMeetings((current) => {
           if (!incoming.length) return res.count === 0 ? [] : current;
           const seen = new Set(incoming.map((meeting) => meeting.id));
@@ -179,9 +197,12 @@ export const SchedulePage: React.FC = () => {
   useEffect(() => {
     loadSchedule(true);
     const stopPolling = pollWhileVisible(() => loadSchedule(false), 60000);
+    const refresh = () => loadSchedule(false);
+    window.addEventListener('cue:device-alarms-synced', refresh);
     const clockInterval = setInterval(() => setNowMs(Date.now()), 10000);
     return () => {
       stopPolling();
+      window.removeEventListener('cue:device-alarms-synced', refresh);
       clearInterval(clockInterval);
     };
   }, []);
@@ -228,7 +249,7 @@ export const SchedulePage: React.FC = () => {
       const res = await api.toggleAlarm(alarmId);
       setMeetings((prev) =>
         prev.map((m) =>
-          m.alarm_id === alarmId ? { ...m, alarm_active: !res.triggered } : m
+          m.alarm_id === alarmId ? { ...m, alarm_active: !res.triggered, alarm_status: res.triggered ? 'dismissed' : 'scheduled' } : m
         )
       );
       showToast(res.message || 'Alarm updated', 'info');
@@ -480,6 +501,7 @@ export const SchedulePage: React.FC = () => {
                     <div className="flex w-full flex-shrink-0 flex-row flex-wrap items-center justify-between gap-2.5 border-t border-slate-100 pt-3 lg:w-auto lg:flex-col lg:items-end lg:border-0 lg:pt-0">
                       {/* Top sub-row: Time left to meeting countdown + Alarm activate/deactivate icon button */}
                       <div className="flex flex-wrap items-center gap-2">
+                        {meeting.alarm_status && <span className="rounded-lg bg-teal-50 px-2.5 py-1 text-xs font-semibold capitalize text-teal-900">{meeting.alarm_status}</span>}
                         {countdown && (
                           <span className={`rounded-lg border px-2.5 py-1 text-xs font-semibold shadow-sm ${countdown.color}`}>
                             {countdown.label}
@@ -581,7 +603,10 @@ export const SchedulePage: React.FC = () => {
       <MeetingDetailsModal
         meeting={selectedDetailsMeeting}
         isOpen={!!selectedDetailsMeeting}
-        onClose={() => setSelectedDetailsMeeting(null)}
+        onClose={() => {
+          setSelectedDetailsMeeting(null);
+          if (searchParams.has('meeting')) { const next = new URLSearchParams(searchParams); next.delete('meeting'); setSearchParams(next, { replace: true }); }
+        }}
         onEdit={(m) => setEditingMeeting(m)}
         onDelete={handleDeleteMeeting}
         onToggleAlarm={handleToggleAlarm}

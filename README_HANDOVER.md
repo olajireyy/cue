@@ -86,7 +86,7 @@ These are engineering heuristics, not calibrated probabilities. Cue does not inf
 | WhatsAppSocketRecord | Encrypted credential/key changes over the baseline; unique session/key_hash pair |
 | WhatsAppSessionBackup | One encrypted legacy Chromium archive per user |
 
-The application defines 13 models plus Django's User. There are 24 numbered dashboard migrations, from `0001` through `0024_whatsapp_socket_records`. Do not delete historical migrations because the latest model file looks complete. They describe upgrades for existing installations.
+The application defines 13 models plus Django's User. There are 25 numbered dashboard migrations, from `0001` through `0025_alarm_snooze_state`. Do not delete historical migrations because the latest model file looks complete. They describe upgrades for existing installations.
 
 Deletion of a user cascades through owned data. Deletion of a source message sets a meeting's source reference to null; evidence linking that message is deleted. Deletion of a meeting cascades to its alarms, evidence, and discovery notification. Verify these consequences before implementing retention or bulk deletion.
 
@@ -193,7 +193,7 @@ The local Android work following `f8a72e7` replaces Capacitor alarm notification
 
 Snooze and dismiss change local state immediately and queue ordered actions. On reconnection while Cue is running, the client replays them through the CSRF-protected POST `/api/native/alarm-action/`, using the observed alarm timestamp and an absolute snooze timestamp. Repeated requests do not extend snooze; stale revisions and foreign/cancelled alarms are ignored. Failed requests remain queued. A successful schedule sync removes the old Capacitor copies, replaces changed schedules, and retains recent handled revisions to suppress delayed FCM duplicates. Account changes and logout clear local alarm state. Local alarm data is excluded from Android app backup.
 
-Future saved alarms are restored after boot/package replacement; already-past alarms are marked handled rather than launching playback from boot. A switched-off or force-stopped app/device cannot be promised delivery. Changes made elsewhere need another sync; an offline phone may still ring from its last saved schedule. Remote pushes for unsynchronized alarms can enter the same native screen, while local copies are suppressed. Sound/vibration are bounded to ten minutes; notification actions remain available. The device sync interval remains 60 seconds while the client runs, rather than polling the backend at alarm time.
+Future saved alarms are restored after boot/package replacement; already-past alarms are marked handled rather than launching playback from boot. A switched-off or force-stopped app/device cannot be promised delivery. Changes made elsewhere need another sync; an offline phone may still ring from its last saved schedule. Remote pushes for unsynchronized alarms can enter the same native screen, while local copies are suppressed. Unanswered ringing is bounded to one minute and two automatic snoozes. The client sync interval is 60 seconds; the ringing service checks a small snapshot every 15 seconds while active.
 
 The Android instrumentation suite needs an isolated emulator/test installation because it clears native alarm state. See [ALARM_TESTING.md](frontend/android/ALARM_TESTING.md). The frontend build, 20 frontend tests and 13 focused backend tests passed during development. APK compilation and physical-device acceptance must be recorded separately; these tests do not prove lock-screen delivery. Windows and iOS implementations were not extended by this Android work.
 
@@ -307,3 +307,14 @@ The recipient should clone the repository, run it locally, execute tests, deploy
 Private development history and academic reports belong to the project owner and are intentionally outside the tracked code. Old planning documents are historical evidence, not current operating instructions.
 
 The [private documentation index](private-docs/README.md) identifies the current local reports, guides, evidence and historical archive. Only that index is tracked. Follow `AGENTS.md` to update relevant public and available local private documentation alongside future changes.
+
+
+### Alarm states and offline viewing
+
+Migration `0025_alarm_snooze_state` adds snooze history and an automatic retry counter. Schedule/detail views distinguish Scheduled, Ringing, Snoozed, Dismissed and Missed. An unanswered ring lasts one minute and automatically snoozes at most twice; manual snooze resets that allowance. Android performs these actions locally. Browser automatic retries require connectivity.
+
+Android attempts authenticated synchronization after actions and every 15 seconds only while ringing, using the existing WebView session and CSRF protection. Firebase sends best-effort state invalidations to other Android installations. Open browsers clear obsolete ringing overlays on the next due check (normally ten seconds); schedules refresh periodically. Offline or expired-session devices reconcile on reconnect/sign-in. No instantaneous synchronization is promised across disconnected devices. Unchanged native schedules are preserved rather than cancelled and rearmed each sync.
+
+The last loaded schedule, alarm list, preferences and profile are cached locally for up to seven days and cleared on logout/account change. An offline banner distinguishes saved information from live data. Scans, new messages and server edits still require a connection; native ringing controls work offline. No live due-alarm poll or credential is cached. A native APK includes its UI assets; browser offline launch also depends on its cached assets.
+
+Native screens apply system-bar/cutout insets and provide accessible icon controls plus Details. Exact timing and lock-screen permissions still matter; Android can show a heads-up banner while the phone is in use. Deploy the migration and build a new APK before device testing. The revised native compilation and physical acceptance remain pending; frontend and backend checks do not prove Android delivery.

@@ -30,6 +30,13 @@ Record Android version, phone model, APK source commit, notification/exact/full-
 5. Deny exact or full-screen permission individually. Verify truthful degraded behavior and recovery after granting permission. Android may show a heads-up notification instead of taking over the screen while the device is in use.
 6. Allow both local delivery and remote FCM. Verify one ringing instance, and repeat with delayed push delivery after snooze/dismiss. Test two simultaneous events: handling one must expose the next.
 7. Log out, then sign in to a different account. The previous account's saved alarms and queued actions must not ring or modify the new account. Test logout without a registered FCM token as well.
-8. Verify sound-disabled and repeat-disabled preferences, rotation, large text, notification actions and ten-minute audio cutoff. Check that snooze/dismiss closes the native screen and stops sound.
+8. Verify sound-disabled and repeat-disabled preferences, rotation, large text, notification actions and one-minute ring cutoff and two automatic retries. Check that snooze/dismiss closes the native screen and stops sound.
 
 The app does not request general draw-over-other-apps access. It uses Android alarm and notification APIs with user-granted permissions. [Full-screen intent restrictions](https://developer.android.com/about/versions/14/behavior-changes-14), [foreground service types and boot restrictions](https://developer.android.com/develop/background-work/services/fgs/service-types).
+
+
+## Follow-up acceptance after alarm state changes
+
+Deploy migration 0025 first. Verify explicit Snoozed, Dismissed and Missed labels on two signed-in devices. Dismiss on the phone without reopening the app and verify an online laptop stops its active alarm; repeat with the phone offline and reconnect. Test an expired session separately. While ringing, snapshot checks occur every 15 seconds; Firebase invalidations are best-effort. Disconnected devices cannot receive immediate changes.
+
+Let one alarm go unanswered through its initial ring plus two automatic snoozes, then confirm Missed with no fourth ring. Check icon accessibility labels, Details behind the lock screen, status/navigation-bar spacing and large text. Record actual lateness and exact/full-screen permissions. Verify the last loaded schedule remains readable offline, its banner is visible, and logging out removes the saved account data.

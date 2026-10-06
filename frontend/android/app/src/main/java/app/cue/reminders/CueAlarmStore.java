@@ -82,7 +82,7 @@ public final class CueAlarmStore {
             JSONObject row = incoming.getJSONObject(i); int id = row.getInt("id"); long at = row.getLong("at");
             if (id <= 0 || at <= 0) throw new IllegalArgumentException("Invalid alarm");
             JSONObject previous = old.optJSONObject(String.valueOf(id));
-            row.put("state", previous != null && previous.optLong("at") == at ? previous.optString("state", "waiting") : "waiting"); row.put("armed",false);
+            row.put("state", previous != null && previous.optLong("at") == at ? previous.optString("state", "waiting") : "waiting"); row.put("armed",previous!=null && previous.optLong("at")==at && previous.optBoolean("armed") && "waiting".equals(previous.optString("state")));
             next.put(String.valueOf(id), row);
         }
         // Retain recent completed revisions to reject delayed FCM copies.
@@ -93,8 +93,13 @@ public final class CueAlarmStore {
             }
         }
         state.put("alarms", next); save(c, state);
-        for (java.util.Iterator<String> it=old.keys();it.hasNext();) cancel(c, Integer.parseInt(it.next()));
-        for (java.util.Iterator<String> it=next.keys();it.hasNext();) schedule(c, next.getJSONObject(it.next()));
+        for (java.util.Iterator<String> it=old.keys();it.hasNext();) {
+            String key=it.next(); JSONObject row=next.optJSONObject(key);
+            if(row==null || !row.optBoolean("armed") || !"waiting".equals(row.optString("state"))) cancel(c,Integer.parseInt(key));
+        }
+        for (java.util.Iterator<String> it=next.keys();it.hasNext();) {
+            JSONObject row=next.getJSONObject(it.next()); if(!row.optBoolean("armed")) schedule(c,row);
+        }
         save(c,state);
         CueAlarmService.refresh(c);
         c.sendBroadcast(new Intent("app.cue.ALARM_CHANGED").setPackage(c.getPackageName()));
@@ -114,18 +119,29 @@ public final class CueAlarmStore {
         JSONObject state=read(c), row=records(state).optJSONObject(String.valueOf(id));
         if (row == null || row.optLong("at") != at || !"waiting".equals(row.optString("state"))) return false;
         if (at > System.currentTimeMillis()+1000 || System.currentTimeMillis()-at > 15*60_000L) return false;
-        row.put("state", "ringing"); save(c,state); return true;
+        row.put("state", "ringing"); row.put("delivered_at",System.currentTimeMillis()); row.put("late_ms",Math.max(0,System.currentTimeMillis()-at)); save(c,state); return true;
     }
     public static synchronized void act(Context c, int id, long expected, boolean snooze) throws Exception {
+        act(c,id,expected,snooze?"snooze":"dismiss");
+    }
+    public static synchronized void timeout(Context c,int id,long expected) throws Exception {
+        JSONObject row=get(c,id); if(row==null) return;
+        act(c,id,expected,row.optInt("retries")<2?"auto_snooze":"missed");
+    }
+    private static void act(Context c,int id,long expected,String kind) throws Exception {
+        boolean snooze="snooze".equals(kind)||"auto_snooze".equals(kind);
         JSONObject state=read(c), row=records(state).optJSONObject(String.valueOf(id));
         if (row==null || row.optLong("at")!=expected || !"ringing".equals(row.optString("state"))) return;
         long target=snooze ? System.currentTimeMillis()+Math.max(1, Math.min(30,row.optInt("snooze",5)))*60_000L : expected;
         JSONArray queue=actions(state);
         queue.put(new JSONObject().put("uuid",UUID.randomUUID().toString()).put("alarm_id",id)
-            .put("expected_at",expected).put("action",snooze?"snooze":"dismiss").put("target_at",target));
+            .put("expected_at",expected).put("action",kind).put("target_at",target));
         state.put("actions",queue);
+        row.put("retries","auto_snooze".equals(kind)?row.optInt("retries")+1:"snooze".equals(kind)?0:row.optInt("retries"));
+        row.put("status",snooze?"snoozed":"missed".equals(kind)?"missed":"dismissed");
         row.put("state",snooze?"waiting":"handled"); row.put("at",target); row.put("armed",false); save(c,state);
         cancel(c,id); if(snooze) schedule(c,row);
+        CueAlarmSync.request(c);
         save(c,state);
         CueAlarmService.refresh(c);
         c.sendBroadcast(new Intent("app.cue.ALARM_CHANGED").setPackage(c.getPackageName()));

@@ -84,7 +84,7 @@ export function useAlarms(pollInterval = 10000) {
   const [alarmOptions, setAlarmOptions] = useState<AlarmOptions>(defaultAlarmOptions);
   const { showToast } = useToast();
   const isMounted = useRef(true);
-  const lastAlertedId = useRef<number | null>(null);
+  const lastAlertedId = useRef<string | null>(null);
 
   const showSystemNotification = useCallback(async (alarm: DueAlarm, requestPermission = false) => {
     if (!('Notification' in window)) return 'unsupported' as const;
@@ -115,7 +115,11 @@ export function useAlarms(pollInterval = 10000) {
 
   const checkDue = useCallback(async () => {
     try {
+      if (navigator.onLine === false) return;
       const data = await api.getDueAlarms();
+      if (!isMounted.current) return;
+      setActiveDueAlarm((current) => current?.is_preview || data.due_alarms.some((alarm) => alarm.alarm_id === current?.alarm_id && alarm.remind_at === current?.remind_at) ? current : null);
+      if (!data.due_alarms.length) lastAlertedId.current = null;
       if (isMounted.current) setAlarmOptions({
         sound_enabled: data.sound_enabled ?? true,
         alarm_sound: data.alarm_sound || 'morning',
@@ -129,8 +133,8 @@ export function useAlarms(pollInterval = 10000) {
           if (isMounted.current) setActiveDueAlarm((current) => current?.is_preview ? current : null);
           return;
         }
-        if (lastAlertedId.current !== topDue.alarm_id) {
-          lastAlertedId.current = topDue.alarm_id;
+        if (lastAlertedId.current !== `${topDue.alarm_id}:${topDue.remind_at}`) {
+          lastAlertedId.current = `${topDue.alarm_id}:${topDue.remind_at}`;
           setActiveDueAlarm(topDue);
 
           if (localStorage.getItem('cue_push_enabled') !== 'true') {
@@ -203,6 +207,23 @@ export function useAlarms(pollInterval = 10000) {
     playChimeSound(alarmOptions.alarm_sound);
     return stopContinuousAlarmSound;
   }, [activeDueAlarm, alarmOptions.sound_enabled, alarmOptions.alarm_sound, alarmOptions.repeat_chime]);
+
+  useEffect(() => {
+    if (!activeDueAlarm || activeDueAlarm.is_preview) return;
+    const alarm = activeDueAlarm;
+    const timer = window.setTimeout(() => {
+      stopContinuousAlarmSound();
+      const retry = (alarm.automatic_snooze_count || 0) < 2;
+      const expected = new Date(alarm.remind_at_utc || alarm.remind_at).getTime();
+      void api.applyNativeAlarmAction({ alarm_id: alarm.alarm_id, expected_at: expected,
+        target_at: retry ? Date.now() + alarmOptions.snooze_minutes * 60000 : expected,
+        action: retry ? 'auto_snooze' : 'missed' }).then(() => {
+          setActiveDueAlarm(null); lastAlertedId.current = null; void fetchAlarms();
+          window.dispatchEvent(new Event('cue:counts-changed'));
+        }).catch(() => { /* No connection: keep the visible controls; do not continue audio. */ });
+    }, 60000);
+    return () => window.clearTimeout(timer);
+  }, [activeDueAlarm, alarmOptions.snooze_minutes, fetchAlarms]);
 
   const toggleAlarm = async (alarmId: number) => {
     try {

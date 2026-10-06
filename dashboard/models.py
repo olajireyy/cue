@@ -717,6 +717,8 @@ class Alarm(models.Model):
     remind_at = models.DateTimeField()
     triggered = models.BooleanField(default=False)
     acknowledged_at = models.DateTimeField(blank=True, null=True)
+    snoozed_at = models.DateTimeField(blank=True, null=True)
+    automatic_snooze_count = models.PositiveSmallIntegerField(default=0)
     created_at = models.DateTimeField(default=timezone.now)
     push_sent_at = models.DateTimeField(blank=True, null=True)
     desktop_alerted_at = models.DateTimeField(blank=True, null=True)
@@ -732,6 +734,16 @@ class Alarm(models.Model):
 
     def __str__(self):
         return f"Alarm for {self.meeting.title if self.meeting else 'Meeting'} at {self.remind_at}"
+
+    @property
+    def status_label(self):
+        if self.triggered:
+            return 'dismissed' if self.acknowledged_at else 'missed'
+        if self.remind_at < timezone.now() - timedelta(minutes=15):
+            return 'missed'
+        if self.snoozed_at:
+            return 'snoozed'
+        return 'ringing' if self.remind_at <= timezone.now() else 'scheduled'
 
     @property
     def remind_at_dt(self):

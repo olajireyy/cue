@@ -78,3 +78,38 @@ class NativeAlarmActionTests(TestCase):
 
     def test_list_exposes_meeting_status_for_device_cancellation(self):
         self.assertEqual(self.client.get('/api/alarms/').json()['alarms'][0]['meeting_status'], 'confirmed')
+
+    def test_status_changes_and_two_automatic_retries(self):
+        expected = self.expected
+        for count in (1, 2):
+            target = expected + 300_000
+            self.assertTrue(self.action('auto_snooze', expected_at=expected, target_at=target).json()['applied'])
+            self.assertTrue(self.action('auto_snooze', expected_at=expected, target_at=target).json()['applied'])
+            self.alarm.refresh_from_db()
+            self.assertEqual(self.alarm.automatic_snooze_count, count)
+            self.assertEqual(self.alarm.status_label, 'snoozed')
+            expected = target
+        self.assertFalse(self.action('auto_snooze', expected_at=expected, target_at=expected+300_000).json()['applied'])
+        self.assertTrue(self.action('missed', expected_at=expected, target_at=expected).json()['applied'])
+        self.alarm.refresh_from_db()
+        self.assertEqual(self.alarm.status_label, 'missed')
+
+    def test_dismiss_status_is_shared_between_clients(self):
+        self.action('dismiss')
+        other = Client()
+        other.force_login(self.user)
+        self.assertEqual(other.get('/api/alarms/').json()['alarms'][0]['alarm_status'], 'dismissed')
+        self.assertEqual(other.get('/api/native/alarm-state/').json()['alarms'], [])
+        self.assertEqual(other.get('/api/alarms/due/').status_code, 200)
+
+    def test_snapshot_owner_and_account_isolation(self):
+        other = User.objects.create_user('snapshot-other')
+        foreign = Meeting.objects.create(user=other, title='Private', status='confirmed', starts_at=timezone.now())
+        Alarm.objects.create(meeting=foreign, remind_at=timezone.now())
+        state = self.client.get('/api/native/alarm-state/').json()
+        self.assertEqual(state['owner'], self.user.pk)
+        self.assertEqual([row['id'] for row in state['alarms']], [self.alarm.pk])
+        self.assertEqual(self.client.get(f'/api/upcoming/?meeting_id={self.meeting.pk}').json()['meetings'][0]['id'], self.meeting.pk)
+        self.assertEqual(self.client.get(f'/api/upcoming/?meeting_id={foreign.pk}').json()['meetings'], [])
+        self.client.logout()
+        self.assertEqual(self.client.get('/api/native/alarm-state/').status_code, 401)

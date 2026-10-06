@@ -62,6 +62,7 @@ npm --prefix whatsapp_bridge test
 node --test frontend/src/services/polling.test.mjs
 node --test frontend/src/services/pushSetup.test.mjs
 node --test frontend/src/services/nativeAlarms.test.mjs
+node --test frontend/src/services/offline.test.mjs
 ```
 
 Tests exercise application behavior and mocked provider failure paths. Physical device delivery and real provider connectivity need separate acceptance tests.
@@ -98,3 +99,14 @@ Academic reports and private guides are organized locally under `private-docs/cu
 The current common approval and Auto-confirm path creates one lead-time reminder. The tier-schedule helper is present but is not called by that path. The default application timezone is `Africa/Lagos`. Hosting interruptions, provider changes, phone settings, and connectivity can delay reminders. Production runtime health, capacity, and physical Android/iOS acceptance must be checked at handover.
 
 No license grant is included in this repository; agree on ownership and redistribution rights with the project owner before reuse.
+
+
+### Alarm states and offline viewing
+
+Migration `0025_alarm_snooze_state` adds snooze history and an automatic retry counter. Schedule/detail views distinguish Scheduled, Ringing, Snoozed, Dismissed and Missed. An unanswered ring lasts one minute and automatically snoozes at most twice; manual snooze resets that allowance. Android performs these actions locally. Browser automatic retries require connectivity.
+
+Android attempts authenticated synchronization after actions and every 15 seconds only while ringing, using the existing WebView session and CSRF protection. Firebase sends best-effort state invalidations to other Android installations. Open browsers clear obsolete ringing overlays on the next due check (normally ten seconds); schedules refresh periodically. Offline or expired-session devices reconcile on reconnect/sign-in. No instantaneous synchronization is promised across disconnected devices. Unchanged native schedules are preserved rather than cancelled and rearmed each sync.
+
+The last loaded schedule, alarm list, preferences and profile are cached locally for up to seven days and cleared on logout/account change. An offline banner distinguishes saved information from live data. Scans, new messages and server edits still require a connection; native ringing controls work offline. No live due-alarm poll or credential is cached. A native APK includes its UI assets; browser offline launch also depends on its cached assets.
+
+Native screens apply system-bar/cutout insets and provide accessible icon controls plus Details. Exact timing and lock-screen permissions still matter; Android can show a heads-up banner while the phone is in use. Deploy the migration and build a new APK before device testing. The revised native compilation and physical acceptance remain pending; frontend and backend checks do not prove Android delivery.

@@ -13,6 +13,7 @@ const CueAlarmSettings = registerPlugin<{
 let nativePushToken: string | null = null;
 type DeviceAction = { uuid: string; alarm_id: number; expected_at: number; target_at: number; action: string };
 const CueDeviceAlarms = registerPlugin<{
+  configure: (options: { owner: number; origin: string; csrf: string }) => Promise<void>;
   setOwner: (options: { owner: number }) => Promise<void>;
   sync: (options: { owner: number; alarms: unknown[] }) => Promise<void>;
   clear: () => Promise<void>;
@@ -22,6 +23,11 @@ const CueDeviceAlarms = registerPlugin<{
 }>('CueDeviceAlarms');
 let alarmOwner: number | null = null;
 let syncInFlight: Promise<void> | null = null;
+
+export async function pendingDeviceActions(): Promise<DeviceAction[]> {
+  if (!isAndroidNativeApp) return [];
+  return CueDeviceAlarms.pendingActions().then((value) => value.actions).catch(() => []);
+}
 
 export async function deviceOwnsAlarm(id: number) {
   if (!isAndroidNativeApp) return false;
@@ -107,6 +113,8 @@ async function performAlarmSync() {
   const status = await nativeAlarmStatus();
   if (!status.enabled) return;
   if (isAndroidNativeApp) {
+    const config = await api.getPushConfig();
+    await CueDeviceAlarms.configure({ owner: owner!, origin: (import.meta.env.VITE_CUE_API_ORIGIN || window.location.origin).replace(/\/$/, ''), csrf: config.csrf_token });
     const pending = await CueDeviceAlarms.pendingActions();
     for (const action of pending.actions) {
       if (alarmOwner !== owner) return;
@@ -131,7 +139,7 @@ async function performAlarmSync() {
     if (legacy.length) await LocalNotifications.cancel({ notifications: legacy });
     if (alarmOwner !== owner) return;
     await CueDeviceAlarms.sync({ owner, alarms: alarms.map(({ alarm, at }) => ({
-      id: alarm.id, at: at.getTime(), title: alarm.title,
+      id: alarm.id, at: at.getTime(), title: alarm.title, meeting: alarm.meeting_id, retries: alarm.automatic_snooze_count || 0, status: alarm.alarm_status,
       body: [alarm.starts_at_display, alarm.location].filter(Boolean).join(' · '),
       sound, snooze: prefs.snooze_minutes || 5, repeat: prefs.repeat_chime !== false,
     })) });
@@ -256,6 +264,8 @@ export async function startNativeAlarmSync(owner?: number) {
       console.warn('Cue could not complete the device alarm action:', error);
     }
   });
+  const received = await PushNotifications.addListener('pushNotificationReceived', safeSync);
+  window.addEventListener('online', safeSync);
   const state = await NativeApp.addListener('appStateChange', ({ isActive }) => { if (isActive) safeSync(); });
   safeSync();
   void registerNativePush().catch((error) => console.warn('Native push registration unavailable:', error));
@@ -263,5 +273,5 @@ export async function startNativeAlarmSync(owner?: number) {
   const counts = safeSync;
   window.addEventListener('cue:counts-changed', counts);
   window.addEventListener('cue:alarm-preferences-changed', counts);
-  return () => { void registration.remove(); void registrationError.remove(); void pushed.remove(); void urlOpened.remove(); void action.remove(); void state.remove(); window.clearInterval(interval); window.removeEventListener('cue:counts-changed', counts); window.removeEventListener('cue:alarm-preferences-changed', counts); };
+  return () => { window.removeEventListener('online', safeSync); void received.remove(); void registration.remove(); void registrationError.remove(); void pushed.remove(); void urlOpened.remove(); void action.remove(); void state.remove(); window.clearInterval(interval); window.removeEventListener('cue:counts-changed', counts); window.removeEventListener('cue:alarm-preferences-changed', counts); };
 }

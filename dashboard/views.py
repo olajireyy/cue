@@ -1200,6 +1200,7 @@ def alarms_due_api(request):
 
         alarms_data.append({
             'alarm_id': a.id,
+            'automatic_snooze_count': a.automatic_snooze_count,
             'meeting_id': m.id,
             'title': m.title,
             'starts_at_display': m.starts_at_display,
@@ -1221,6 +1222,11 @@ def alarms_due_api(request):
     })
 
 
+def _notify_alarm_change(user_id):
+    from dashboard.native_push import notify_alarm_state
+    transaction.on_commit(lambda: notify_alarm_state(user_id))
+
+
 @csrf_exempt
 def alarm_dismiss_api(request, alarm_id):
     """Mark an alarm as acknowledged/dismissed."""
@@ -1229,6 +1235,7 @@ def alarm_dismiss_api(request, alarm_id):
         alarm.triggered = True
         alarm.acknowledged_at = timezone.now()
         alarm.save(update_fields=['triggered', 'acknowledged_at'])
+        _notify_alarm_change(request.user.pk)
         return JsonResponse({'success': True, 'alarm_id': alarm_id})
     except Alarm.DoesNotExist:
         return JsonResponse({'success': False, 'error': 'Alarm not found'}, status=404)
@@ -1246,12 +1253,15 @@ def alarm_snooze_api(request, alarm_id):
         alarm = Alarm.objects.get(id=alarm_id, meeting__user=request.user)
         new_time = datetime.now() + timedelta(minutes=minutes)
         alarm.remind_at = _to_aware_dt(new_time)
+        alarm.snoozed_at = timezone.now()
+        alarm.automatic_snooze_count = 0
         alarm.triggered = False
         alarm.acknowledged_at = None
         alarm.push_sent_at = None
         alarm.desktop_alerted_at = None
         alarm.native_sent_at = None
         alarm.save()
+        _notify_alarm_change(request.user.pk)
         return JsonResponse({'success': True, 'alarm_id': alarm_id, 'snoozed_to': iso_datetime(alarm.remind_at)})
     except Alarm.DoesNotExist:
         return JsonResponse({'success': False, 'error': 'Alarm not found'}, status=404)
@@ -1266,25 +1276,27 @@ def native_alarm_action_api(request):
         return JsonResponse({'error': 'Invalid device alarm action.'}, status=400)
     alarm_id, expected, target = data.get('alarm_id'), data.get('expected_at'), data.get('target_at')
     action = data.get('action')
-    if (action not in ('snooze', 'dismiss') or
+    if (action not in ('snooze', 'dismiss', 'auto_snooze', 'missed') or
             any(isinstance(value, bool) or not isinstance(value, int) or value <= 0
                 for value in (alarm_id, expected, target)) or
             max(expected, target) > 32503680000000):
         return JsonResponse({'error': 'Invalid device alarm action.'}, status=400)
-    if action == 'snooze' and (target <= expected or target > int((timezone.now() + timedelta(days=1)).timestamp() * 1000)):
+    if action in ('snooze', 'auto_snooze') and (target <= expected or target > int((timezone.now() + timedelta(days=1)).timestamp() * 1000)):
         return JsonResponse({'error': 'Invalid snooze time.'}, status=400)
     alarm = Alarm.objects.select_for_update().filter(pk=alarm_id, meeting__user=request.user).first()
     if not alarm or alarm.meeting.status != 'confirmed':
         return JsonResponse({'success': True, 'applied': False})
     current = int(alarm.remind_at.timestamp() * 1000)
-    if action == 'snooze' and current == target:
+    if action in ('snooze', 'auto_snooze') and current == target:
         return JsonResponse({'success': True, 'applied': True})
     if current != expected:
         return JsonResponse({'success': True, 'applied': False})
-    if action == 'dismiss':
+    if action in ('dismiss', 'missed'):
+        if alarm.triggered:
+            return JsonResponse({'success': True, 'applied': True})
         if not alarm.triggered:
             alarm.triggered = True
-            alarm.acknowledged_at = timezone.now()
+            alarm.acknowledged_at = timezone.now() if action == 'dismiss' else None
             alarm.save(update_fields=['triggered', 'acknowledged_at'])
     else:
         if alarm.triggered:
@@ -1292,13 +1304,30 @@ def native_alarm_action_api(request):
         moment = datetime.fromtimestamp(target / 1000, tz=datetime_timezone.utc)
         if Alarm.objects.filter(meeting=alarm.meeting, remind_at=moment).exclude(pk=alarm.pk).exists():
             return JsonResponse({'success': True, 'applied': False})
+        if action == 'auto_snooze' and alarm.automatic_snooze_count >= 2:
+            return JsonResponse({'success': True, 'applied': False})
         alarm.remind_at = moment
+        alarm.snoozed_at = timezone.now()
+        alarm.automatic_snooze_count = alarm.automatic_snooze_count + 1 if action == 'auto_snooze' else 0
         alarm.acknowledged_at = None
         alarm.push_sent_at = None
         alarm.desktop_alerted_at = None
         alarm.native_sent_at = None
         alarm.save()
+    _notify_alarm_change(request.user.pk)
     return JsonResponse({'success': True, 'applied': True})
+
+
+def native_alarm_state_api(request):
+    pref = _get_or_create_user_prefs(request.user)
+    rows = Alarm.objects.filter(meeting__user=request.user, meeting__status='confirmed',
+                                triggered=False, remind_at__gte=timezone.now()-timedelta(minutes=15)).select_related('meeting').order_by('remind_at')[:60]
+    return JsonResponse({'owner': request.user.pk, 'alarms': [
+        {'id': a.pk, 'at': int(a.remind_at.timestamp()*1000), 'meeting': a.meeting_id,
+         'title': a.meeting.title, 'body': a.meeting.starts_at_display + ' - ' + (a.meeting.location or ''),
+         'sound': pref.alarm_sound if pref.sound_enabled else 'silent', 'snooze': pref.snooze_minutes,
+         'repeat': pref.repeat_chime, 'retries': a.automatic_snooze_count, 'status': a.status_label}
+        for a in rows]})
 
 
 def api_alarms_list(request):
@@ -1322,6 +1351,8 @@ def api_alarms_list(request):
             'remind_at': iso_datetime(a.remind_at),
             'remind_at_display': a.remind_at_display,
             'triggered': bool(a.triggered),
+            'alarm_status': a.status_label,
+            'automatic_snooze_count': a.automatic_snooze_count,
             'meeting_status': m.status if m else 'dismissed',
             'reminder_minutes': reminder_mins,
             'source': m.source if m else '',
@@ -1337,6 +1368,8 @@ def api_alarm_toggle(request, alarm_id):
     alarm = get_object_or_404(Alarm, id=alarm_id, meeting__user=request.user)
     alarm.triggered = not alarm.triggered
     if not alarm.triggered:
+        alarm.snoozed_at = None
+        alarm.automatic_snooze_count = 0
         alarm.acknowledged_at = None
         alarm.push_sent_at = None
         alarm.desktop_alerted_at = None
@@ -1344,6 +1377,7 @@ def api_alarm_toggle(request, alarm_id):
     else:
         alarm.acknowledged_at = timezone.now()
     alarm.save()
+    _notify_alarm_change(request.user.pk)
     return JsonResponse({
         'success': True,
         'alarm_id': alarm.id,
@@ -1750,6 +1784,11 @@ def upcoming_list_api(request):
     default_lead = pref.reminder_minutes_before if pref else 15
 
     queryset = Meeting.objects.filter(user_filter, status='confirmed').prefetch_related('alarms').order_by('starts_at', 'id')
+    if 'meeting_id' in request.GET:
+        try:
+            queryset = queryset.filter(pk=int(request.GET['meeting_id']))
+        except (TypeError, ValueError):
+            queryset = queryset.none()
     total = queryset.count()
     after_start = request.GET.get('after_start')
     try:
@@ -1821,6 +1860,7 @@ def upcoming_list_api(request):
             'is_expired': bool(m.is_expired),
             'alarm_id': alarm_id,
             'alarm_active': alarm_active,
+            'alarm_status': alarm.status_label if alarm else 'inactive',
             'remind_at': iso_datetime(remind_at),
             'remind_at_display': remind_at_display,
             'reminder_minutes': lead_mins,
@@ -2279,6 +2319,7 @@ def api_global_search(request):
             'group': m.group,
             'status': m.status,
             'alarm_active': bool(alarm and alarm.triggered == 0) if alarm else False,
+            'alarm_status': alarm.status_label if alarm else 'inactive',
             'reminder_tier_display': m.reminder_tier_display,
         })
 
