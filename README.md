@@ -60,6 +60,7 @@ Auto-confirm approves eligible future detections automatically. The current sche
 npm --prefix frontend run build
 npm --prefix whatsapp_bridge test
 node --test frontend/src/services/polling.test.mjs
+node --test frontend/src/services/pushSetup.test.mjs
 ```
 
 Tests exercise application behavior and mocked provider failure paths. Physical device delivery and real provider connectivity need separate acceptance tests.
@@ -87,7 +88,7 @@ whatsapp_bridge/          Socket worker and persistence tests
 .github/workflows/        Android debug APK workflow
 ```
 
-Academic reports, personal plans, document-generation work, screenshots, database files, credentials, and generated builds are excluded from source control. The two root READMEs are the maintained project documentation. Dependencies, tests, migrations, native source projects, and deployment files remain necessary even when they are excluded from the server image.
+Academic reports and private guides are organized locally under `private-docs/current/`. See the [reports and private documentation index](private-docs/README.md) for the current files, archive, and explanation of ignored folders. Only that index is published; private contents, screenshots, databases, credentials, and generated builds are excluded from source control. The two root READMEs are the public project documentation. Dependencies, tests, migrations, native source projects, and deployment files remain necessary even when they are excluded from the server image.
 
 ## Current boundaries
 

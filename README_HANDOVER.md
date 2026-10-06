@@ -1,6 +1,6 @@
 # Cue engineering and handover guide
 
-This guide explains the code and operations needed to maintain Cue. The source snapshot reviewed for this documentation was `bcb1d26` on 5 October 2026. It describes the implementation; live deployment status and physical-device delivery require separate acceptance evidence. Owner: **Jibril Olajuwon Olajire**.
+This guide explains the code and operations needed to maintain Cue. The source snapshot reviewed for this documentation was `0c6d9b7` on 6 October 2026. It describes the implementation; live deployment status and physical-device delivery require separate acceptance evidence. Owner: **Jibril Olajuwon Olajire**.
 
 ## Reading order
 
@@ -187,6 +187,10 @@ A `session_unreadable` response (503) means saved state could not be decrypted o
 
 Known alarms are synchronized to native devices, up to 60 future items, so local delivery can operate without a server round trip at the due instant. An alarm discovered after the last sync needs remote delivery or another sync. Server markers distinguish delivery channels; provider acceptance does not certify device presentation.
 
+Web push setup checks browser capabilities, bounds permission waiting to 30 seconds and individual setup operations to 20 seconds, and reports the failed stage. Worker activation has a separate 15-second limit. These are per-step limits, not a total setup deadline. Generic provider failures no longer unregister the service worker. If the permission prompt is absent, allow Notifications through site controls or browser settings, return, and select Enable push. A manually granted permission is reused without requesting another prompt. If the browser exposes a separate push messaging setting, including “Use Google services for push messaging”, enable it as well. Guidance does not assume a browser brand; unsupported contexts retain in-app reminders while Cue is open.
+
+On 6 October the owner reported successful setup after enabling Google push in Brave and manually allowing site notifications in Edge. These reports do not establish scheduled delivery with Cue closed or compatibility with every browser. Fourteen mocked setup tests passed for the latest changes; record physical delivery separately.
+
 Generate browser push keys with `python manage.py cue_push_keys` using the virtual environment. It writes an ignored private file and refuses to overwrite an existing file. Use existing production keys when available. Enable push and run Test notification on each actual device. PWA installation and an Android APK are distinct installations with distinct permissions.
 
 Android: set `VITE_CUE_API_ORIGIN` before running `npm --prefix frontend run native:sync` from the repository root, then run `npm --prefix frontend run native:android` to open Android Studio, or use the supplied GitHub workflow. Provide Firebase configuration if remote delivery is required. The workflow uses Node 22 and JDK 21 and emits a debug APK. Public release needs controlled signing, a release build, and distribution review. Keep keystores and service accounts outside Git.
@@ -291,3 +295,5 @@ Transfer repository access, hosting account/service ownership, database ownershi
 The recipient should clone the repository, run it locally, execute tests, deploy to a separate environment, restore a backup, explain ingestion and reminder state, link a test source, and demonstrate each claimed notification path. Record actual test date, device/OS, commit, outcome, and remaining defects. Agree on ownership/license terms and a maintenance contact before signing off.
 
 Private development history and academic reports belong to the project owner and are intentionally outside the tracked code. Old planning documents are historical evidence, not current operating instructions.
+
+The [private documentation index](private-docs/README.md) identifies the current local reports, guides, evidence and historical archive. Only that index is tracked. Follow `AGENTS.md` to update relevant public and available local private documentation alongside future changes.

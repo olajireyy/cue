@@ -1,0 +1,46 @@
+# Reports and private documentation
+
+This directory is the entry point for the owner's local reports and private documentation. Only this index is published on GitHub. The documents, evidence, archives and private source material remain local and ignored by Git; cloning the repository does not download them.
+
+## Current files on the owner's computer
+
+Open `private-docs/current/` from the repository root.
+
+| Local location | Contents and status |
+| --- | --- |
+| `current/reports/` | Four corrected course reports and `Corrected_Course_Reports_Updated_2026-10-05.zip`; report contents last revised 5 October 2026 |
+| `current/documentation/` | Current private maintenance manual and notification setup guide, with editable Markdown sources; reviewed 6 October 2026 |
+| `current/evidence/` | Evidence checklist, blank register, and dated update notes; pending evidence is not a passed test |
+| `current/FILE_REGISTER.json` | Local file hashes and sizes for checking the current package |
+| `history/2026-10-06/` | Previous reports, private development history, source records, document scripts, previews and QA, preserved with a move manifest |
+| `qa/` | Local rendering and validation outputs, not submission files |
+| `tools/` | Current local document builder and inventory tools |
+
+The current report names are:
+
+- `CSC392_Cue_Software_Project_Report.docx`
+- `CSC394_Cue_Database_Project_Report.docx`
+- `CSC396_Office_Practical_Report_With_Screenshots.docx`
+- `CSC398_SIWES_Report_With_Screenshots.docx`
+
+The 5 October ZIP contains the four reports and their evidence checklist/register. It does not contain the later private guides or the 6 October evidence notes. Use the loose current documents when working on documentation; use the report ZIP when transferring that report revision. Check the evidence checklist before submission.
+
+Older files labelled final, corrected or updated inside `history/` are historical versions, not the current submission set. Historical scripts may contain old absolute paths; inspect and adapt them before use. Do not run them against `current/` without a backup.
+
+## Why other local files remain ignored
+
+| Files or directories | Reason and cleanup treatment |
+| --- | --- |
+| `venv/`, frontend and bridge `node_modules/` | Installed dependencies; reproducible, but removing them requires reinstalling before local work |
+| `staticfiles/`, `frontend/dist/`, native build outputs, `__pycache__/`, `.test_tmp/` | Generated output or caches; usually reproducible, but clean only with the relevant app/build stopped |
+| `cue.db`, `email_accounts.json`, `.cue-secrets/`, `.cue-backups/`, `whatsapp_session*/`, worker locks | Local data, credentials, backups or running-process state; not spare documents and not bulk-cleanup targets |
+| `wa_debug_login.png` | Private login diagnostic image; excluded from publication |
+| `private-docs/history/` | Recovery and provenance for previous report revisions; not required to run Cue |
+
+The cleanup consolidated documentation, not runtime data. No dependencies, databases, sessions or secrets were deleted. Source code, migrations, tests, native projects and deployment configuration remain in their normal locations.
+
+## Keeping this directory current
+
+Follow the root `AGENTS.md`: update affected documentation with relevant application changes, date evidence accurately, preserve originals before editing reports, and refresh the local file register after document changes. Keep private contents out of Git even when this index changes. This is a maintenance workflow, not a background synchronization service or cloud backup.
+
+For public technical instructions, read [the project README](../README.md) and [the handover guide](../README_HANDOVER.md).

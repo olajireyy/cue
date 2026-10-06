@@ -32,7 +32,8 @@ __pycache__/
 .idea/
 
 # Private owner documentation and academic material
-/private-docs/
+/private-docs/*
+!/private-docs/README.md
 /academic/
 /work/
 /product-previews/
