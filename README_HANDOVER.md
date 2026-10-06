@@ -1,6 +1,6 @@
 # Cue engineering and handover guide
 
-This guide explains the code and operations needed to maintain Cue. The source snapshot reviewed for this documentation was `8f05b8f` on 29 September 2026. The documentation cleanup changes repository packaging, not application logic. Owner: **Jibril Olajuwon Olajire**.
+This guide explains the code and operations needed to maintain Cue. The source snapshot reviewed for this documentation was `bcb1d26` on 5 October 2026. It describes the implementation; live deployment status and physical-device delivery require separate acceptance evidence. Owner: **Jibril Olajuwon Olajire**.
 
 ## Reading order
 
@@ -38,7 +38,7 @@ The cron runner uses an in-process lock and daemon thread. It is not a durable q
 4. `extract_meetings` uses the message receipt time as the reference for relative dates. `should_scan` and `explain_review` keep plausible but incomplete event messages reviewable. Unrelated messages can be discarded before persistence; Cue is not a complete archive of every incoming message.
 5. Inside a transaction, the service compares each candidate with up to 200 recent pending/confirmed meetings belonging to that user. Existing candidate rows are locked where the database supports it.
 6. A strong duplicate adds `MeetingEvidence` to an existing meeting. An explicit update can change its time and replace untriggered reminders. Possible duplicates and start-time conflicts remain reviewable.
-7. A unique event is pending unless Auto Alarm is enabled, it is future-dated, and no match review is required. The service stores source evidence and a durable discovery notification.
+7. A unique event is pending unless Auto-confirm is enabled, it is future-dated, and no match review is required. The service stores source evidence and a durable discovery notification. The stored/API field remains `auto_alarm`.
 8. Approval sets the meeting to confirmed and schedules a future reminder. Dismissal and editing alter workflow state and review outcome. Snooze creates the next opportunity to alert; acknowledgement and channel send timestamps serve different purposes.
 
 ### Matching rules as implemented
@@ -59,6 +59,10 @@ These are engineering heuristics, not calibrated probabilities. Cue does not inf
 
 `compute_reminder_schedule` in `models.py` defines gentle, standard, intensive, and custom schedules including a future thirty-minute reminder. It is not called by the current service/view scheduling path. Persisted tier preferences and UI labels must not be interpreted as evidence that all tier alarms are being created. Changing this behavior requires application work and regression tests.
 
+### Rules and Settings ownership
+
+`RulesPage.tsx` edits only trigger and ignore keywords. `SettingsPage.tsx` owns reminder patterns, custom intervals, Auto-confirm, sound, snooze, and the other reminder preferences. Saves are partial updates: changing one page must preserve the fields owned by the other. Detection-rule edits mark the onboarding rules review complete; unrelated settings edits do not.
+
 ### Review metric
 
 `_calculate_regex_accuracy` reports `accepted / (accepted + corrected + rejected) * 100`. Pending and unreviewed detections are excluded; an empty denominator displays no measured score. This is exact acceptance among reviewed detections, not recall, not overall extraction accuracy on all messages, and not a machine-learning confidence score.
@@ -78,10 +82,11 @@ These are engineering heuristics, not calibrated probabilities. Cue does not inf
 | MeetingNotification | One discovery notification per meeting; detected or alarm_set |
 | PushSubscription | User browser endpoint, keys, activity and failure state |
 | NativePushDevice | User Android/iOS token and JSON scheduled/delivered alarm maps |
-| WhatsAppSocketSession | One encrypted socket-state snapshot per user |
+| WhatsAppSocketSession | One encrypted socket-state baseline per user |
+| WhatsAppSocketRecord | Encrypted credential/key changes over the baseline; unique session/key_hash pair |
 | WhatsAppSessionBackup | One encrypted legacy Chromium archive per user |
 
-The application defines 12 models plus Django's User. There are 23 numbered dashboard migrations, from `0001` through `0023_phone_style_alarm_sounds`. Do not delete historical migrations because the latest model file looks complete. They describe upgrades for existing installations.
+The application defines 13 models plus Django's User. There are 24 numbered dashboard migrations, from `0001` through `0024_whatsapp_socket_records`. Do not delete historical migrations because the latest model file looks complete. They describe upgrades for existing installations.
 
 Deletion of a user cascades through owned data. Deletion of a source message sets a meeting's source reference to null; evidence linking that message is deleted. Deletion of a meeting cascades to its alarms, evidence, and discovery notification. Verify these consequences before implementing retention or bulk deletion.
 
@@ -99,7 +104,8 @@ Useful indexes include user/status/start time on meetings, user/processing/recei
 | Login, API response, ownership | `dashboard/views.py`, `dashboard/middleware.py`, `frontend/src/services/api.ts` |
 | Onboarding | `SetupPage.tsx`, `useAuth.tsx`, `api_onboarding`, migration 0022 |
 | WhatsApp socket lifecycle | `dashboard/whatsapp_runtime.py`, `whatsapp_socket_api.py`, `whatsapp_bridge/worker.mjs` |
-| Encrypted socket persistence | `whatsapp_session_store.py`, `credential_crypto.py`, `whatsapp_bridge/session.mjs` |
+| Encrypted socket persistence | `dashboard/whatsapp_socket_store.py`, `dashboard/whatsapp_socket_api.py`, `dashboard/credential_crypto.py`, `whatsapp_bridge/persistence.mjs`, `whatsapp_bridge/session.mjs` |
+| Rules/Settings preferences | `frontend/src/pages/RulesPage.tsx`, `frontend/src/pages/SettingsPage.tsx`, `dashboard/views.py`, `dashboard/test_onboarding.py` |
 | Legacy WhatsApp browser | `dashboard/whatsapp_linking.py`, `cue/watchers/whatsapp_daemon.py` |
 | Gmail | `dashboard/gmail_oauth.py`, `dashboard/email_scanner.py` |
 | IMAP | `cue/watchers/email_client.py`, `dashboard/email_scanner.py` |
@@ -159,11 +165,13 @@ Other mailbox providers use the IMAP form and provider-supported credentials. Th
 
 The hosted socket worker supports QR and phone-code linking. It preserves provider identifiers, sender/group metadata, text or captions, and receipt time. It ignores outgoing, broadcast, newsletter, and non-text-only payloads; it does not download media or synchronize full chat history. The legacy browser transport remains local-compatible and is not shipped with Chromium in the Render image.
 
-Node holds active keys in memory and persists changed encrypted snapshots through a per-user authenticated loopback endpoint. Unchanged snapshots are skipped and queued identical saves coalesce; changed state still saves a complete snapshot. The optimization reduces repeated reads/writes but does not establish a measured capacity guarantee.
+Node holds active keys in memory and persists state through a per-user authenticated loopback endpoint. Linking writes a full baseline; subsequent PATCH requests contain only changed credentials and keys. Restoration overlays saved encrypted records on the baseline. See the bandwidth section for durability, measurement, and rollback requirements.
 
 `CUE_WHATSAPP_MAX_SESSIONS=5` is a server-wide test limit, not five accounts per user and not evidence that the host can safely run five under load. `0` removes the socket software cap; it does not increase memory. Unfinished linking attempts also use slots. A browser session cannot be converted into socket credentials; a user must link once after that transport change.
 
 Use `cue_restore_whatsapp` to restore saved sessions. Restart preserves authentication; disconnect attempts unlinking and clears connection material. If provider logout cannot be confirmed, remove the linked device on the phone.
+
+A `session_unreadable` response (503) means saved state could not be decrypted or decoded. Check whether the new service uses the original `CUE_CREDENTIAL_KEY` before discarding anything. When recovery is impossible, **Forget saved connection** in Integrations clears the saved connection so the user can link again; it does not recover the old keys. Deleting the socket session also cascades to its delta records.
 
 ## Notifications and native builds
 
@@ -181,7 +189,7 @@ Known alarms are synchronized to native devices, up to 60 future items, so local
 
 Generate browser push keys with `python manage.py cue_push_keys` using the virtual environment. It writes an ignored private file and refuses to overwrite an existing file. Use existing production keys when available. Enable push and run Test notification on each actual device. PWA installation and an Android APK are distinct installations with distinct permissions.
 
-Android: set `VITE_CUE_API_ORIGIN` before `npm run native:sync`, open Android Studio or use the supplied GitHub workflow, and provide Firebase configuration if remote delivery is required. The workflow uses Node 22 and JDK 21 and emits a debug APK. Public release needs controlled signing, a release build, and distribution review. Keep keystores and service accounts outside Git.
+Android: set `VITE_CUE_API_ORIGIN` before running `npm --prefix frontend run native:sync` from the repository root, then run `npm --prefix frontend run native:android` to open Android Studio, or use the supplied GitHub workflow. Provide Firebase configuration if remote delivery is required. The workflow uses Node 22 and JDK 21 and emits a debug APK. Public release needs controlled signing, a release build, and distribution review. Keep keystores and service accounts outside Git.
 
 iOS: run the sync workflow and build `frontend/ios` with Xcode on macOS, a valid signing team, correct capabilities, and APNs configuration. The current wrapper uses notifications; an AlarmKit bridge is not implemented. Do not promise indefinite background audio, a forced fullscreen overlay, or silent-mode bypass. Apple Critical Alerts require a separate entitlement. [Apple documentation](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.usernotifications.critical-alerts).
 
@@ -192,13 +200,24 @@ Android fullscreen and exact-time behavior depends on platform permissions and r
 1. Back up the database and securely preserve encryption, signing, and provider credentials. Record the current commit and migration state.
 2. Build from the repository with `Dockerfile.render`; configure the variables above. The Docker context excludes private documents, reports, tests, local state, previews, and native source directories.
 3. Use the existing persistent PostgreSQL database. `start_render.sh` applies migrations before Gunicorn; an unavailable or quota-suspended database can prevent the service from starting.
-4. Verify `/api/health/`, registration/sign-in, ownership separation, manual scan, approval, edit, and alarm creation.
+4. Verify `/api/live/` for process liveness and `/api/health/` for database readiness (`SELECT 1`, or 503 if unavailable). Use the database-free liveness route for routine hosting probes. Check registration/sign-in, ownership separation, manual scan, approval, edit, and alarm creation.
 5. Configure a scheduler: POST every minute to `https://YOUR-HOST/api/internal/cron/tick/`, header `Authorization: Bearer <private token>`. Do not put the token in a URL. Expect 202 for newly queued work or 200 for already-running work; inspect completion/error logs.
 6. Link an authorized Gmail/WhatsApp test account, receive a new event, check evidence and review, and restart once to verify encrypted recovery.
 7. Enable push separately on each device, test a future reminder with Cue closed, then test snooze/dismiss and reopening the event.
 8. Monitor memory, scan failures, scheduler completion, database transfer, and delivery latency before increasing connection limits.
 
-Updating `render.yaml` does not guarantee that a manually configured existing service receives the same environment changes. Check the actual service configuration. The public hostname recorded in the Android workflow is `https://cue-80g0.onrender.com`; verify its current availability and ownership during transfer.
+Updating `render.yaml` does not guarantee that a manually configured existing service receives the same environment changes. Check the actual service configuration.
+
+### Moving to a new Render service or account
+
+The owner supplied `https://cue-nb8t.onrender.com` as the replacement service. This is a deployment record, not a live availability check. `.github/workflows/build-android-apk.yml` now sets `VITE_CUE_API_ORIGIN` to that service. Run the Android workflow and install the newly built APK to replace clients compiled for the previous host.
+
+1. Back up the database and choose the intended database URL. When reusing encrypted data, restore the original `CUE_CREDENTIAL_KEY`. Blueprint `generateValue` entries create new keys for a new service; those keys cannot decrypt old data. Preserve the signing key if session continuity is required.
+2. Set allowed hosts (including `127.0.0.1` for the socket worker), frontend URL, and trusted CSRF/CORS origins for the new deployment and its clients. Confirm socket transport and the browser-free configuration.
+3. Set Google OAuth client credentials and register the new exact callback, `https://cue-nb8t.onrender.com/api/email/google/callback/`. The blueprint does not supply the Google client credentials automatically.
+4. Update the scheduler URL to the new host's `/api/internal/cron/tick/` and its bearer header to that service's `CUE_CRON_TOKEN`. Verify the small JSON response and subsequent completion log.
+5. Restore push credentials. A changed browser origin needs a new permission/subscription setup; retain the VAPID identity where existing subscriptions are reused. Rebuild and reinstall native clients with the new API origin; changing server environment variables cannot change an installed APK's compiled URL.
+6. Test saved-session restoration before relinking, then repeat the deployment acceptance checks above. Observe Render outbound traffic and database usage after the move. Creating a new service does not fix excessive traffic in the application.
 
 ## Troubleshooting
 
@@ -211,9 +230,15 @@ Updating `render.yaml` does not guarantee that a manually configured existing se
 | Legacy worker falsely appears alive | PID may have been recycled; identity checking uses process creation time rather than PID alone |
 | Too many WhatsApp sessions | Linking attempts occupy the global cap; check capacity and expired attempts before raising it |
 | Restart loses connection | Verify persistent database state and unchanged credential key; provider revocation still requires relinking |
+| Saved WhatsApp session exists but cannot initialize | Inspect `session_unreadable`; recover the original encryption key, or deliberately forget the unusable connection and relink |
 | Google access blocked | Verify exact callback, enabled API, OAuth audience/test-user status and client credentials |
 | Email scan failed and cursor retained | Check provider authorization/network; retry after fixing it, retain idempotency/cursor state |
 | Cron timeout | Distinguish endpoint reachability from queued work; inspect database startup and `Cron tick failed` logs |
+| Cron 401 Unauthorized | Use the current service's nonempty `CUE_CRON_TOKEN` with the exact header prefix `Authorization: Bearer `; never share the token in logs or screenshots |
+| Cron 405 Method Not Allowed | Configure POST, not GET, to `/api/internal/cron/tick/` |
+| Cron output too large | Check the exact endpoint, status, content type, and redirects; the normal tick response is tiny JSON, not the site's HTML or an error page |
+| Gunicorn fails in WhiteNoise with `'str' object is not callable` | `WHITENOISE_ADD_HEADERS_FUNCTION` must be the imported callable; keep the corrected settings rather than a dotted-path string |
+| Render outbound bandwidth exhausted | Compare HTTP Responses with Service-Initiated traffic; investigate socket/database writes when the latter dominates |
 | Database transfer exhausted | Reduce unnecessary reads; deletion does not reset transfer accounting; preserve data while restoring provider access |
 | Push unavailable | Check production VAPID pair, permission, service-worker activation and active subscription |
 | Push test accepted but nothing visible | Check device tray/settings/Focus and provider response; accepted is not displayed |
@@ -223,7 +248,7 @@ Updating `render.yaml` does not guarantee that a manually configured existing se
 
 ## Tests and safe maintenance
 
-Run the commands in the main README. Focused suites cover extraction/rules, ingestion/matching, onboarding, cron, email cursor safety, WhatsApp linking/socket persistence, OAuth, browser push, native push, and desktop delivery. Bridge tests exercise binary state preservation, retry behavior, save deduplication, concurrent-save durability, and message filtering.
+Run the commands in the main README. Focused suites cover extraction/rules, ingestion/matching, onboarding and partial preference updates, cron, email cursor safety, WhatsApp linking/socket persistence, OAuth, browser push, native push, and desktop delivery. The bridge test command discovers both session and persistence suites, covering binary state preservation, retry behavior, save deduplication, delta persistence, concurrent-save durability, and message filtering. The frontend polling test checks hidden/offline pauses, resumption, and cleanup.
 
 For a parsing fix, add an anonymized input, fixed reference time, expected extraction/review result, and a negative example. For a persistence fix, check replay and concurrent-update behavior. For an API fix, verify another user's identifier cannot access the record. For an alarm fix, verify repeated approval, snooze, acknowledgement, and one channel failing while another succeeds. Do not copy real private messages or credentials into fixtures.
 
@@ -231,13 +256,23 @@ For model changes, create a new migration, inspect its operations, test upgrades
 
 A rollback has two parts: compatible code and compatible data. Reverting code alone does not undo a migration. Restore a tested backup into an isolated database first, then verify counts, constraints, decryptability, and account isolation before switching production. Never run experiments against the only live database.
 
-## WhatsApp database bandwidth
+## Bandwidth and operational tradeoffs
+
+The reported incident showed about 9.65 GB of Service-Initiated traffic versus 2 MB of HTTP Responses. Those supplied dashboard figures are historical observations, not a current usage reading. Frontend caching alone cannot explain or resolve that imbalance; measure the server's external traffic as well.
+
+Routine inbox review refreshes every 30 seconds; dashboard, badge, history, schedule, and upcoming lists generally refresh every 60 seconds. Routine list polling pauses while hidden or offline and refreshes when the client returns. WhatsApp linking polls every two seconds while active and throttles idle checks to 60 seconds. The tradeoff is less immediate list/status updates. In-app alarm polling remains ten seconds and native alarm synchronization remains 60 seconds.
+
+Dynamic responses use gzip middleware, and the server image precompresses frontend assets. Versioned assets can be cached; the application shell revalidates. `/api/live/` avoids database queries for hosting probes, while `/api/health/` checks database readiness. Startup migrations still require a reachable database. These changes address specific sources of traffic, not all Render or database usage.
+
+### WhatsApp database writes
 
 The bridge now sends one full encrypted session baseline when linking, followed by PATCH requests containing only changed credentials and keys. Migration 0024 adds `whatsapp_socket_records`; it does not rewrite existing sessions. Existing snapshots remain readable, with encrypted changes overlaid during restoration. Key deletions are retained as encrypted tombstones so old baseline keys cannot reappear. Updates replace a record for the same key rather than appending every change. Each write commits before the worker acknowledges it; failed writes remain retryable.
 
 The `[BANDWIDTH] whatsapp_db` log reports cumulative full writes, delta writes, and encrypted payload bytes per web process. It emits on a write after at least 60 seconds since the previous report. These are application payload counters, not Render billing figures: SQL/TLS overhead, WhatsApp protocol traffic, other database operations, and other services are excluded. Compare them with Render's Service-Initiated metric before claiming the quota issue is resolved. Alarms and notification intervals are unchanged.
 
 Do not roll back to a version that only reads `encrypted_state` after delta writes have started: it would restore stale keys. A rollback requires consolidating the records into snapshots while workers are stopped, or using code that understands both tables. Keep the added table and session data intact.
+
+Record provider usage before and after a representative run, with elapsed time, connected accounts, activity, and deployed commit. Notifications and successful cron ticks are not quota alerts. These optimizations do not guarantee that free limits will never be reached; check provider usage separately and investigate unexplained growth before increasing traffic.
 
 ## Known maintenance risks
 

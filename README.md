@@ -9,7 +9,7 @@ Cue turns meeting and event details in messages into reviewable reminders. It co
 - Scan pasted text, connected Gmail mailboxes through read-only OAuth, other supported mailboxes through IMAP, and incoming WhatsApp text through a linked device.
 - Extract event titles, dates, times, venues, and meeting links using deterministic rules.
 - Keep source evidence, merge strong duplicates, recognize explicit reschedules, and leave uncertain matches for review.
-- Approve, edit, dismiss, search, and manage events; optionally enable Auto Alarm for eligible future detections.
+- Approve, edit, dismiss, search, and manage events; optionally enable Auto-confirm for eligible future detections.
 - Deliver in-app alarms, browser push, Windows companion alerts, and supported native Android/iOS notifications.
 - Store account-specific rules, onboarding progress, encrypted integration credentials, and delivery state.
 
@@ -45,6 +45,12 @@ Open `http://localhost:5173`, register, then follow setup. Manual scanning works
 
 Environment values must be set in the process environment; Cue does not automatically load a `.env` file. Without a database URL, migrations create local `cue.db`. For the legacy browser transport, install Chromium with `python -m playwright install chromium` using the virtual environment and explicitly enable the browser transport.
 
+## Rules and Settings
+
+**Rules** contains detection words: trigger keywords and ignore keywords. **Settings** contains reminder patterns, custom intervals, Auto-confirm, sound, and snooze preferences. Each page saves its own fields without resetting preferences managed by the other page. Reviewing detection rules is a separate onboarding step.
+
+Auto-confirm approves eligible future detections automatically. The current scheduling path creates one lead-time reminder; saving a reminder pattern does not yet activate multiple tier alarms. See the handover guide for the implementation boundary.
+
 ## Verify changes
 
 ```powershell
@@ -52,14 +58,19 @@ Environment values must be set in the process environment; Cue does not automati
 .\venv\Scripts\python.exe manage.py makemigrations --check --dry-run
 .\venv\Scripts\python.exe manage.py test dashboard cue.tests --noinput
 npm --prefix frontend run build
-node --test whatsapp_bridge/session.test.mjs
+npm --prefix whatsapp_bridge test
+node --test frontend/src/services/polling.test.mjs
 ```
 
 Tests exercise application behavior and mocked provider failure paths. Physical device delivery and real provider connectivity need separate acceptance tests.
 
 ## Deploy
 
-`render.yaml` uses `Dockerfile.render` and `start_render.sh`. The startup script applies migrations, restores saved socket sessions, and starts Gunicorn. Configure a persistent PostgreSQL database, stable application/encryption keys, allowed hosts, and HTTPS origins. Configure an external scheduler to POST to `/api/internal/cron/tick/` every minute with a private bearer token. A `202 queued` response means work was accepted; logs report completion.
+`render.yaml` uses `Dockerfile.render` and `start_render.sh`. The startup script applies migrations, restores saved socket sessions, and starts Gunicorn. Configure a persistent PostgreSQL database, stable application/encryption keys, allowed hosts, and HTTPS origins. Render's liveness probe uses `/api/live/` without querying the database; `/api/health/` also checks database readiness.
+
+Configure an external scheduler to POST to `/api/internal/cron/tick/` every minute with `Authorization: Bearer <CUE_CRON_TOKEN>`. A `202 queued` response means work was accepted; logs report completion. The hosted startup does not launch the general email/push worker, so the scheduler is required.
+
+When moving to a new Render service, follow the handover guide's migration checklist before linking accounts. Preserve the credential-encryption key when reusing the database, and update the scheduler, OAuth callback, and native app API origin. Bandwidth optimizations reduce usage but do not guarantee staying within provider quotas.
 
 See the handover README for the complete environment checklist, Gmail setup, push credentials, native build instructions, recovery, and operational limits. The configured Android workflow produces a debug APK for testing; it is not a signed store release.
 
@@ -80,6 +91,6 @@ Academic reports, personal plans, document-generation work, screenshots, databas
 
 ## Current boundaries
 
-The current common approval and Auto Alarm path creates one lead-time reminder. The tier-schedule helper is present but is not called by that path. The default application timezone is `Africa/Lagos`. Hosting interruptions, provider changes, phone settings, and connectivity can delay reminders. Production runtime health, capacity, and physical Android/iOS acceptance must be checked at handover.
+The current common approval and Auto-confirm path creates one lead-time reminder. The tier-schedule helper is present but is not called by that path. The default application timezone is `Africa/Lagos`. Hosting interruptions, provider changes, phone settings, and connectivity can delay reminders. Production runtime health, capacity, and physical Android/iOS acceptance must be checked at handover.
 
 No license grant is included in this repository; agree on ownership and redistribution rights with the project owner before reuse.
