@@ -820,7 +820,9 @@ def settings_view(request):
         data = _get_request_json(request)
         trigger_raw = data.get('trigger_keywords', '').strip()
         ignore_raw = data.get('ignore_keywords', '').strip()
-        reminder = data.get('reminder_minutes') or data.get('reminder_minutes_before', '15')
+        reminder = data.get('reminder_minutes', data.get('reminder_minutes_before', '15'))
+        if isinstance(reminder, bool) or not str(reminder).isdigit() or int(reminder) > 30:
+            return JsonResponse({'error': 'Choose an advance alert from Off to 30 minutes.'}, status=400)
         auto_alarm = data.get('auto_alarm') in ['on', 'true', True]
         sound_enabled = data.get('sound_enabled', True) in ['on', 'true', True]
 
@@ -2046,8 +2048,8 @@ def api_meeting_edit(request, meeting_id):
 
     if starts_at is not None and (not isinstance(starts_at, str) or not _to_naive_dt(starts_at)):
         return JsonResponse({'success': False, 'error': 'Enter a valid event date and time.'}, status=400)
-    if reminder_mins is not None and (isinstance(reminder_mins, bool) or not str(reminder_mins).isdigit() or int(reminder_mins) > 525600):
-        return JsonResponse({'success': False, 'error': 'Enter a valid reminder lead time.'}, status=400)
+    if reminder_mins is not None and (isinstance(reminder_mins, bool) or not str(reminder_mins).isdigit() or int(reminder_mins) > 30):
+        return JsonResponse({'success': False, 'error': 'Choose an advance alert from Off to 30 minutes.'}, status=400)
 
     choices = {'reminder_tier': ('standard', 'gentle', 'intensive', 'custom'),
                'custom_advance_interval': ('daily', '2_days', 'weekly', '2_weeks', 'monthly'),
@@ -2341,8 +2343,8 @@ def api_rules_view(request):
         ignore_raw = data.get('ignore_keywords', '').strip()
         old_lead = pref.reminder_minutes_before
         reminder = data.get('reminder_minutes', data.get('reminder_minutes_before', pref.reminder_minutes_before))
-        if isinstance(reminder,bool) or not str(reminder).isdigit() or int(reminder)>525600:
-            return JsonResponse({'error':'Choose 0 (off) or a valid advance time.'},status=400)
+        if isinstance(reminder,bool) or not str(reminder).isdigit() or int(reminder)>30:
+            return JsonResponse({'error':'Choose an advance alert from Off to 30 minutes.'},status=400)
         reminder=int(reminder)
         default_tier = data.get('default_reminder_tier') or data.get('reminder_tier')
         default_advance = data.get('default_custom_advance') or data.get('custom_advance_interval')

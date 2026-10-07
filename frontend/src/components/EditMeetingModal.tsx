@@ -72,7 +72,7 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
   useEffect(() => {
     if (meeting) {
       setAlarmOverrides(meeting.alarm_options || {});
-      setLeadMinutes(meeting.reminder_minutes ?? 15);
+      setLeadMinutes(Math.min(30,meeting.reminder_minutes ?? 15));
       setDefaultLead(meeting.reminder_uses_default !== false);
       setTitle(meeting.title || '');
       setLocation(meeting.location || '');
@@ -477,7 +477,7 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
             </div>
 
             <label className="flex gap-2 text-sm"><input type="checkbox" checked={defaultLead} onChange={e=>setDefaultLead(e.target.checked)}/>Use Settings advance alert</label>
-            <DurationSlider label="Advance alert (cadence stays active)" min={0} max={525600} disabled={defaultLead} value={leadMinutes} onChange={setLeadMinutes}/>
+            <DurationSlider label="Advance alert (cadence stays active)" min={0} max={30} disabled={defaultLead} value={Math.min(30,leadMinutes)} onChange={setLeadMinutes}/>
             <AlarmOverridesEditor value={alarmOverrides} onChange={setAlarmOverrides} defaults={settingsDefaults} />
 
             {/* Buttons */}

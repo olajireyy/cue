@@ -243,7 +243,8 @@ def schedule_reminder(meeting, lead_minutes, *, replace=False, now=None):
         return None
     lead = meeting.reminder_lead_minutes
     if lead is None:
-        lead = max(0, int(lead_minutes))
+        lead = lead_minutes
+    lead = min(30, max(0, int(lead)))
     times = set(compute_reminder_schedule(meeting.starts_at_dt, meeting.reminder_tier,
                 meeting.custom_advance_interval, meeting.custom_same_day_interval, now=now))
     final = meeting.starts_at_dt - timedelta(minutes=lead)

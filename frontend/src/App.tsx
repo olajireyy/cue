@@ -38,12 +38,20 @@ const AppLayout: React.FC = () => {
   const [connected, setConnected] = useState(true);
   const [backOnline, setBackOnline] = useState(false);
   useEffect(() => {
-    let wasOffline=false; let recovered: ReturnType<typeof setTimeout> | undefined;
+    let offlineShown=false;
+    let offlineTimer: ReturnType<typeof setTimeout> | undefined;
+    let recovered: ReturnType<typeof setTimeout> | undefined;
     const connection=(event: Event) => {
       const online=(event as CustomEvent<boolean>).detail;
-      setConnected(online);
-      if(online && wasOffline) { setBackOnline(true); clearTimeout(recovered); recovered=setTimeout(() => setBackOnline(false),4000); }
-      wasOffline=!online;
+      if (online) {
+        clearTimeout(offlineTimer); offlineTimer=undefined;
+        setConnected(true);
+        if (offlineShown) { setBackOnline(true); clearTimeout(recovered); recovered=setTimeout(() => setBackOnline(false),4000); }
+        offlineShown=false;
+      } else if (!offlineShown && !offlineTimer) {
+        // A cold-start or network handoff can fail one probe while the app loads.
+        offlineTimer=setTimeout(() => {offlineTimer=undefined;offlineShown=true;setBackOnline(false);setConnected(false);},5000);
+      }
     };
     const verify=() => { api.retryNow(); void checkConnection(); };
     const visible=() => {if(!document.hidden) verify();};
@@ -51,7 +59,7 @@ const AppLayout: React.FC = () => {
     window.addEventListener('offline',verify); window.addEventListener('online',verify);
     document.addEventListener('visibilitychange',visible);
     if(!navigator.onLine) verify();
-    return () => {clearTimeout(recovered);window.removeEventListener('cue:connection',connection);window.removeEventListener('offline',verify);window.removeEventListener('online',verify);document.removeEventListener('visibilitychange',visible);};
+    return () => {clearTimeout(offlineTimer);clearTimeout(recovered);window.removeEventListener('cue:connection',connection);window.removeEventListener('offline',verify);window.removeEventListener('online',verify);document.removeEventListener('visibilitychange',visible);};
   }, []);
   const [emailConnected, setEmailConnected] = useState(false);
 

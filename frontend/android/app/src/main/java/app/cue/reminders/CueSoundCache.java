@@ -15,7 +15,7 @@ final class CueSoundCache {
     static File file(Context c,String sound,int seconds) {
         if(!sound.matches("(?:morning|crystal|cue|soft|urgent|radar|siren|pulse|custom_[a-fA-F0-9-]{36})")) throw new IllegalArgumentException("Unknown sound");
         File dir=new File(c.getFilesDir(),"cue-sounds");dir.mkdirs();
-        return new File(dir,CueAlarmStore.read(c).optInt("owner")+"_"+sound+"_"+seconds+".wav");
+        return new File(dir,CueAlarmStore.read(c).optInt("owner")+"_"+sound+"_"+seconds+"_v2.wav");
     }
     static byte[] read(InputStream stream) throws IOException {
         try(InputStream in=stream;ByteArrayOutputStream out=new ByteArrayOutputStream()) {
@@ -43,7 +43,18 @@ final class CueSoundCache {
             ByteBuffer header=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
             int rate=header.getInt(28),align=header.getShort(32)&0xffff;
             if(rate<=0 || align<=0)throw new IOException("Invalid WAV rate");
-            int size=Math.min(bytes.length-44,seconds*rate);size-=size%align;
+            int sourceSize=Math.min(bytes.length-44,header.getInt(40));sourceSize-=sourceSize%align;
+            if(sourceSize<=0)throw new IOException("Empty WAV");
+            int requested=(int)Math.min((long)seconds*rate,2*1024*1024-44);requested-=requested%align;
+            int size=Math.min(sourceSize,requested);size-=size%align;
+            // A longer user selection must be audible even for a short tone.
+            // Keep the default three-second notification as a single chime.
+            if(seconds>3 && sourceSize<requested) {
+                size=requested;
+                byte[] repeated=new byte[44+size];System.arraycopy(bytes,0,repeated,0,44);
+                for(int offset=0;offset<size;offset+=sourceSize)System.arraycopy(bytes,44,repeated,44+offset,Math.min(sourceSize,size-offset));
+                bytes=repeated;header=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+            }
             header.putInt(4,36+size);header.putInt(40,size);
             File temp=new File(target.getPath()+".tmp");
             synchronized(CueSoundCache.class) {try(FileOutputStream out=new FileOutputStream(temp)){out.write(bytes,0,44+size);}if(!temp.renameTo(target))throw new IOException("Sound cache failed");}

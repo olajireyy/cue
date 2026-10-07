@@ -18,7 +18,7 @@ final class CueReminderNotification {
         return "Event in "+value+" "+unit+(value==1?"":"s");
     }
     static void show(Context c, JSONObject row) {
-        String sound=row.optString("sound","cue"), channelId="cue-reminders-"+sound+"-"+CueSoundCache.duration(row)+"-"+row.optBoolean("vibrate",true)+"-v2";
+        String sound=row.optString("sound","cue"), channelId="cue-reminders-"+sound+"-"+CueSoundCache.duration(row)+"-"+row.optBoolean("vibrate",true)+"-v3";
         NotificationManager manager=c.getSystemService(NotificationManager.class);
         if(manager.getNotificationChannel(channelId)==null) {
             NotificationChannel channel=new NotificationChannel(channelId,"Cue reminders",NotificationManager.IMPORTANCE_HIGH);

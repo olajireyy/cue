@@ -104,7 +104,7 @@ class OnboardingTests(TestCase):
     def test_detection_only_save_preserves_alarm_preferences(self):
         user = self.register()
         prefs = UserPreference.objects.get(user=user)
-        prefs.reminder_minutes_before = 60
+        prefs.reminder_minutes_before = 30
         prefs.auto_alarm = True
         prefs.sound_enabled = False
         prefs.default_reminder_tier = 'custom'
@@ -117,7 +117,7 @@ class OnboardingTests(TestCase):
         self.assertEqual(response.status_code, 200)
         prefs.refresh_from_db()
         self.assertEqual(prefs.trigger_keywords, 'seminar')
-        self.assertEqual(prefs.reminder_minutes_before, 60)
+        self.assertEqual(prefs.reminder_minutes_before, 30)
         self.assertTrue(prefs.auto_alarm)
         self.assertFalse(prefs.sound_enabled)
         self.assertEqual(prefs.default_reminder_tier, 'custom')

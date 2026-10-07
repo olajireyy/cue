@@ -72,6 +72,7 @@ class UserPreference(models.Model):
         db_table = 'user_preferences'
         constraints = [
             models.CheckConstraint(condition=models.Q(reminder_minutes_before__gte=0), name='pref_reminder_minutes_nonnegative'),
+            models.CheckConstraint(condition=models.Q(reminder_minutes_before__lte=30), name='pref_advance_max_30m'),
             models.CheckConstraint(condition=models.Q(snooze_minutes__gte=1) & models.Q(snooze_minutes__lte=1440), name='pref_snooze_minutes_range'),
             models.CheckConstraint(condition=models.Q(alarm_sound__in=['morning', 'crystal', 'cue', 'soft', 'urgent', 'radar', 'siren', 'pulse']) | models.Q(alarm_sound__startswith='custom_'), name='pref_alarm_sound_valid'),
             models.CheckConstraint(condition=models.Q(default_reminder_tier__in=['standard', 'intensive', 'gentle', 'custom']), name='pref_reminder_tier_valid'),
@@ -391,6 +392,7 @@ class Meeting(models.Model):
             models.CheckConstraint(condition=models.Q(status__in=['pending', 'confirmed', 'dismissed']), name='meeting_status_valid'),
             models.CheckConstraint(condition=models.Q(ends_at__isnull=True) | models.Q(ends_at__gte=models.F('starts_at')), name='meeting_end_after_start'),
             models.CheckConstraint(condition=models.Q(match_confidence__gte=0.0) & models.Q(match_confidence__lte=1.0), name='meeting_confidence_range'),
+            models.CheckConstraint(condition=models.Q(reminder_lead_minutes__isnull=True) | models.Q(reminder_lead_minutes__lte=30), name='meeting_advance_max_30m'),
         ]
 
     def __str__(self):

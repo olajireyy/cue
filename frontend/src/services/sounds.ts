@@ -13,7 +13,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 export function stopSoundPreview() { clearTimeout(timer);if(preview) { preview.pause(); preview.currentTime=0; preview=null; } }
 export function previewSound(sound: SoundName, seconds=3) {
   stopSoundPreview();if(seconds<=0)return;
-  preview=soundAudio(sound);preview.volume=0.8;
+  preview=soundAudio(sound);preview.volume=0.8;preview.loop=seconds>3;
   void preview.play().then(()=>{timer=setTimeout(stopSoundPreview,seconds*1000);}).catch(()=>window.dispatchEvent(new CustomEvent('cue:sound-error',{detail:'Sound could not play. Check your connection and retry.'})));
 }
 export async function prepareSound(file:File):Promise<string> {

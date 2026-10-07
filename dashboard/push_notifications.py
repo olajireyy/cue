@@ -146,12 +146,16 @@ def _meeting_payload(update):
                        'repeat_sequence': update.repeat_sequence, 'url': url, 'tag': f'cue-update-{update.pk}'})
 
 
-def dispatch_meeting_pushes(now=None):
+def dispatch_meeting_pushes(now=None, notification_ids=None):
     """Deliver each round once per browser subscription; failed recipients can retry."""
     from django.db import transaction
     now = now or local_now()
-    prepare_repeats(now)
-    ids = list(MeetingNotification.objects.filter(web_sent_at__isnull=True).order_by('created_at').values_list('pk', flat=True)[:100])
+    if notification_ids is None:
+        prepare_repeats(now)
+    pending = MeetingNotification.objects.filter(web_sent_at__isnull=True)
+    if notification_ids is not None:
+        pending = pending.filter(pk__in=notification_ids)
+    ids = list(pending.order_by('created_at').values_list('pk', flat=True)[:100])
     sent = 0
     for pk in ids:
         with transaction.atomic():

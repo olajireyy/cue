@@ -95,7 +95,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
     try {
       // Settings must not overwrite detection words edited on the Rules page.
       const { trigger_keywords, ignore_keywords, ...settingsPrefs } = prefs;
-      const res = await api.updateRules(settingsPrefs);
+      const res = await api.updateRules({...settingsPrefs,reminder_minutes_before:Math.min(30,settingsPrefs.reminder_minutes_before)});
+      setPrefs(res.preferences);
       window.dispatchEvent(new Event('cue:alarm-preferences-changed'));
       showToast(res.message || 'Preferences updated successfully!', 'success');
     } catch (err: any) {
@@ -336,7 +337,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
               <div className="text-xs text-slate-500">One advance alert; the actual alarm rings at the event time.</div>
             </div>
 
-            <div className="w-full sm:max-w-sm"><DurationSlider label="Advance alert" value={prefs.reminder_minutes_before} max={525600} onChange={value=>setPrefs({...prefs,reminder_minutes_before:value})}/></div>
+            <div className="w-full sm:max-w-sm"><DurationSlider label="Advance alert" value={Math.min(30,prefs.reminder_minutes_before)} max={30} onChange={value=>setPrefs({...prefs,reminder_minutes_before:value})}/></div>
           </div>
 
           {/* Auto-alarm mode */}
@@ -382,8 +383,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
 
           <SoundLibrary />
           <div className="grid gap-4 sm:grid-cols-2">
-          <DurationSlider label="Notification sound length" value={prefs.notification_duration_seconds ?? 3} max={10} unit="seconds" zeroLabel="Silent" onChange={value=>setPrefs({...prefs,notification_duration_seconds:value})}/>
-          <DurationSlider label="Alarm ringing length" value={prefs.alarm_duration_seconds ?? 60} min={5} max={120} unit="seconds" onChange={value=>setPrefs({...prefs,alarm_duration_seconds:value})}/>
+          <div><DurationSlider label="Notification sound length" value={prefs.notification_duration_seconds ?? 3} max={10} unit="seconds" zeroLabel="Silent" onChange={value=>setPrefs({...prefs,notification_duration_seconds:value})}/><button type="button" className="mt-1 text-xs font-semibold text-teal-700 underline" onClick={()=>previewSound(prefs.notification_sound || 'cue',prefs.notification_duration_seconds ?? 3)}>Preview this length</button></div>
+          <div><DurationSlider label="Alarm ringing length" value={prefs.alarm_duration_seconds ?? 60} min={5} max={120} unit="seconds" onChange={value=>setPrefs({...prefs,alarm_duration_seconds:value})}/><p className="mt-1 text-xs text-slate-500">Rings up to this limit; Keep ringing repeats the selected sound.</p></div>
           <label className="text-sm">Missed alarm retries<select aria-label="Missed alarm retries" value={prefs.missed_alarm_retries ?? 2} onChange={e=>setPrefs({...prefs,missed_alarm_retries:Number(e.target.value)})} className="ml-3 rounded-xl p-2"><option value="0">Off</option><option value="1">Once</option><option value="2">Twice</option></select></label>
           <label className="flex items-center gap-3 text-sm"><input type="checkbox" checked={prefs.vibration_enabled ?? true} onChange={e=>setPrefs({...prefs,vibration_enabled:e.target.checked})}/>Vibration</label>
           </div>
@@ -400,7 +401,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
             <div>
               <label htmlFor="alarm-sound" className="block text-sm font-bold text-slate-900">Alarm sound</label>
               <p className="mt-0.5 hidden text-xs text-slate-500 sm:block">Choose a sound.</p>
-              <select id="alarm-sound" value={prefs.alarm_sound || 'morning'} disabled={!prefs.sound_enabled} onChange={(event) => { const sound = event.target.value as NonNullable<UserPreferences['alarm_sound']>; setPrefs({ ...prefs, alarm_sound: sound }); previewSound(sound); }} className="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-800 disabled:opacity-50">
+              <select id="alarm-sound" value={prefs.alarm_sound || 'morning'} disabled={!prefs.sound_enabled} onChange={(event) => { const sound = event.target.value as NonNullable<UserPreferences['alarm_sound']>; setPrefs({ ...prefs, alarm_sound: sound }); previewSound(sound,Math.min(10,prefs.alarm_duration_seconds ?? 60)); }} className="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-800 disabled:opacity-50">
                 {soundCatalog.map(sound => <option key={sound.id} value={sound.id}>{sound.label}</option>)}
               </select>
             </div>

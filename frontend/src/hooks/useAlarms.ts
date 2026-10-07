@@ -32,6 +32,7 @@ function stopContinuousAlarmSound() {
 export function playChimeSound(sound: AlarmOptions['alarm_sound'] = 'morning', seconds=3) {
   if(seconds<=0) return;
   const audio=soundAudio(sound || 'morning');
+  audio.loop=seconds>3;
   void audio.play().then(()=>window.setTimeout(()=>audio.pause(),seconds*1000)).catch(() => fallbackChimeSound(sound,seconds));
   return ()=>audio.pause();
 }

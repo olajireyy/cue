@@ -1,15 +1,53 @@
 """Loopback-only persistence and ingestion boundary for Node WhatsApp workers."""
 from datetime import datetime, timezone
 import json
+import logging
 import secrets
+import threading
 
+from django.db import close_old_connections, transaction
+from django.db.models import Q
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
-from dashboard.models import WhatsAppSocketSession
+from dashboard.models import MeetingNotification, WhatsAppSocketSession
 from dashboard.services import ingest_whatsapp_message
 from dashboard.whatsapp_linking import session_path
 from dashboard.whatsapp_socket_store import restore_state, save_snapshot, save_changes
+
+
+logger = logging.getLogger(__name__)
+
+
+def _deliver_new_notices(ids):
+    """Send new WhatsApp discoveries without waiting for the minute cron tick."""
+    close_old_connections()
+    try:
+        from dashboard.native_push import dispatch_meeting_native_pushes
+        from dashboard.push_notifications import dispatch_meeting_pushes
+        for dispatch in (dispatch_meeting_native_pushes, dispatch_meeting_pushes):
+            try:
+                dispatch(notification_ids=ids)
+            except Exception:
+                # A native failure should not prevent browser delivery, or vice versa.
+                # The periodic cron dispatcher retries remaining recipients.
+                logger.exception('Immediate WhatsApp notification delivery failed.')
+    finally:
+        close_old_connections()
+
+
+def _queue_new_notices(result):
+    if result.duplicate or result.message is None:
+        return
+    meetings = [meeting.pk for meeting in result.meetings]
+    filters = Q(message_id=result.message.pk)
+    if meetings:
+        filters |= Q(meeting_id__in=meetings)
+    ids = list(MeetingNotification.objects.filter(filters).values_list('pk', flat=True)[:100])
+    if ids:
+        transaction.on_commit(lambda: threading.Thread(
+            target=_deliver_new_notices, args=(ids,), daemon=True,
+            name='cue-whatsapp-notices').start())
 
 
 @csrf_exempt
@@ -61,7 +99,8 @@ def socket_event(request, user_id):
             if not text.strip() or not sender or not identity or len(text) > 65536 or len(sender) > 255 or len(identity) > 255 or len(group) > 255:
                 raise ValueError()
             sent_at = datetime.fromtimestamp(float(data['timestamp']), tz=timezone.utc)
-            ingest_whatsapp_message(user_id, sender, text, group, sent_at, identity)
+            result = ingest_whatsapp_message(user_id, sender, text, group, sent_at, identity)
+            _queue_new_notices(result)
     except (ValueError, KeyError, TypeError, OverflowError, OSError):
         return JsonResponse({'error': 'invalid payload'}, status=400)
     return JsonResponse({'success': True})

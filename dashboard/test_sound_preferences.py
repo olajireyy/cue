@@ -52,6 +52,13 @@ class SoundPreferenceTests(TestCase):
         for field,value in [('notification_duration_seconds',11),('alarm_duration_seconds',0),('missed_alarm_retries',3)]:
             self.assertEqual(self.client.post('/api/rules/',{field:value},content_type='application/json').status_code,400)
 
+    def test_advance_alert_is_limited_to_thirty_minutes(self):
+        self.assertEqual(self.client.post('/api/rules/',{'reminder_minutes_before':31},content_type='application/json').status_code,400)
+        self.assertEqual(self.client.post('/api/rules/',{'reminder_minutes_before':30},content_type='application/json').status_code,200)
+        meeting=Meeting.objects.create(user=self.user,title='Event',status='confirmed',starts_at=timezone.now()+timedelta(hours=2))
+        self.assertEqual(self.client.post(f'/api/meeting/edit/{meeting.pk}/',{'reminder_minutes':31},content_type='application/json').status_code,400)
+        self.assertEqual(self.client.post(f'/api/meeting/edit/{meeting.pk}/',{'reminder_minutes':30},content_type='application/json').status_code,200)
+
     def test_default_advance_change_preserves_override_and_cancelled_alarms(self):
         from dashboard.services import schedule_reminder
         starts=timezone.now()+timedelta(hours=2)
