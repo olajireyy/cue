@@ -78,7 +78,7 @@ export const DashboardPage: React.FC = () => {
         {[
           { label: 'Messages captured', value: stats?.total_scanned ?? 0, icon: MessageSquareText },
           { label: 'Waiting for review', value: pendingTotal, icon: Inbox },
-          { label: 'Active reminders', value: stats?.active_alarms_count ?? 0, icon: Bell },
+          { label: `Scheduled alerts · ${stats?.active_events_count ?? 0} events`, value: stats?.active_alarms_count ?? 0, icon: Bell },
         ].map(({ label, value, icon: Icon }, index) => (
           <motion.div key={label} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.05 }} className="flex items-center gap-4 rounded-2xl bg-white p-4 shadow-sm">
             <div className="grid h-11 w-11 place-items-center rounded-xl bg-slate-100 text-slate-600"><Icon className="h-5 w-5" /></div>

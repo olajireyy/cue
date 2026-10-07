@@ -11,7 +11,7 @@ import java.util.concurrent.Executors;
 /** Short authenticated reconciliation after an action; never required for local ringing. */
 public final class CueAlarmSync {
     private static final java.util.concurrent.ExecutorService executor=Executors.newSingleThreadExecutor();
-    public static void request(Context context) { Context c=context.getApplicationContext(); executor.execute(() -> run(c)); }
+    public static void request(Context context) { Context c=context.getApplicationContext(); if(CueDiscoveryActions.hasPending(c)) CueDiscoveryJob.schedule(c); executor.execute(() -> run(c)); }
     static synchronized void run(Context c) {
         try {
             JSONObject state=CueAlarmStore.read(c); int owner=state.optInt("owner");
@@ -37,16 +37,20 @@ public final class CueAlarmSync {
             }
         } catch(Exception e) { android.util.Log.d("CueAlarm","Sync deferred until connection/session is available"); }
     }
+    static class HttpFailure extends IOException { final int status; HttpFailure(int status) { super("HTTP "+status); this.status=status; } }
     static JSONObject exchange(String url,String cookies,String csrf,JSONObject body) throws Exception {
+        return exchange(url,cookies,csrf,body,10000);
+    }
+    static JSONObject exchange(String url,String cookies,String csrf,JSONObject body,int timeout) throws Exception {
         HttpURLConnection connection=(HttpURLConnection)new URL(url).openConnection();
-        connection.setConnectTimeout(4000); connection.setReadTimeout(4000); connection.setInstanceFollowRedirects(false);
+        connection.setConnectTimeout(timeout); connection.setReadTimeout(timeout); connection.setInstanceFollowRedirects(false);
         connection.setRequestProperty("Cookie",cookies); connection.setRequestProperty("Accept","application/json");
         connection.setRequestProperty("X-CSRFToken",csrf); connection.setRequestProperty("Referer",url);
         try {
             if(body!=null) { connection.setRequestMethod("POST"); connection.setDoOutput(true); connection.setRequestProperty("Content-Type","application/json");
                 try(OutputStream out=connection.getOutputStream()) { out.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
             }
-            if(connection.getResponseCode()!=200) throw new IOException("Sync unavailable");
+            if(connection.getResponseCode()!=200) throw new HttpFailure(connection.getResponseCode());
             try(InputStream in=connection.getInputStream(); ByteArrayOutputStream out=new ByteArrayOutputStream()) {
                 byte[] buffer=new byte[4096]; int count;
                 while((count=in.read(buffer))!=-1) { if(out.size()+count>262144) throw new IOException("Response too large"); out.write(buffer,0,count); }

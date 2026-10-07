@@ -175,3 +175,18 @@ textarea:focus-visible {
 .glow-active {
   animation: pulseGlow 2s infinite;
 }
+
+/* Mobile authentication is a roomy page, with safe areas and keyboard scrolling. */
+@media (max-width: 639px) {
+  .cue-auth { min-height: 100dvh; justify-content: flex-start; background: #f7f8f6; padding: max(32px, env(safe-area-inset-top)) 24px max(32px, env(safe-area-inset-bottom)); overflow-x: clip; overflow-y: auto; }
+  .cue-auth > .absolute { display: none; }
+  .cue-auth-brand { text-align: left; width: 100%; max-width: 440px; margin: 0 auto; padding-top: 12px; }
+  .cue-auth-brand h1 { color: #143b38; font-size: clamp(28px, 7.5vw, 36px); line-height: 1.12; max-width: 340px; letter-spacing: -.04em; }
+  .cue-auth-brand > p { color: #647570; max-width: 310px; }
+  .cue-auth-form { padding: 0; width: 100%; max-width: 440px; margin: 28px auto 0; }
+  .cue-auth-card { padding: 0; background: transparent; box-shadow: none; border: 0; border-radius: 0; }
+  .cue-auth input { min-height: 52px; font-size: 16px; background: white; border-color: #dce4e0; border-radius: 14px; }
+  .cue-auth label { font-size: 13px; }
+  .cue-auth button[type=submit] { min-height: 52px; border-radius: 16px; font-size: 15px; }
+  .cue-auth form > * + * { margin-top: 18px; }
+}

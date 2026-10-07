@@ -407,6 +407,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
             </label>
           </div>
 
+          <label className="block text-sm font-bold">Repeat review and approval notices
+            <select aria-label="Repeat review and approval notices" value={prefs.notice_repeat || 'auto'} onChange={event => setPrefs({...prefs, notice_repeat: event.target.value as UserPreferences['notice_repeat']})} className="mt-2 w-full rounded-xl border border-slate-200 p-3">
+              <option value="off">Off</option><option value="auto">Automatic · closer events repeat more often</option>
+              <option value="30m">Every 30 minutes</option><option value="1h">Hourly</option><option value="6h">Every 6 hours</option><option value="12h">Every 12 hours</option><option value="1d">Daily</option><option value="7d">Weekly</option>
+            </select>
+            <span className="mt-2 block text-xs font-normal leading-relaxed text-slate-500">Stops after approval, dismissal or the event starts. Automatic: weekly more than 7 days out, daily within 7 days, every 12 hours within 2 days, every 6 hours within a day, hourly within 6 hours, and every 30 minutes in the final hour. Without an event time, repeats daily.</span>
+          </label>
           <label className="block text-sm font-bold">Notification sound
             <select aria-label="Notification sound" value={prefs.notification_sound || 'cue'} className="mt-2 w-full rounded-xl border border-slate-200 p-3" onChange={event => { const sound=event.target.value as NonNullable<UserPreferences['notification_sound']>; setPrefs({...prefs,notification_sound:sound}); previewSound(sound); }}>
               {SOUNDS.map(sound => <option key={sound.id} value={sound.id}>{sound.label}</option>)}

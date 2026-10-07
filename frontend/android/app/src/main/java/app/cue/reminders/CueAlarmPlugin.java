@@ -15,7 +15,7 @@ public class CueAlarmPlugin extends Plugin {
             String origin=call.getString("origin",""); java.net.URI uri=new java.net.URI(origin);
             if(!"https".equals(uri.getScheme()) || uri.getHost()==null || uri.getRawUserInfo()!=null || uri.getQuery()!=null || uri.getFragment()!=null || !(uri.getPath()==null || uri.getPath().isEmpty())) throw new IllegalArgumentException("Invalid origin");
             state.put("origin",origin).put("csrf",call.getString("csrf","")); CueAlarmStore.save(getContext(),state);
-        } call.resolve(); } catch(Exception e) { call.reject("Could not configure alarm sync",e); }
+        } if(CueDiscoveryActions.hasPending(getContext())) CueDiscoveryJob.schedule(getContext()); call.resolve(); } catch(Exception e) { call.reject("Could not configure alarm sync",e); }
     }
     @PluginMethod public void setOwner(PluginCall call) {
         try { int owner=call.getInt("owner",0); if(owner<=0) throw new IllegalArgumentException("Invalid owner");

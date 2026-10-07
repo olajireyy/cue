@@ -20,9 +20,9 @@ class NotificationControlTests(TestCase):
     def action(self,action='approve'): return self.post('/api/native/discovery-action/',{'notification_id':self.update.id,'action':action})
     def test_approve_sets_alarm_idempotently_and_stops_detection_delivery(self):
         self.assertEqual(self.action().status_code,200)
-        alarm=Alarm.objects.filter(meeting=self.meeting).order_by("remind_at").first()
+        alarm=Alarm.objects.filter(meeting=self.meeting, kind="alarm").order_by("remind_at").first()
         ids = set(self.meeting.alarms.values_list("id", flat=True))
-        self.action(); self.assertEqual(Alarm.objects.filter(meeting=self.meeting).order_by("remind_at").first().id,alarm.id)
+        self.action(); self.assertEqual(Alarm.objects.filter(meeting=self.meeting, kind="alarm").order_by("remind_at").first().id,alarm.id)
         self.assertEqual(set(self.meeting.alarms.values_list("id", flat=True)), ids)
         with patch('dashboard.native_push.send_native_meeting_push') as send:
             self.assertEqual(dispatch_meeting_native_pushes(),0); send.assert_not_called()
@@ -64,13 +64,13 @@ class NotificationControlTests(TestCase):
         self.assertEqual(self.post(f'/api/meeting/edit/{self.meeting.id}/',{'alarm_options':{}}).status_code,200)
         self.meeting.refresh_from_db();self.assertEqual(effective_options(self.meeting,self.pref)['snooze_minutes'],7)
     def test_one_minute_default_applies_to_snooze_and_native_snapshot(self):
-        self.action();alarm=Alarm.objects.filter(meeting=self.meeting).order_by("remind_at").first()
+        self.action();alarm=Alarm.objects.filter(meeting=self.meeting, kind="alarm").order_by("remind_at").first()
         start=timezone.now();self.post(f'/api/alarms/snooze/{alarm.id}/',{})
         alarm.refresh_from_db();self.assertAlmostEqual((alarm.remind_at-start).total_seconds(),60,delta=3)
         row=self.client.get('/api/native/alarm-state/').json()['alarms'][0]
         self.assertEqual((row['snooze'],row['sound']),(1,'siren'))
     def test_override_edit_does_not_reset_snoozed_alarm(self):
-        self.action();alarm=Alarm.objects.filter(meeting=self.meeting).order_by("remind_at").first()
+        self.action();alarm=Alarm.objects.filter(meeting=self.meeting, kind="alarm").order_by("remind_at").first()
         alarm.snoozed_at=timezone.now();alarm.save()
         self.assertEqual(self.post(f'/api/meeting/edit/{self.meeting.id}/',{'alarm_options':{'snooze_minutes':2}}).status_code,200)
         alarm.refresh_from_db();self.assertIsNotNone(alarm.snoozed_at)
@@ -81,7 +81,7 @@ class NotificationControlTests(TestCase):
             self.assertEqual(self.post(f'/api/meeting/edit/{self.meeting.id}/',{'alarm_options':{'snooze_minutes':value}}).status_code,400)
     @patch('dashboard.views._get_whatsapp_live_status',return_value={})
     def test_due_alarm_leaves_next_up_until_snoozed(self,_):
-        self.action();alarm=Alarm.objects.filter(meeting=self.meeting).order_by("remind_at").first();alarm.remind_at=timezone.now();alarm.save()
+        self.action();alarm=Alarm.objects.filter(meeting=self.meeting, kind="alarm").order_by("remind_at").first();alarm.remind_at=timezone.now();alarm.save()
         self.assertFalse(self.client.get('/api/dashboard/stats/').json()['today_timeline'])
         self.post(f'/api/alarms/snooze/{alarm.id}/',{})
         self.assertEqual(self.client.get('/api/dashboard/stats/').json()['today_timeline'][0]['countdown_badge'],'Snoozed')

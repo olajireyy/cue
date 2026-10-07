@@ -15,7 +15,7 @@ from django.utils import timezone
 from dashboard.models import Alarm, MeetingNotification, NativePushDevice, UserPreference, _to_aware_dt, iso_datetime
 from dashboard.services import local_now
 from dashboard.alarm_options import effective_options
-from dashboard.discovery_notifications import actionable, owner, content
+from dashboard.discovery_notifications import actionable, owner, content, prepare_repeats, delivery_allowed
 from django.db import transaction
 
 logger = logging.getLogger(__name__)
@@ -54,10 +54,11 @@ def _apns_jwt():
 
 def send_native_push(device, alarm, pref):
     """Return True only when the provider accepted this alert."""
-    title = f'Alarm now · {alarm.meeting.title}'
-    body = alarm.meeting.starts_at_display + (f' · {alarm.meeting.location}' if alarm.meeting.location else '') + '. Tap to snooze or dismiss.'
+    reminder = alarm.kind == 'reminder'
+    title = f"{'Reminder' if reminder else 'Alarm now'} · {alarm.meeting.title}"
+    body = alarm.meeting.starts_at_display + (f' · {alarm.meeting.location}' if alarm.meeting.location else '') + ('. Tap for details.' if reminder else '. Tap to snooze or dismiss.')
     options = effective_options(alarm.meeting, pref)
-    sound_key = options['alarm_sound']
+    sound_key = options['notification_sound' if reminder else 'alarm_sound']
     sound = f'cue_{sound_key}.wav' if options['sound_enabled'] else None
     if device.platform == 'android':
         from firebase_admin import messaging
@@ -66,14 +67,14 @@ def send_native_push(device, alarm, pref):
             token=device.token,
             data={
                 'title': title, 'body': body,
-                'cue_notification_type': 'alarm',
+                'cue_notification_type': alarm.kind,
                 'cue_alarm_id': str(alarm.pk),
                 'cue_meeting_id': str(alarm.meeting_id),
                 'cue_retry_count': str(alarm.automatic_snooze_count),
                 'cue_alarm_at': str(int(alarm.remind_at.timestamp() * 1000)),
                 'cue_user_id': str(device.user_id),
-                'repeat_chime': 'true' if options['repeat_chime'] else 'false',
-                'immersive_alarm': 'true' if options['immersive_alarm'] else 'false',
+                'repeat_chime': 'true' if not reminder and options['repeat_chime'] else 'false',
+                'immersive_alarm': 'true' if not reminder and options['immersive_alarm'] else 'false',
                 'url': f'/schedule?meeting={alarm.meeting_id}',
                 'snooze_minutes': str(options['snooze_minutes']),
                 'sound': sound_key if sound else 'silent',
@@ -159,6 +160,7 @@ def send_native_meeting_push(device, update):
     data = {
         'cue_notification_type': update.kind,
         'cue_notification_id': str(update.pk),
+        'cue_notice_sequence': str(update.repeat_sequence),
         'cue_user_id': str(device.user_id),
         'cue_meeting_id': str(update.meeting_id or ''),
         'cue_message_id': str(update.message_id or ''),
@@ -205,13 +207,14 @@ def send_native_meeting_push(device, update):
 def dispatch_meeting_native_pushes(now=None):
     """Remember provider acceptance per device, including when another device fails."""
     now = now or local_now()
+    prepare_repeats(now)
     ids = list(MeetingNotification.objects.filter(native_sent_at__isnull=True).order_by('created_at').values_list('pk', flat=True)[:100])
     sent = 0
     for update_id in ids:
         with transaction.atomic():
             update = MeetingNotification.objects.select_for_update(of=('self',)).select_related('meeting', 'message').get(pk=update_id)
             if update.native_sent_at: continue
-            if not actionable(update, now):
+            if not delivery_allowed(update, now):
                 update.native_sent_at = timezone.now()
                 update.save(update_fields=['native_sent_at'])
                 continue
@@ -223,7 +226,8 @@ def dispatch_meeting_native_pushes(now=None):
                     if send_native_meeting_push(device, update):
                         delivered.add(device.pk)
                         update.native_delivered = sorted(delivered)
-                        update.save(update_fields=['native_delivered'])
+                        update.repeat_started_at = update.repeat_started_at or _to_aware_dt(now)
+                        update.save(update_fields=['native_delivered', 'repeat_started_at'])
                         sent += 1
                 except Exception:
                     logger.warning('Native discovery delivery deferred for device id=%s', device.pk)

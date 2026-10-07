@@ -1,3 +1,4 @@
+import { PermissionPrompt } from './components/PermissionPrompt';
 import { pollWhileVisible } from './services/polling';
 import React, { lazy, Suspense, useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
@@ -11,7 +12,7 @@ import { ToastProvider } from './hooks/useToast';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 import { useAlarms } from './hooks/useAlarms';
 import { useWhatsAppStatus } from './hooks/useWhatsAppStatus';
-import { api } from './services/api';
+import { api, checkConnection } from './services/api';
 import { startNativeAlarmSync } from './services/nativeAlarms';
 
 const LoginPage = lazy(() => import('./pages/LoginPage').then((module) => ({ default: module.LoginPage })));
@@ -34,23 +35,23 @@ const AppLayout: React.FC = () => {
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(() => localStorage.getItem('cue:desktop-sidebar') !== 'closed');
   const [pendingCount, setPendingCount] = useState(0);
   const [reviewCount, setReviewCount] = useState(0);
-  const [backendOnline, setBackendOnline] = useState(true);
   const [connected, setConnected] = useState(true);
+  const [backOnline, setBackOnline] = useState(false);
   useEffect(() => {
-    // Connectivity can briefly be unknown while the native WebView starts.
-    // Confirm failures before showing a banner; success cancels the pending warning.
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const update = (online: boolean) => {
-      if (online) { clearTimeout(timer); timer = undefined; setConnected(true); }
-      else if (!timer) timer = setTimeout(() => { timer = undefined; setConnected(false); }, 5000);
+    let wasOffline=false; let recovered: ReturnType<typeof setTimeout> | undefined;
+    const connection=(event: Event) => {
+      const online=(event as CustomEvent<boolean>).detail;
+      setConnected(online);
+      if(online && wasOffline) { setBackOnline(true); clearTimeout(recovered); recovered=setTimeout(() => setBackOnline(false),4000); }
+      wasOffline=!online;
     };
-    const offline = () => update(false);
-    const online = () => { api.retryNow(); update(true); };
-    const connection = (event: Event) => update((event as CustomEvent<boolean>).detail);
-    if (!navigator.onLine) offline();
-    window.addEventListener('offline', offline); window.addEventListener('online', online); window.addEventListener('cue:connection', connection);
-    return () => { clearTimeout(timer); window.removeEventListener('offline', offline); window.removeEventListener('online', online); window.removeEventListener('cue:connection', connection); };
-
+    const verify=() => { api.retryNow(); void checkConnection(); };
+    const visible=() => {if(!document.hidden) verify();};
+    window.addEventListener('cue:connection',connection);
+    window.addEventListener('offline',verify); window.addEventListener('online',verify);
+    document.addEventListener('visibilitychange',visible);
+    if(!navigator.onLine) verify();
+    return () => {clearTimeout(recovered);window.removeEventListener('cue:connection',connection);window.removeEventListener('offline',verify);window.removeEventListener('online',verify);document.removeEventListener('visibilitychange',visible);};
   }, []);
   const [emailConnected, setEmailConnected] = useState(false);
 
@@ -101,9 +102,9 @@ const AppLayout: React.FC = () => {
         .then((res) => {
           setPendingCount(res.pending_count);
           setReviewCount(res.needs_review_count);
-          setBackendOnline(true);
+
         })
-        .catch(() => setBackendOnline(false));
+        .catch(() => {});
       api
         .getEmailAccounts()
         .then((res) => setEmailConnected(res.accounts.some((account) => account.is_active)))
@@ -136,7 +137,7 @@ const AppLayout: React.FC = () => {
           whatsappStatus={waStatus}
           emailConnected={emailConnected}
           pendingCount={pendingCount + reviewCount}
-          backendOnline={backendOnline}
+          backendOnline={connected}
         />
 
         <main className={`cue-mobile-main w-full flex-1 py-5 sm:py-6 xl:py-8 ${
@@ -144,7 +145,8 @@ const AppLayout: React.FC = () => {
             ? 'px-4 sm:px-6 lg:px-10 xl:px-12'
             : 'px-5 sm:px-8 lg:px-12 xl:px-16 2xl:px-20'
         }`}>
-          {!connected && <div role="status" className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">Offline or unable to reach Cue. Showing saved information where available. Messages and scans cannot update. Saved phone alarms and their snooze/dismiss controls still work; changes sync when connected.</div>}
+          {(!connected || backOnline) && <div role="status" className={`fixed bottom-24 left-1/2 z-40 -translate-x-1/2 rounded-full px-4 py-2 text-xs font-bold shadow-lg md:bottom-6 ${connected ? 'bg-teal-800 text-white' : 'bg-slate-900 text-white'}`} title="Saved information remains available. New messages and scans need a connection.">{connected ? 'Back online' : navigator.onLine === false ? 'Offline · saved information' : 'Connection interrupted · saved information'}</div>}
+          {!needsSetup && <PermissionPrompt />}
           {needsSetup && pathname !== '/setup' && setupRouteAllowed && <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-teal-50 px-4 py-3 text-sm text-teal-900"><span>Set up Cue · Choose a source and save your detection rules.</span><Link to="/setup" className="font-bold underline underline-offset-4">Back to setup</Link></div>}
           {needsSetup && !setupRouteAllowed ? <Navigate to="/setup" replace /> : <Suspense fallback={pathname === '/' ? <DashboardSkeleton /> : <PageLoader />}>
           <Routes>

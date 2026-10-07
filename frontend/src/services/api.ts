@@ -19,10 +19,28 @@ const backendUnavailableMessage = () => navigator.onLine === false
   ? 'No internet connection. Saved information is available; messages and scans will update when you reconnect.'
   : 'Could not connect to Cue. Check your internet connection and try again.';
 
-async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
+let connectionProbe: Promise<boolean> | null = null;
+export function checkConnection(): Promise<boolean> {
+  if (connectionProbe) return connectionProbe;
+  connectionProbe = (async () => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 6000);
+    try {
+      const response = await fetch(`${apiOrigin}/api/health/`, {signal: controller.signal, cache: 'no-store'});
+      const ok = response.ok;
+      if (ok) backendRetryAt = 0;
+      reportConnection(ok);
+      return ok;
+    } catch { reportConnection(false); return false; }
+    finally { clearTimeout(timer); connectionProbe = null; }
+  })();
+  return connectionProbe;
+}
+
+async function request<T>(url: string, options: RequestInit = {}, attempt = 0): Promise<T> {
   const method = (options.method || 'GET').toUpperCase();
-  if (navigator.onLine === false || (method === 'GET' && Date.now() < backendRetryAt)) {
-    reportConnection(false);
+  const confirmedOffline = navigator.onLine === false && !(await checkConnection());
+  if (confirmedOffline || (method === 'GET' && Date.now() < backendRetryAt)) {
     const cached = method === 'GET' ? cachedResponse(url) : undefined;
     if (cached !== undefined) return cached as T;
     throw new Error(backendUnavailableMessage());
@@ -48,8 +66,9 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
     });
   } catch {
     if (options.signal?.aborted) throw new DOMException('Request cancelled', 'AbortError');
-    if (method === 'GET') backendRetryAt = Date.now() + 30_000;
-    reportConnection(false);
+    const reachable = await checkConnection();
+    if (reachable && method === 'GET' && attempt === 0) return request<T>(url, options, 1);
+    if (!reachable && method === 'GET') backendRetryAt = Date.now() + 10_000;
     const cached = method === 'GET' ? cachedResponse(url) : undefined;
     if (cached !== undefined) return cached as T;
     throw new Error(backendUnavailableMessage());
@@ -268,6 +287,7 @@ export const api = {
   async getHistory(reviewOnly = false, before?: number, messageId?: number): Promise<{ messages: Message[]; count: number; has_more: boolean }> {
     const params = new URLSearchParams();
     if (reviewOnly) params.set('filter', 'review');
+    if (messageId) params.set('message_id', String(messageId));
     if (before) params.set('before', String(before));
     const query = params.toString();
     return request(`/api/history/${query ? `?${query}` : ''}`);

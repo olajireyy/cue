@@ -247,10 +247,11 @@ def schedule_reminder(meeting, lead_minutes, *, replace=False, now=None):
     times = set(compute_reminder_schedule(meeting.starts_at_dt, meeting.reminder_tier,
                 meeting.custom_advance_interval, meeting.custom_same_day_interval, now=now))
     final = meeting.starts_at_dt - timedelta(minutes=lead)
-    times.add(final if final > now else meeting.starts_at_dt)
+    final = final if final > now else meeting.starts_at_dt
+    times.add(final)
     for at in sorted(times):
         meeting.alarms.get_or_create(remind_at=_to_aware_dt(at),
-                                    defaults={'created_at': _to_aware_dt(now)})
+                                    defaults={'created_at': _to_aware_dt(now), 'kind': 'alarm' if at == final else 'reminder'})
     return meeting.alarms.filter(triggered=False).order_by('remind_at', 'id').first()
 
 

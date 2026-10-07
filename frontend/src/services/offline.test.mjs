@@ -32,3 +32,15 @@ test('expired offline data does not restore a session', () => {
   entries.set('cue:offline:v1', JSON.stringify({ owner: 1, saved: Date.now()-8*86400000, entries: { '/api/auth/me/': { authenticated: true } } }));
   assert.equal(api.cachedResponse('/api/auth/me/'), undefined);
 });
+
+
+test('navigation snapshots clear on account change and never retain live polls', () => {
+  const { api } = setup();
+  api.saveResponse('/api/auth/me/', {authenticated:true,user:{id:1}});
+  api.saveResponse('/api/dashboard/stats/', {count:7});
+  assert.equal(api.peekResponse('/api/dashboard/stats/').count,7);
+  api.saveResponse('/api/alarms/due/', {due_alarms:[{id:1}]});
+  assert.equal(api.peekResponse('/api/alarms/due/'),undefined);
+  api.saveResponse('/api/auth/me/', {authenticated:true,user:{id:2}});
+  assert.equal(api.peekResponse('/api/dashboard/stats/'),undefined);
+});

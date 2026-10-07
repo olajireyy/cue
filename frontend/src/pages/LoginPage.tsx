@@ -46,13 +46,13 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#101b2d] flex flex-col justify-center py-6 sm:px-6 sm:py-10 lg:px-8 relative overflow-hidden">
+    <div className="cue-auth min-h-screen bg-[#101b2d] flex flex-col justify-center py-6 sm:px-6 sm:py-10 lg:px-8 relative overflow-hidden">
       {/* Background Glow Decorations */}
       <div className="absolute -top-32 right-0 w-[34rem] h-[34rem] bg-teal-300/10 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute -bottom-40 -left-20 w-[30rem] h-[30rem] bg-amber-300/10 rounded-full blur-3xl pointer-events-none" />
 
       {/* Brand Header */}
-      <div className="sm:mx-auto sm:w-full sm:max-w-md text-center relative z-10">
+      <div className="cue-auth-brand sm:mx-auto sm:w-full sm:max-w-md text-center relative z-10">
         <motion.div
           initial={{ scale: 0.8, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
@@ -61,8 +61,9 @@ export const LoginPage: React.FC = () => {
           <CueLogo showWord={false} markClassName="h-12 w-12 sm:h-14 sm:w-14" />
         </motion.div>
         <h1 className="text-3xl font-black tracking-tight text-white">
-          Sign in to Cue
+          Welcome back.
         </h1>
+        <p className="mt-3 text-sm leading-relaxed text-slate-400 sm:hidden">Your day, a little more organised.</p>
       </div>
 
       {/* Login Card */}
@@ -70,9 +71,9 @@ export const LoginPage: React.FC = () => {
         initial={{ opacity: 0, y: 15 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.1 }}
-        className="relative z-10 mt-5 px-4 sm:mx-auto sm:mt-7 sm:w-full sm:max-w-md sm:px-0"
+        className="cue-auth-form relative z-10 mt-5 px-4 sm:mx-auto sm:mt-7 sm:w-full sm:max-w-md sm:px-0"
       >
-        <div className="space-y-4 rounded-[1.5rem] border border-white/70 bg-white px-5 py-6 shadow-2xl shadow-slate-950/25 sm:space-y-6 sm:px-10 sm:py-8">
+        <div className="cue-auth-card space-y-4 rounded-[1.5rem] border border-white/70 bg-white px-5 py-6 shadow-2xl shadow-slate-950/25 sm:space-y-6 sm:px-10 sm:py-8">
           {/* Error Alert */}
           {error && (
             <motion.div

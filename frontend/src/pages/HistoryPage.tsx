@@ -1,3 +1,4 @@
+import { peekResponse } from '../services/offline';
 import { pollWhileVisible } from '../services/polling';
 import React, { useState, useEffect, useRef } from 'react';
 import {
@@ -20,10 +21,10 @@ import { MessageDetailsModal } from '../components/MessageDetailsModal';
 import { ChannelIcon, EmailIcon, WhatsAppIcon } from '../components/ChannelIcon';
 
 export const HistoryPage: React.FC = () => {
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [messages, setMessages] = useState<Message[]>(() => peekResponse<{messages: Message[]}>('/api/history/')?.messages || []);
+  const [loading, setLoading] = useState(() => !peekResponse('/api/history/'));
   const [loadingMore, setLoadingMore] = useState(false);
-  const [total, setTotal] = useState(0);
+  const [total, setTotal] = useState(() => peekResponse<{count:number}>('/api/history/')?.count || 0);
   const [reachedEnd, setReachedEnd] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fetchingRef = useRef(false);
@@ -35,7 +36,7 @@ export const HistoryPage: React.FC = () => {
   const fetchHistory = (isInitial = false) => {
     if (fetchingRef.current) return;
     fetchingRef.current = true;
-    if (isInitial) setLoading(true);
+    if (isInitial && !peekResponse('/api/history/')) setLoading(true);
     api
       .getHistory()
       .then((res) => {

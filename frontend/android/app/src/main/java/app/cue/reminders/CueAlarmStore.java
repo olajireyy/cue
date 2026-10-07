@@ -48,7 +48,8 @@ public final class CueAlarmStore {
         PendingIntent alarm = pending(c, id, at);
         try { if (exact(c)) {
             PendingIntent show = PendingIntent.getActivity(c, id, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-            manager.setAlarmClock(new AlarmManager.AlarmClockInfo(deliveryAt, show), alarm);
+            if("reminder".equals(row.optString("kind"))) manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,deliveryAt,alarm);
+            else manager.setAlarmClock(new AlarmManager.AlarmClockInfo(deliveryAt, show), alarm);
         } else manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, deliveryAt, alarm);
         } catch(SecurityException revoked) { manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,deliveryAt,alarm); }
         try { row.put("armed",true); } catch(Exception e) { throw new IllegalStateException(e); }
@@ -60,6 +61,7 @@ public final class CueAlarmStore {
             int noticeId=Integer.parseInt(key.substring(key.indexOf(':')+1));
             c.getSystemService(android.app.NotificationManager.class).cancel(CueDiscoveryActions.notice(noticeId));
         }
+        CueDiscoveryActions.pending(c).edit().clear().commit();
         save(c, new JSONObject());
         c.stopService(new Intent(c, CueAlarmService.class));
         c.getSystemService(android.app.NotificationManager.class).cancel(CueAlarmService.NOTICE);
@@ -154,7 +156,7 @@ public final class CueAlarmStore {
         JSONObject rows=records(read(c));
         for(java.util.Iterator<String> it=rows.keys();it.hasNext();) {
             JSONObject row=rows.optJSONObject(it.next());
-            if ("ringing".equals(row.optString("state"))) return row;
+            if ("ringing".equals(row.optString("state")) && !"reminder".equals(row.optString("kind"))) return row;
         }
         return null;
     }

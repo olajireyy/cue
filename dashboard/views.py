@@ -56,7 +56,7 @@ from cue.alarms.notifier import send_meeting_alert
 
 
 def _display_alarm(meeting):
-    alarms = list(meeting.alarms.all())
+    alarms = [a for a in meeting.alarms.all() if a.kind == 'alarm']
     cutoff = timezone.now() - timedelta(minutes=15)
     live = [a for a in alarms if not a.triggered and a.remind_at >= cutoff]
     snoozed = [a for a in live if a.snoozed_at]
@@ -65,7 +65,7 @@ def _display_alarm(meeting):
 
 def _schedule_state(queryset):
     """Classify before pagination; prefer a current snooze, then the next live cadence alarm."""
-    latest = Alarm.objects.filter(meeting_id=OuterRef('pk')).annotate(
+    latest = Alarm.objects.filter(meeting_id=OuterRef('pk'), kind='alarm').annotate(
         priority=Case(
             When(triggered=False, snoozed_at__isnull=False, remind_at__gte=timezone.now()-timedelta(minutes=15), then=Value(0)),
             When(triggered=False, remind_at__gte=timezone.now()-timedelta(minutes=15), then=Value(1)),
@@ -463,6 +463,7 @@ def api_auth_me(request):
                 'ignore_keywords': pref.ignore_keywords,
                 'sound_enabled': pref.sound_enabled,
                 'notification_sound': pref.notification_sound if pref else 'cue',
+                'notice_repeat': pref.notice_repeat if pref else 'auto',
                 'alarm_sound': pref.alarm_sound,
                 'snooze_minutes': pref.snooze_minutes,
                 'repeat_chime': pref.repeat_chime,
@@ -1238,6 +1239,7 @@ def alarms_due_api(request):
 
         alarms_data.append({
             'alarm_id': a.id,
+            'kind': a.kind,
             'automatic_snooze_count': a.automatic_snooze_count,
             'alarm_options': effective_options(m, pref),
             'meeting_id': m.id,
@@ -1255,6 +1257,7 @@ def alarms_due_api(request):
         'due_alarms': alarms_data,
         'sound_enabled': pref.sound_enabled if pref else True,
         'notification_sound': pref.notification_sound if pref else 'cue',
+                'notice_repeat': pref.notice_repeat if pref else 'auto',
         'alarm_sound': pref.alarm_sound if pref else 'morning',
         'snooze_minutes': pref.snooze_minutes if pref else 5,
         'repeat_chime': pref.repeat_chime if pref else True,
@@ -1286,6 +1289,8 @@ def alarm_snooze_api(request, alarm_id):
     """Snooze an alarm by N minutes (default 5 min)."""
     data = _get_request_json(request)
     owned_alarm = get_object_or_404(Alarm, pk=alarm_id, meeting__user=request.user)
+    if owned_alarm.kind == 'reminder':
+        return JsonResponse({'error': 'Reminders do not have snooze controls.'}, status=400)
     value = data.get('minutes', effective_options(owned_alarm.meeting)['snooze_minutes'])
     if isinstance(value, bool) or not str(value).isdigit() or not 1 <= int(value) <= 1440:
         return JsonResponse({'success': False, 'error': 'Snooze must be a whole number from 1 to 1440 minutes.'}, status=400)
@@ -1393,11 +1398,11 @@ def native_alarm_state_api(request):
     from dashboard.discovery_notifications import actionable
     active_updates = [u.pk for u in MeetingNotification.objects.filter(Q(meeting__user=request.user) | Q(message__user=request.user)).select_related('meeting', 'message').prefetch_related('message__extracted_meetings', 'message__meeting_evidence').order_by('-id')[:200] if actionable(u, datetime.now())]
     return JsonResponse({'owner': request.user.pk, 'active_notifications': active_updates, 'alarms': [
-        {'id': a.pk, 'at': int(a.remind_at.timestamp()*1000), 'meeting': a.meeting_id,
+        {'id': a.pk, 'kind': a.kind, 'at': int(a.remind_at.timestamp()*1000), 'meeting': a.meeting_id,
          'title': a.meeting.title, 'body': a.meeting.starts_at_display + ' - ' + (a.meeting.location or ''),
-         'sound': effective_options(a.meeting, pref)['alarm_sound'] if effective_options(a.meeting, pref)['sound_enabled'] else 'silent', 'snooze': effective_options(a.meeting, pref)['snooze_minutes'],
-         'immersive': effective_options(a.meeting, pref)['immersive_alarm'],
-         'repeat': effective_options(a.meeting, pref)['repeat_chime'], 'retries': a.automatic_snooze_count, 'status': a.status_label}
+         'sound': effective_options(a.meeting, pref)['notification_sound' if a.kind == 'reminder' else 'alarm_sound'] if effective_options(a.meeting, pref)['sound_enabled'] else 'silent', 'snooze': effective_options(a.meeting, pref)['snooze_minutes'],
+         'immersive': a.kind == 'alarm' and effective_options(a.meeting, pref)['immersive_alarm'],
+         'repeat': a.kind == 'alarm' and effective_options(a.meeting, pref)['repeat_chime'], 'retries': a.automatic_snooze_count, 'status': a.status_label}
         for a in rows]})
 
 
@@ -1414,6 +1419,7 @@ def api_alarms_list(request):
         m = a.meeting
         data.append({
             'id': a.id,
+            'kind': a.kind,
             'meeting_id': m.id if m else None,
             'title': m.title if m else 'Meeting Reminder',
             'starts_at': iso_datetime(m.starts_at) if m else '',
@@ -1586,7 +1592,7 @@ def dashboard_stats_api(request):
     total_scanned = Message.objects.filter(user_filter).count()
     pending_cnt = Meeting.objects.filter(user_filter, status='pending').count()
     upcoming_cnt = Meeting.objects.filter(user_filter, status='confirmed').count()
-    active_alarms_cnt = Alarm.objects.filter(meeting__in=Meeting.objects.filter(user_filter), triggered=0).count()
+    active_alarms_cnt = Alarm.objects.filter(meeting__in=Meeting.objects.filter(user_filter, status='confirmed'), triggered=False, remind_at__gte=timezone.now()).count()
 
     wa_info = _get_whatsapp_live_status(user.id if user else 1)
     email_cnt = EmailAccount.objects.filter(user=user, is_active=True).count() if user else EmailAccount.objects.filter(is_active=True).count()
@@ -1777,6 +1783,7 @@ def dashboard_stats_api(request):
         'pending_count': pending_cnt,
         'upcoming_count': upcoming_cnt,
         'active_alarms_count': active_alarms_cnt,
+        'active_events_count': Alarm.objects.filter(meeting__user=user, meeting__status='confirmed', triggered=False, remind_at__gte=timezone.now()).values('meeting_id').distinct().count(),
         'needs_review_count': needs_review_qs.count(),
         'needs_review_messages': needs_review_messages,
         'email_connected': email_cnt > 0,
@@ -2288,6 +2295,10 @@ def api_rules_view(request):
         default_same_day = data.get('default_custom_same_day') or data.get('custom_same_day_interval')
         auto_alarm = data.get('auto_alarm', pref.auto_alarm) in ['on', 'true', True]
         sound_enabled = data.get('sound_enabled', pref.sound_enabled) in ['on', 'true', True]
+        from dashboard.discovery_notifications import REPEAT_CHOICES
+        notice_repeat = data.get('notice_repeat', pref.notice_repeat if pref else 'auto')
+        if notice_repeat not in REPEAT_CHOICES:
+            return JsonResponse({'error': 'Choose a valid notice repeat interval.'}, status=400)
         notification_sound = data.get('notification_sound', pref.notification_sound if pref else 'cue')
         if notification_sound not in SOUNDS:
             return JsonResponse({'error': 'Choose a valid notification sound.'}, status=400)
@@ -2319,6 +2330,7 @@ def api_rules_view(request):
                 pref.reminder_minutes_before = 15
             pref.auto_alarm = auto_alarm
             pref.sound_enabled = sound_enabled
+            pref.notice_repeat = notice_repeat
             pref.notification_sound = notification_sound
             pref.alarm_sound = alarm_sound
             pref.snooze_minutes = int(snooze_minutes)
@@ -2341,6 +2353,7 @@ def api_rules_view(request):
                 'auto_alarm': pref.auto_alarm if pref else False,
                 'sound_enabled': pref.sound_enabled if pref else True,
                 'notification_sound': pref.notification_sound if pref else 'cue',
+                'notice_repeat': pref.notice_repeat if pref else 'auto',
                 'alarm_sound': pref.alarm_sound if pref else 'morning',
                 'snooze_minutes': pref.snooze_minutes if pref else 5,
                 'repeat_chime': pref.repeat_chime if pref else True,
@@ -2358,6 +2371,7 @@ def api_rules_view(request):
         'auto_alarm': pref.auto_alarm if pref else False,
         'sound_enabled': pref.sound_enabled if pref else True,
         'notification_sound': pref.notification_sound if pref else 'cue',
+                'notice_repeat': pref.notice_repeat if pref else 'auto',
         'alarm_sound': pref.alarm_sound if pref else 'morning',
         'snooze_minutes': pref.snooze_minutes if pref else 5,
         'repeat_chime': pref.repeat_chime if pref else True,

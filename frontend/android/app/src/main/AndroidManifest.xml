@@ -34,6 +34,7 @@
             android:launchMode="singleTask" android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <service android:name=".CueAlarmService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <service android:name=".CueDiscoveryJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" />
         <receiver android:name=".CueDiscoveryActions" android:exported="false" />
         <receiver android:name=".CueAlarmActionReceiver" android:exported="false" />
         <receiver android:name=".CueAlarmReceiver" android:exported="false">
@@ -67,6 +68,7 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />

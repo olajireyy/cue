@@ -52,3 +52,41 @@ class ReminderCadenceTests(TestCase):
         response=self.client.post(f'/api/meeting/edit/{self.meeting.pk}/',{'reminder_tier':'bad'},content_type='application/json')
         self.assertEqual(response.status_code,400)
         self.meeting.refresh_from_db();self.assertEqual(self.meeting.reminder_tier,'gentle')
+
+    def test_dismissing_reminder_keeps_main_alarm_active(self):
+        schedule_reminder(self.meeting,15,now=self.now)
+        reminder=self.meeting.alarms.filter(kind='reminder').first()
+        main=self.meeting.alarms.get(kind='alarm')
+        response=self.client.post(f'/api/alarms/dismiss/{reminder.pk}/')
+        self.assertEqual(response.status_code,200)
+        main.refresh_from_db();self.meeting.refresh_from_db();reminder.refresh_from_db()
+        self.assertFalse(main.triggered)
+        self.assertEqual(self.meeting.status,'confirmed')
+        self.assertEqual(reminder.status_label,'delivered')
+        self.assertTrue(self.meeting.alarms.filter(pk=main.pk, triggered=False).exists())
+
+    def test_reminder_push_uses_notification_type_and_sound(self):
+        import json
+        from dashboard.push_notifications import _payload
+        from dashboard.models import UserPreference
+        UserPreference.objects.create(user=self.user,notification_sound='soft',alarm_sound='siren')
+        schedule_reminder(self.meeting,15,now=self.now)
+        reminder=self.meeting.alarms.filter(kind='reminder').first()
+        payload=json.loads(_payload(reminder))
+        self.assertEqual(payload['notification_type'],'reminder')
+        self.assertNotIn('snooze',payload['body'])
+        rows=self.client.get('/api/native/alarm-state/').json()['alarms']
+        self.assertEqual(next(row for row in rows if row['id']==reminder.pk)['sound'],'soft')
+        self.assertEqual(next(row for row in rows if row['kind']=='alarm')['sound'],'siren')
+
+    def test_migration_keeps_main_alarm_and_legacy_single_alarm(self):
+        import importlib
+        from django.apps import apps
+        migration=importlib.import_module('dashboard.migrations.0028_alarm_kind')
+        early=Alarm.objects.create(meeting=self.meeting,remind_at=self.meeting.starts_at-timedelta(days=1))
+        main=Alarm.objects.create(meeting=self.meeting,remind_at=self.meeting.starts_at-timedelta(minutes=15))
+        legacy=Meeting.objects.create(user=self.user,title='Legacy',status='confirmed',starts_at=self.now+timedelta(hours=1))
+        single=Alarm.objects.create(meeting=legacy,remind_at=self.now+timedelta(minutes=17))
+        migration.classify_existing(apps,None)
+        early.refresh_from_db();main.refresh_from_db();single.refresh_from_db()
+        self.assertEqual((early.kind,main.kind,single.kind),('reminder','alarm','alarm'))

@@ -86,7 +86,7 @@ These are engineering heuristics, not calibrated probabilities. Cue does not inf
 | WhatsAppSocketRecord | Encrypted credential/key changes over the baseline; unique session/key_hash pair |
 | WhatsAppSessionBackup | One encrypted legacy Chromium archive per user |
 
-The application defines 13 models plus Django's User. There are 27 numbered dashboard migrations, from `0001` through `0027_meeting_reminder_lead_minutes`. Do not delete historical migrations because the latest model file looks complete. They describe upgrades for existing installations.
+The application defines 13 models plus Django's User. There are 29 numbered dashboard migrations, from `0001` through `0029_meetingnotification_repeat_sequence_and_more`. Do not delete historical migrations because the latest model file looks complete. They describe upgrades for existing installations.
 
 Deletion of a user cascades through owned data. Deletion of a source message sets a meeting's source reference to null; evidence linking that message is deleted. Deletion of a meeting cascades to its alarms, evidence, and discovery notification. Verify these consequences before implementing retention or bulk deletion.
 
@@ -350,8 +350,34 @@ Focused verification covers ten new backend cases, the existing 23 alarm/notific
 
 Migration 0027 stores each event's optional lead-time override. Standard schedules reminders 7, 3 and 1 days and 2 hours before; Gentle uses 1 day; Intensive uses 30, 14, 7, 3 and 1 days and 6, 3 and 1 hours. Every level also includes the 30-minute reminder and the configured alarm lead time. Duplicate times are combined and elapsed times are skipped. If the lead time has already passed, the final alarm is scheduled at the event time.
 
-Custom cadence repeats the selected advance interval and uses 1-hour steps through 11 hours before, 2-hour steps through 10 hours before, 5-hour steps through 10 hours before, or no additional hourly reminders. These are alarm occurrences and use the event's alarm sound and behavior settings; discovery notifications retain their separate notification sound.
+Custom cadence repeats the selected advance interval and uses 1-hour steps through 11 hours before, 2-hour steps through 10 hours before, 5-hour steps through 10 hours before, or no additional hourly reminders. Cadence points use ordinary reminder notifications and the notification sound. Only the configured lead-time occurrence uses full alarm behavior.
 
 Changing an event's level, custom cadence, lead time or start time rebuilds only future untouched reminders. Snoozed, ringing and acknowledged occurrences are retained. Dismissing one occurrence does not cancel later reminders for that event; dismiss the event to stop its remaining reminders. The dashboard and schedule prefer a live snooze, then the next live occurrence. Repeated confirmation does not recreate an existing schedule. Existing schedules are not bulk-expanded: newly confirmed events and explicit schedule edits use the new cadence.
 
 Focused automated checks cover level timing, custom intervals, deduplication, editing with an active snooze, retained lead overrides, invalid levels and dashboard selection. Physical-device cadence delivery remains pending. Native devices cache a bounded upcoming schedule (currently up to 60 alarms); prolonged offline use cannot replenish that cache. Apply both pending migrations before deploying this revision.
+
+## Reminder notifications and mobile setup
+
+Migration 0028 separates cadence reminders from the main alarm. Cadence points use one notification chime and a Details action, with no full-screen alarm activity, looping sound or snooze controls. The configured lead-time occurrence remains the full alarm. Dismissing a reminder leaves that main alarm active. Event cards reflect the main alarm's status. The dashboard distinguishes scheduled alert occurrences from the number of events.
+
+The upgrade classifies existing untouched cadence occurrences while retaining a main alarm, single legacy alarms, history and active snoozes. Deploy the migration, install a rebuilt Android APK and open Cue to synchronize before testing the new reminder behavior. An older installed APK can still use its previously cached full-alarm behavior. Normal Android reminder notifications can appear on the lock screen or as a heads-up banner according to device settings; they do not force a full-screen overlay.
+
+Permission setup shows one missing permission at a time: notifications, precise timing, then full-screen alarms when that feature is enabled. Dismissing a prompt hides it for a day; occasional in-app nudges are limited to once a week per permission. Browser setup uses browser capabilities and existing push registration guidance. OS permission prompts require the user's Enable action.
+
+Android Approve and Dismiss actions are stored locally before networking. A network-constrained job retries uncertain results with backoff, using the idempotent server endpoint; an HTTP timeout no longer immediately claims the action was lost. Expired authentication requires signing in again. Queued actions are account-scoped and cleared at logout. Background job timing is controlled by Android and requires device evidence; an approval is not confirmed locally until the server response is reconciled.
+
+Connection failures are checked against the small health endpoint. A transient GET failure retries once if Cue is reachable. Compact connection and recovery pills replace the large connection banner. Dashboard, inbox, schedule and history navigation reuse account-scoped in-memory snapshots while refreshing. Saved offline schedule/rules data remain separately bounded; new source messages are not added to persistent browser storage. Mobile login and signup have safe-area spacing, larger inputs and a scrolling page layout.
+
+Unresolved review/approval notices repeat according to the user’s preference; Automatic is the default. Failed provider deliveries retry within each round; approved or dismissed notices stop. An offline phone cannot immediately receive new remote scan results. The configured discovery push expiry is six hours, so reconnecting may deliver a queued notice before expiry, subject to provider and device behavior. Already synchronized local reminders and alarms can fire offline; cloud scanning requires the server and source connection to remain available.
+
+Automated checks cover reminder/main-alarm separation, migration classification, notification sound selection, cached navigation, account isolation and connectivity verification. Browser checks at 320px and 390px confirmed readable auth layouts, no horizontal overflow, cached schedule navigation and connection pills. Android APK compilation, background approval execution, notification audio and physical-device delivery remain unverified for this revision. Report evidence must not describe those as passed.
+
+## Repeat review and approval notices
+
+Migration 0029 adds the notice-repeat preference and delivery-round tracking. Automatic is enabled by default for both existing and new users. Settings also offers Off, every 30 minutes, hourly, every 6 hours, every 12 hours, daily and weekly. These notices are ordinary notifications using the notification sound, not full alarms.
+
+Automatic chooses weekly when the event is more than 7 days away, daily within 7 days, every 12 hours within 2 days, every 6 hours within a day, hourly within 6 hours and every 30 minutes in the final hour. Review messages without a reliable event time repeat daily in Automatic mode. Repeats stop after approval, dismissal, or the known event start; alarm-set confirmations never repeat. Switching Off prevents further repeat delivery, including a queued repeat round that has not yet been sent.
+
+The existing server notification dispatch job checks repeat eligibility; no extra browser polling is added. Delivery occurs on the next dispatcher run at or after the interval, subject to connectivity. Only one new round is created after a gap, without replaying every missed interval. Enabling the preference or deploying its default can make an older unresolved notice immediately eligible for one repeat. Web and native delivery receipts are retained per recipient per round so a failed recipient does not repeatedly alert successful recipients. Android uses the round sequence to reject duplicate or older deliveries; a rebuilt APK is required for this behavior.
+
+Eight focused automated tests cover interval selection, default settings, stop conditions, unknown event times, per-round deduplication, browser retry receipts and preference validation. Existing notification regression tests and TypeScript checks pass. Physical-device timing, repeat sound and notification replacement remain pending acceptance evidence; historical report results are unchanged.

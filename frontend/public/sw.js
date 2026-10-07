@@ -8,7 +8,7 @@ self.addEventListener('push', (event) => {
   } catch {
     payload = { body: event.data ? event.data.text() : 'A Cue reminder is due.' };
   }
-  const isAlarm = Boolean(payload.alarm_id) || payload.notification_type === 'alarm';
+  const isAlarm = payload.notification_type === 'alarm' || (!payload.notification_type && Boolean(payload.alarm_id));
   const actions = isAlarm ? [
     { action: 'snooze', title: `Snooze ${payload.snooze_minutes || 5}m` },
     { action: 'dismiss', title: 'Dismiss' },
@@ -16,13 +16,13 @@ self.addEventListener('push', (event) => {
     { action: 'approve', title: 'Approve & set alarm' },
     { action: 'review', title: 'Review' },
     { action: 'dismiss-update', title: 'Dismiss' },
-  ] : payload.notification_type === 'needs_review' ? [{action:'review',title:'Review'}, {action:'dismiss-update',title:'Dismiss'}] : [{ action: 'open', title: 'Open Cue' }];
+  ] : payload.notification_type === 'needs_review' ? [{action:'review',title:'Review'}, {action:'dismiss-update',title:'Dismiss'}] : [{ action: 'open', title: 'Details' }];
   event.waitUntil(self.registration.showNotification(payload.title || 'Cue reminder', {
     body: payload.body || 'A reminder is due.',
     icon: '/icon-192.png',
     badge: '/icon-192.png',
     tag: payload.tag || 'cue-reminder',
-    renotify: isAlarm,
+    renotify: isAlarm || Number(payload.repeat_sequence || 0) > 0,
     requireInteraction: isAlarm,
     silent: false,
     timestamp: Date.now(),

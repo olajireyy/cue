@@ -1,6 +1,6 @@
 export type SoundName = 'morning' | 'crystal' | 'cue' | 'soft' | 'urgent' | 'radar' | 'siren' | 'pulse';
 export type AlarmOverrides = Partial<Pick<UserPreferences, 'sound_enabled' | 'alarm_sound' | 'notification_sound' | 'snooze_minutes' | 'repeat_chime' | 'immersive_alarm'>>;
-export type AlarmStatus = 'scheduled' | 'ringing' | 'snoozed' | 'dismissed' | 'missed' | 'inactive';
+export type AlarmStatus = 'scheduled' | 'ringing' | 'snoozed' | 'dismissed' | 'missed' | 'delivered' | 'inactive';
 export interface KeywordTheme {
   bg: string;
   color: string;
@@ -120,6 +120,7 @@ export interface Message {
 }
 
 export interface Alarm {
+  kind?: "alarm" | "reminder";
   alarm_options?: AlarmOverrides;
   effective_alarm_options?: AlarmOverrides;
   alarm_status?: AlarmStatus;
@@ -142,6 +143,7 @@ export interface Alarm {
 }
 
 export interface DueAlarm {
+  kind?: "alarm" | "reminder";
   alarm_options?: AlarmOverrides;
   effective_alarm_options?: AlarmOverrides;
   remind_at_utc?: string;
@@ -194,6 +196,7 @@ export interface UserPreferences {
   auto_alarm: boolean;
   sound_enabled: boolean;
   alarm_sound?: SoundName;
+  notice_repeat?: 'off' | 'auto' | '30m' | '1h' | '6h' | '12h' | '1d' | '7d';
   notification_sound?: SoundName;
   snooze_minutes?: number;
   repeat_chime?: boolean;
@@ -292,6 +295,7 @@ export interface DashboardStats {
   pending_count: number;
   upcoming_count: number;
   active_alarms_count: number;
+  active_events_count?: number;
   needs_review_count?: number;
   needs_review_messages?: NeedsReviewMessage[];
   email_connected?: boolean;

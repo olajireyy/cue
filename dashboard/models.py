@@ -58,6 +58,7 @@ class UserPreference(models.Model):
         default="forwarded, out of office, auto-reply"
     )
     sound_enabled = models.BooleanField(default=True)
+    notice_repeat = models.CharField(max_length=8, default='auto')
     notification_sound = models.CharField(max_length=12, default='cue')
     alarm_sound = models.CharField(max_length=12, default='morning')
     snooze_minutes = models.PositiveSmallIntegerField(default=5)
@@ -718,7 +719,8 @@ def format_reminder_interval(minutes: int) -> str:
 
 
 class Alarm(models.Model):
-    """Reminder alarms linked to meetings."""
+    """Scheduled notifications and full alarms linked to meetings."""
+    kind = models.CharField(max_length=12, default="alarm", choices=[("alarm", "Alarm"), ("reminder", "Reminder")])
     meeting = models.ForeignKey(Meeting, on_delete=models.CASCADE, related_name='alarms', db_column='meeting_id')
     remind_at = models.DateTimeField()
     triggered = models.BooleanField(default=False)
@@ -744,6 +746,8 @@ class Alarm(models.Model):
     @property
     def status_label(self):
         if self.triggered:
+            if self.kind == 'reminder' and self.acknowledged_at:
+                return 'delivered'
             return 'dismissed' if self.acknowledged_at else 'missed'
         if self.remind_at < timezone.now() - timedelta(minutes=15):
             return 'missed'
@@ -769,6 +773,9 @@ class MeetingNotification(models.Model):
         Meeting, on_delete=models.CASCADE, related_name='discovery_notification', null=True, blank=True
     )
     message = models.OneToOneField(Message, on_delete=models.CASCADE, null=True, blank=True, related_name='review_notification')
+    repeat_sequence = models.PositiveIntegerField(default=0)
+    repeat_started_at = models.DateTimeField(null=True, blank=True)
+    web_delivered = models.JSONField(default=list, blank=True)
     native_delivered = models.JSONField(default=list, blank=True)
     kind = models.CharField(max_length=20, choices=(
         ('needs_review', 'Needs review'),

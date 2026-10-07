@@ -1,3 +1,4 @@
+import { peekResponse } from '../services/offline';
 import { pollWhileVisible } from '../services/polling';
 import { useSearchParams } from 'react-router-dom';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -118,10 +119,10 @@ export const SchedulePage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const detailId = Number(searchParams.get('meeting'));
   const requestedDetail = useRef<number | null>(null);
-  const [meetings, setMeetings] = useState<Meeting[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [meetings, setMeetings] = useState<Meeting[]>(() => peekResponse<{meetings: Meeting[]}>('/api/upcoming/?section=active')?.meetings || []);
+  const [loading, setLoading] = useState(() => !peekResponse('/api/upcoming/?section=active'));
   const [loadingMore, setLoadingMore] = useState(false);
-  const [total, setTotal] = useState(0);
+  const [total, setTotal] = useState(() => peekResponse<{count:number}>('/api/upcoming/?section=active')?.count || 0);
   const [reachedEnd, setReachedEnd] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fetchingRef = useRef(false);
@@ -201,7 +202,8 @@ export const SchedulePage: React.FC = () => {
 
   useEffect(() => {
     generation.current++;
-    setMeetings([]); setLoading(true); setLoadingMore(false); setReachedEnd(false);
+    const saved = peekResponse<{meetings: Meeting[]; count:number}>(`/api/upcoming/?section=${section}`);
+    setMeetings(saved?.meetings || []); setTotal(saved?.count || 0); setLoading(!saved); setLoadingMore(false); setReachedEnd(false);
     fetchingRef.current = false;
     loadSchedule(true);
     const stopPolling = pollWhileVisible(() => loadSchedule(false), 60000);

@@ -98,8 +98,8 @@ export function useAlarms(pollInterval = 10000) {
       permission = await Notification.requestPermission();
     }
     if (permission === 'granted') {
-      new Notification(`Alarm now · ${alarm.title}`, {
-        body: `${alarm.starts_at_display}${alarm.location ? ` · ${alarm.location}` : ''}. Open to snooze or dismiss.`,
+      new Notification(`${alarm.kind === 'reminder' ? 'Reminder' : 'Alarm now'} · ${alarm.title}`, {
+        body: `${alarm.starts_at_display}${alarm.location ? ` · ${alarm.location}` : ''}. ${alarm.kind === 'reminder' ? 'Tap for details.' : 'Open to snooze or dismiss.'}`,
         icon: '/icon-192.png',
       });
     }
@@ -123,6 +123,18 @@ export function useAlarms(pollInterval = 10000) {
       if (navigator.onLine === false) return;
       const data = await api.getDueAlarms();
       if (!isMounted.current) return;
+      for (const reminder of data.due_alarms.filter(a => a.kind === 'reminder')) {
+        if (await deviceOwnsAlarm(reminder.alarm_id)) continue;
+        const key = `cue:reminder-seen:${reminder.alarm_id}:${reminder.remind_at}`;
+        if (!sessionStorage.getItem(key)) {
+          sessionStorage.setItem(key, '1');
+          showToast(`Reminder: ${reminder.title}`, 'info');
+          if (reminder.alarm_options?.sound_enabled !== false) playChimeSound(reminder.alarm_options?.notification_sound || 'cue');
+          if (localStorage.getItem('cue_push_enabled') !== 'true') void showSystemNotification(reminder);
+        }
+        await api.dismissAlarm(reminder.alarm_id);
+      }
+      data.due_alarms = data.due_alarms.filter(a => a.kind !== 'reminder');
       setActiveDueAlarm((current) => current?.is_preview || data.due_alarms.some((alarm) => alarm.alarm_id === current?.alarm_id && alarm.remind_at === current?.remind_at) ? current : null);
       if (!data.due_alarms.length) lastAlertedId.current = null;
       if (isMounted.current) setAlarmOptions({
@@ -151,7 +163,7 @@ export function useAlarms(pollInterval = 10000) {
     } catch (err) {
       // Ignore polling errors
     }
-  }, [showSystemNotification]);
+  }, [showSystemNotification, showToast]);
 
   const previewAlarm = useCallback(async (soundEnabled = true, showDesktopNotification = true, previewOptions?: AlarmOptions) => {
     const preview: DueAlarm = {

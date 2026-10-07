@@ -1,3 +1,4 @@
+import { peekResponse } from '../services/offline';
 import { pollWhileVisible } from '../services/polling';
 import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -50,7 +51,7 @@ export const InboxPage: React.FC<{ pendingCount?: number; reviewCount?: number }
     refetch: refetchMeetings,
   } = useInbox();
   const { showToast } = useToast();
-  const [reviewMessages, setReviewMessages] = useState<Message[]>([]);
+  const [reviewMessages, setReviewMessages] = useState<Message[]>(() => peekResponse<{messages:Message[]}>('/api/history/?filter=review')?.messages || []);
   const [reviewLoading, setReviewLoading] = useState(false);
   const [reviewLoadingMore, setReviewLoadingMore] = useState(false);
   const [reviewTotal, setReviewTotal] = useState(0);
@@ -141,7 +142,7 @@ export const InboxPage: React.FC<{ pendingCount?: number; reviewCount?: number }
 
   useEffect(() => {
     if (activeTab !== 'review') return;
-    setReviewLoading(true);
+    setReviewLoading(!reviewMessages.length && !peekResponse('/api/history/?filter=review'));
     fetchReview();
     const stopPolling = pollWhileVisible(fetchReview, 30000);
     return stopPolling;

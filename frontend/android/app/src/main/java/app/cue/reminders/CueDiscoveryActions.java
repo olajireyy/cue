@@ -21,17 +21,46 @@ public class CueDiscoveryActions extends BroadcastReceiver {
             if(!ids.contains(id)) c.getSystemService(NotificationManager.class).cancel(notice(id));
         }
     }
+    static android.content.SharedPreferences pending(Context c) { return c.getSharedPreferences("cue_discovery_pending",Context.MODE_PRIVATE); }
+    static boolean hasPending(Context c) { return !pending(c).getAll().isEmpty(); }
     @Override public void onReceive(Context context,Intent intent) {
-        PendingResult pending=goAsync();
-        new Thread(() -> {
+        int owner=intent.getIntExtra("owner",0), id=intent.getIntExtra("notification",0);
+        String action=intent.getStringExtra("action");
+        if(owner<=0 || CueAlarmStore.read(context).optInt("owner")!=owner || id<=0 || !("approve".equals(action)||"dismiss".equals(action))) return;
+        // Durable before networking: a timeout may mean the server already committed.
+        if(!pending(context).edit().putString(key(owner,id),action).commit()) {
+            android.widget.Toast.makeText(context,"Could not save the action on this device. Please retry.",android.widget.Toast.LENGTH_LONG).show(); return;
+        }
+        context.getSystemService(NotificationManager.class).cancel(notice(id));
+        CueDiscoveryJob.schedule(context);
+        android.widget.Toast.makeText(context,"Action queued. Cue will sync it when connected.",android.widget.Toast.LENGTH_SHORT).show();
+    }
+    static boolean drain(Context context) {
+        boolean retry=false;
+        for(java.util.Map.Entry<String,?> entry:pending(context).getAll().entrySet()) {
+            String[] parts=entry.getKey().split(":");
             try {
-                JSONObject state=CueAlarmStore.read(context); int owner=intent.getIntExtra("owner",0), id=intent.getIntExtra("notification",0);
+                int owner=Integer.parseInt(parts[0]), id=Integer.parseInt(parts[1]);
+                if(owner!=CueAlarmStore.read(context).optInt("owner")) { pending(context).edit().remove(entry.getKey()).commit(); continue; }
+                process(context,owner,id,String.valueOf(entry.getValue()));
+                pending(context).edit().remove(entry.getKey()).commit();
+            } catch(CueAlarmSync.HttpFailure error) {
+                if(error.status==401 || error.status==403) {
+                    new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> android.widget.Toast.makeText(context,"Open Cue to sign in and finish your queued action.",android.widget.Toast.LENGTH_LONG).show());
+                } else if(error.status==404 || error.status==400) pending(context).edit().remove(entry.getKey()).commit();
+                else retry=true;
+            } catch(Exception error) { retry=true; }
+        }
+        return retry;
+    }
+    private static void process(Context context,int owner,int id,String action) throws Exception {
+                JSONObject state=CueAlarmStore.read(context);
                 if(owner<=0 || state.optInt("owner")!=owner || id<=0) return;
                 String origin=state.optString("origin"), csrf=state.optString("csrf");
                 String cookies=CookieManager.getInstance().getCookie(origin);
                 if(!origin.startsWith("https://") || cookies==null || csrf.isEmpty()) throw new Exception("No session");
                 JSONObject response=CueAlarmSync.exchange(origin+"/api/native/discovery-action/",cookies,csrf,
-                    new JSONObject().put("notification_id",id).put("action",intent.getStringExtra("action")));
+                    new JSONObject().put("notification_id",id).put("action",action), 60000);
                 synchronized(CueAlarmStore.class) {
                     if(CueAlarmStore.read(context).optInt("owner")==owner && response.optInt("owner")==owner) {
                         CueDiscoveryActions.reconcile(context,response);
@@ -53,12 +82,8 @@ public class CueDiscoveryActions extends BroadcastReceiver {
                         }
                     }
                 }
+                context.getSharedPreferences("cue_notice_rounds",Context.MODE_PRIVATE).edit().putInt(key(owner,id),Integer.MAX_VALUE).apply();
                 remember(context,owner,id); context.getSystemService(NotificationManager.class).cancel(notice(id));
-            } catch(Exception error) {
-                new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> android.widget.Toast.makeText(context,
-                    "Could not save this action. Check your connection and retry, or open Cue to sign in.",android.widget.Toast.LENGTH_LONG).show());
-            } finally { pending.finish(); }
-        },"Cue notification action").start();
     }
     static PendingIntent action(Context c,int owner,int id,String action) {
         Intent intent=new Intent(c,CueDiscoveryActions.class).setData(android.net.Uri.parse("cue-discovery://"+owner+"/"+id+"/"+action))

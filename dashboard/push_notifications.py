@@ -15,7 +15,7 @@ from py_vapid import VapidException
 from requests.exceptions import RequestException
 
 from dashboard.alarm_options import effective_options
-from dashboard.discovery_notifications import actionable, owner, content
+from dashboard.discovery_notifications import actionable, owner, content, prepare_repeats, delivery_allowed
 from dashboard.models import Alarm, MeetingNotification, PushSubscription, UserPreference, _to_aware_dt
 from dashboard.services import local_now
 
@@ -63,9 +63,9 @@ def _payload(alarm):
     minutes = max(0, int((starts_at - local_now()).total_seconds() / 60)) if starts_at else 0
     return json.dumps({
         'alarm_id': alarm.pk,
-        'notification_type': 'alarm',
-        'title': f'Alarm now · {meeting.title}',
-        'body': meeting.starts_at_display + (f' · {meeting.location}' if meeting.location else '') + '. Open to snooze or dismiss.',
+        'notification_type': alarm.kind,
+        'title': f"{'Reminder' if alarm.kind == 'reminder' else 'Alarm now'} · {meeting.title}",
+        'body': meeting.starts_at_display + (f' · {meeting.location}' if meeting.location else '') + ('. Tap for details.' if alarm.kind == 'reminder' else '. Open to snooze or dismiss.'),
         'url': f'/schedule?meeting={meeting.pk}',
         'tag': f'cue-alarm-{alarm.pk}',
         'minutes_before': minutes,
@@ -82,7 +82,7 @@ def send_push(subscription, payload):
         payload_data = json.loads(payload)
     except (TypeError, json.JSONDecodeError):
         payload_data = {}
-    urgent = payload_data.get('notification_type') == 'alarm' or bool(payload_data.get('alarm_id'))
+    urgent = payload_data.get('notification_type') == 'alarm'
     try:
         webpush(
             subscription_info={
@@ -140,29 +140,34 @@ def _meeting_payload(update):
     title, body, url = content(update)
     return json.dumps({'title': title, 'body': body, 'notification_type': update.kind,
                        'meeting_id': update.meeting_id, 'message_id': update.message_id, 'notification_id': update.pk,
-                       'url': url, 'tag': f'cue-update-{update.pk}'})
+                       'repeat_sequence': update.repeat_sequence, 'url': url, 'tag': f'cue-update-{update.pk}'})
 
 
 def dispatch_meeting_pushes(now=None):
-    """Deliver queued detection and automatic-alarm updates to web devices."""
+    """Deliver each round once per browser subscription; failed recipients can retry."""
+    from django.db import transaction
     now = now or local_now()
-    updates = MeetingNotification.objects.filter(web_sent_at__isnull=True).select_related(
-        'meeting', 'meeting__user'
-    ).order_by('created_at')[:100]
+    prepare_repeats(now)
+    ids = list(MeetingNotification.objects.filter(web_sent_at__isnull=True).order_by('created_at').values_list('pk', flat=True)[:100])
     sent = 0
-    for update in updates:
-        meeting = update.meeting
-        if not actionable(update, now):
-            update.web_sent_at = timezone.now()
-            update.save(update_fields=['web_sent_at'])
-            continue
-        delivered = False
-        for subscription in PushSubscription.objects.filter(user=owner(update), is_active=True):
-            delivered = send_push(subscription, _meeting_payload(update)) or delivered
-        if delivered:
-            update.web_sent_at = timezone.now()
-            update.save(update_fields=['web_sent_at'])
-            sent += 1
+    for pk in ids:
+        with transaction.atomic():
+            update = MeetingNotification.objects.select_for_update(of=('self',)).select_related('meeting','message').filter(pk=pk).first()
+            if update is None or update.web_sent_at: continue
+            if not delivery_allowed(update, now):
+                update.web_sent_at = timezone.now(); update.save(update_fields=['web_sent_at']); continue
+            subscriptions = list(PushSubscription.objects.filter(user=owner(update), is_active=True))
+            delivered = set(update.web_delivered)
+            for subscription in subscriptions:
+                if subscription.pk in delivered: continue
+                if send_push(subscription, _meeting_payload(update)):
+                    delivered.add(subscription.pk)
+                    update.web_delivered = sorted(delivered)
+                    update.repeat_started_at = update.repeat_started_at or _to_aware_dt(now)
+                    update.save(update_fields=['web_delivered','repeat_started_at'])
+                    sent += 1
+            if subscriptions and all(s.pk in delivered for s in subscriptions):
+                update.web_sent_at = timezone.now(); update.save(update_fields=['web_sent_at'])
     return sent
 
 

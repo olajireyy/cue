@@ -34,7 +34,7 @@ public class CueMessagingService extends FirebaseMessagingService {
         boolean alarm = "alarm".equals(type);
         // A locally owned alarm already has an offline full-screen path.
         // Keep FCM for alarms this installation has not synchronized yet.
-        if (alarm) {
+        if (alarm || "reminder".equals(type)) {
             try {
                 int alarmId = Integer.parseInt(data.getOrDefault("cue_alarm_id", "0"));
                 int owner=CueAlarmStore.read(this).optInt("owner");
@@ -44,7 +44,7 @@ public class CueMessagingService extends FirebaseMessagingService {
                 if (local!=null && local.optLong("at")>=remoteAt &&
                     (local.optBoolean("armed") || !"waiting".equals(local.optString("state")))) return;
                 if(remoteAt>0 && data.containsKey("cue_user_id")) {
-                    org.json.JSONObject row=new org.json.JSONObject().put("id",alarmId).put("at",remoteAt)
+                    org.json.JSONObject row=new org.json.JSONObject().put("kind",type).put("id",alarmId).put("at",remoteAt)
                         .put("meeting",Integer.parseInt(data.getOrDefault("cue_meeting_id","0")))
                         .put("retries",Integer.parseInt(data.getOrDefault("cue_retry_count","0")))
                         .put("title",title).put("body",body).put("sound",data.getOrDefault("sound","morning"))
@@ -58,7 +58,10 @@ public class CueMessagingService extends FirebaseMessagingService {
         int updateId=stableId(data.get("cue_notification_id"));
         int owner=CueAlarmStore.read(this).optInt("owner");
         if(!alarm && (!String.valueOf(owner).equals(data.get("cue_user_id")) || !data.containsKey("cue_notification_id"))) return;
-        if(!alarm && CueDiscoveryActions.seen(this,owner,updateId)) return;
+        int sequence=0; try { sequence=Integer.parseInt(data.getOrDefault("cue_notice_sequence","0")); } catch(NumberFormatException ignored) {}
+        String noticeKey=CueDiscoveryActions.key(owner,updateId);
+        android.content.SharedPreferences rounds=getSharedPreferences("cue_notice_rounds",MODE_PRIVATE);
+        if(!alarm && (CueDiscoveryActions.pending(this).contains(noticeKey) || rounds.getInt(noticeKey,-1)>=sequence)) return;
         int id = alarm ? stableId(data.get("cue_alarm_id")) : CueDiscoveryActions.notice(updateId);
         String sound = data.getOrDefault("sound", "cue");
         String channelId = "cue-" + (alarm ? "alarm-" : "updates-") + sound + "-v3";
@@ -72,7 +75,7 @@ public class CueMessagingService extends FirebaseMessagingService {
             .setContentText(body)
             .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(open)
-            .setAutoCancel(true).setOnlyAlertOnce(true)
+            .setAutoCancel(true).setOnlyAlertOnce(sequence==0)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(alarm ? NotificationCompat.CATEGORY_ALARM : NotificationCompat.CATEGORY_REMINDER)
@@ -95,7 +98,7 @@ public class CueMessagingService extends FirebaseMessagingService {
             notification.addAction(0,"Dismiss",CueDiscoveryActions.action(this,owner,updateId,"dismiss"));
         }
         manager.notify(id, notification.build());
-        if(!alarm) CueDiscoveryActions.remember(this,owner,updateId);
+        if(!alarm) { CueDiscoveryActions.remember(this,owner,updateId); rounds.edit().putInt(noticeKey,sequence).apply(); }
     }
 
     @Override

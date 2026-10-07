@@ -1,3 +1,4 @@
+import { peekResponse } from '../services/offline';
 import { pollWhileVisible } from '../services/polling';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { api } from '../services/api';
@@ -5,10 +6,10 @@ import { Meeting } from '../types';
 import { useToast } from './useToast';
 
 export function useInbox(pollInterval = 30000) {
-  const [meetings, setMeetings] = useState<Meeting[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [meetings, setMeetings] = useState<Meeting[]>(() => peekResponse<{meetings: Meeting[]}>('/api/inbox/')?.meetings || []);
+  const [loading, setLoading] = useState(() => !peekResponse('/api/inbox/'));
   const [loadingMore, setLoadingMore] = useState(false);
-  const [total, setTotal] = useState(0);
+  const [total, setTotal] = useState(() => peekResponse<{count:number}>('/api/inbox/')?.count || 0);
   const [reachedEnd, setReachedEnd] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [actionLoadingIds, setActionLoadingIds] = useState<number[]>([]);

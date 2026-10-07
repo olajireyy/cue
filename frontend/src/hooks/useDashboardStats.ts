@@ -1,15 +1,16 @@
+import { peekResponse } from '../services/offline';
 import { pollWhileVisible } from '../services/polling';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { api } from '../services/api';
 import { DashboardStats } from '../types';
 
 export function useDashboardStats(pollInterval = 60000) {
-  const [stats, setStats] = useState<DashboardStats | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [stats, setStats] = useState<DashboardStats | null>(() => peekResponse<DashboardStats>('/api/dashboard/stats/') || null);
+  const [loading, setLoading] = useState(() => !peekResponse('/api/dashboard/stats/'));
   const [error, setError] = useState('');
   const isMounted = useRef(true);
   const request = useRef<AbortController | null>(null);
-  const hasData = useRef(false);
+  const hasData = useRef(!!peekResponse('/api/dashboard/stats/'));
 
   const fetchStats = useCallback(async () => {
     if (request.current) return;

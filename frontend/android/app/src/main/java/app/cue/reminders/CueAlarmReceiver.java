@@ -15,6 +15,12 @@ public class CueAlarmReceiver extends BroadcastReceiver {
     }
     static void deliver(Context context,int id,long at) throws Exception {
             if (CueAlarmStore.claim(context,id,at)) {
+                org.json.JSONObject reminder=CueAlarmStore.get(context,id);
+                if(reminder!=null && "reminder".equals(reminder.optString("kind"))) {
+                    CueReminderNotification.show(context,reminder);
+                    CueAlarmStore.act(context,id,at,false);
+                    return;
+                }
                 try { ContextCompat.startForegroundService(context,new Intent(context,CueAlarmService.class)); }
                 catch (RuntimeException denied) {
                     // Inexact delivery may not qualify for background playback.

@@ -102,3 +102,12 @@ test('per-alarm options override defaults in the saved Android schedule', async 
   const row=h.calls.find(([name]) => name==='sync')[1].alarms[0];
   assert.equal(row.snooze,1); assert.equal(row.sound,'radar'); assert.equal(row.repeat,false); assert.equal(row.immersive,false);
 });
+
+
+test('cadence reminders retain their kind and use the notification sound', async () => {
+  const h = await setup();
+  h.api.getAlarms = async () => ({alarms:[{id:9,kind:'reminder',title:'Reminder',remind_at:new Date(Date.now()+60000).toISOString(),meeting_status:'confirmed',alarm_options:{notification_sound:'soft',alarm_sound:'siren'}}]});
+  await h.exports.syncNativeAlarms();
+  const row=h.calls.find(([name]) => name === 'sync')[1].alarms[0];
+  assert.equal(row.kind,'reminder'); assert.equal(row.sound,'soft');
+});

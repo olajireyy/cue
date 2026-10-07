@@ -52,3 +52,11 @@ Snooze an event whose start has passed: dashboard should say Snoozed with the re
 Deploy migration 0026, rebuild the APK and let the signed-in app sync. Approve a fictional detection with Cue closed: verify that no activity opens and that the alarm rings at the saved time. Repeat Approve to verify no duplicate alarm. Dismiss and replay an old Approve to verify no resurrection. With no connection, the notification must remain retryable and no success may be claimed. Review must open that event's details; an incomplete detection must offer Review and Dismiss. Test an event outside the first 50 rows.
 
 Fail delivery to one test device while another succeeds: the successful phone must not ring for the same detection every cron tick. Handle the item on another connected device and verify cleanup after synchronization. Test notification sound separately from alarm sound, preview all three new tones, set default snooze to one minute, override another alarm to three minutes, and reset it to inherit. Verify repeat/full-screen overrides and the existing ring cutoff. Check Details on the ringing notification.
+
+
+## Reminder notifications and queued approvals
+
+- After migration 0028 and installing this APK, open Cue to refresh the device schedule. Trigger a cadence reminder: expect one notification chime, Details, no snooze and no full-screen alarm activity. Dismiss it and verify the event's main alarm remains active on the phone and server. Then verify the main alarm still rings persistently at its own time.
+- Approve with delayed/lost connectivity. Expect a queued action, then one confirmed event after recovery, without a false failure message or duplicate alarm schedule. Test expired login and reopening Cue to finish a queued action. Test logout/account switch clears the old outbox.
+- Revoke each permission separately: only the first missing permission should appear as a banner. Grant it, return to Cue, and verify the next missing permission appears. Dismiss a banner and verify it stays hidden that day.
+- Device evidence is pending: record APK commit, Android version, lock state, network transitions and observed delivery times.
