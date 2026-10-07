@@ -63,6 +63,23 @@ export const InboxPage: React.FC<{ pendingCount?: number; reviewCount?: number }
   const [selectedDetailsMeeting, setSelectedDetailsMeeting] = useState<Meeting | null>(null);
   const [conflictBusy, setConflictBusy] = useState(false);
 
+  const targetMeeting = Number(searchParams.get('meeting'));
+  const targetMessage = Number(searchParams.get('message'));
+  useEffect(() => {
+    let cancelled = false;
+    if (Number.isSafeInteger(targetMeeting) && targetMeeting > 0) {
+      void api.getInbox(undefined, targetMeeting).then(result => {
+        if (!cancelled) { setSelectedDetailsMeeting(result.meetings[0] || null); if(!result.meetings.length) showToast('This detection has already been handled.', 'info'); }
+      }).catch(() => { if(!cancelled) showToast('Could not load the event details.', 'error'); });
+    }
+    if (Number.isSafeInteger(targetMessage) && targetMessage > 0) {
+      void api.getHistory(true, undefined, targetMessage).then(result => {
+        if (!cancelled) { setSelectedReviewMessage(result.messages[0] || null); if(!result.messages.length) showToast('This message has already been reviewed.', 'info'); }
+      }).catch(() => { if(!cancelled) showToast('Could not load the message details.', 'error'); });
+    }
+    return () => { cancelled = true; };
+  }, [targetMeeting, targetMessage, showToast]);
+
   const handleConflictAction = async (meetingId: number, action: 'confirm' | 'dismiss') => {
     setConflictBusy(true);
     try {

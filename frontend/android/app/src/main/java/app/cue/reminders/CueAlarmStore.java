@@ -56,6 +56,10 @@ public final class CueAlarmStore {
     public static synchronized void clear(Context c) {
         JSONObject state = read(c); JSONObject rows = records(state);
         for (java.util.Iterator<String> it = rows.keys(); it.hasNext();) cancel(c, Integer.parseInt(it.next()));
+        for(String key:CueDiscoveryActions.store(c).getAll().keySet()) if(key.startsWith(state.optInt("owner")+":")) {
+            int noticeId=Integer.parseInt(key.substring(key.indexOf(':')+1));
+            c.getSystemService(android.app.NotificationManager.class).cancel(CueDiscoveryActions.notice(noticeId));
+        }
         save(c, new JSONObject());
         c.stopService(new Intent(c, CueAlarmService.class));
         c.getSystemService(android.app.NotificationManager.class).cancel(CueAlarmService.NOTICE);
@@ -132,7 +136,7 @@ public final class CueAlarmStore {
         boolean snooze="snooze".equals(kind)||"auto_snooze".equals(kind);
         JSONObject state=read(c), row=records(state).optJSONObject(String.valueOf(id));
         if (row==null || row.optLong("at")!=expected || !"ringing".equals(row.optString("state"))) return;
-        long target=snooze ? System.currentTimeMillis()+Math.max(1, Math.min(30,row.optInt("snooze",5)))*60_000L : expected;
+        long target=snooze ? System.currentTimeMillis()+Math.max(1, Math.min(1440,row.optInt("snooze",5)))*60_000L : expected;
         JSONArray queue=actions(state);
         queue.put(new JSONObject().put("uuid",UUID.randomUUID().toString()).put("alarm_id",id)
             .put("expected_at",expected).put("action",kind).put("target_at",target));

@@ -95,7 +95,7 @@ export async function requestFullScreenNativeAlarms() {
 
 async function prepareChannels() {
   if (Capacitor.getPlatform() !== 'android') return;
-  for (const [sound, label] of [['morning', 'Morning chimes'], ['crystal', 'Crystal bells'], ['cue', 'Cue classic'], ['soft', 'Soft bells'], ['urgent', 'Urgent signal'], ['silent', 'Silent alarms']] as const) {
+  for (const [sound, label] of [['morning', 'Morning chimes'], ['crystal', 'Crystal bells'], ['cue', 'Cue classic'], ['soft', 'Soft bells'], ['urgent', 'Urgent signal'], ['radar','Radar'], ['siren','Siren'], ['pulse','Rapid pulse'], ['silent', 'Silent alarms']] as const) {
     await LocalNotifications.createChannel({ id: channelId(sound), name: label, description: 'Cue meeting alarms', importance: 5, visibility: 1, sound: soundName(sound), vibration: true });
   }
 }
@@ -141,17 +141,21 @@ async function performAlarmSync() {
     await CueDeviceAlarms.sync({ owner, alarms: alarms.map(({ alarm, at }) => ({
       id: alarm.id, at: at.getTime(), title: alarm.title, meeting: alarm.meeting_id, retries: alarm.automatic_snooze_count || 0, status: alarm.alarm_status,
       body: [alarm.starts_at_display, alarm.location].filter(Boolean).join(' · '),
-      sound, snooze: prefs.snooze_minutes || 5, repeat: prefs.repeat_chime !== false,
+      sound: (alarm.alarm_options?.sound_enabled ?? prefs.sound_enabled) ? (alarm.alarm_options?.alarm_sound || prefs.alarm_sound || 'morning') : 'silent',
+      snooze: alarm.alarm_options?.snooze_minutes ?? prefs.snooze_minutes ?? 5,
+      repeat: alarm.alarm_options?.repeat_chime ?? prefs.repeat_chime ?? true,
+      immersive: alarm.alarm_options?.immersive_alarm ?? prefs.immersive_alarm ?? true,
     })) });
     window.dispatchEvent(new Event('cue:device-alarms-synced'));
     if (nativePushToken) await api.syncNativeDevice(nativePushToken, Object.fromEntries(alarms.map(({ alarm }) => [String(alarm.id), alarm.remind_at])));
     return;
   }
+  const soundFor = (alarm: typeof alarms[number]['alarm']) => (alarm.alarm_options?.sound_enabled ?? prefs.sound_enabled) ? (alarm.alarm_options?.alarm_sound || prefs.alarm_sound || 'morning') : 'silent';
   const wanted = new Map(alarms.map(({ alarm, at }) => [alarm.id, { alarm, at }]));
   const pending = (await LocalNotifications.getPending()).notifications.filter((item) => item.extra?.cueAlarmId);
   const stale = pending.filter((item) => {
     const target = wanted.get(item.id);
-    return !target || new Date(item.schedule?.at || 0).getTime() !== target.at.getTime() || item.extra?.sound !== sound;
+    return !target || new Date(item.schedule?.at || 0).getTime() !== target.at.getTime() || item.extra?.sound !== soundFor(target.alarm);
   });
   if (stale.length) await LocalNotifications.cancel({ notifications: stale.map(({ id }) => ({ id })) });
   const retained = new Set(pending.filter((item) => !stale.some((old) => old.id === item.id)).map((item) => item.id));
@@ -161,14 +165,14 @@ async function performAlarmSync() {
     body: `${[alarm.starts_at_display, alarm.location].filter(Boolean).join(' · ')}. Tap to snooze or dismiss.`,
     schedule: { at, allowWhileIdle: status.exact },
     isExactNotification: status.exact,
-    sound: prefs.sound_enabled ? soundName(sound) : undefined,
-    channelId: channelId(sound),
+    sound: soundFor(alarm) === 'silent' ? undefined : soundName(soundFor(alarm)),
+    channelId: channelId(soundFor(alarm)),
     actionTypeId: 'cue-alarm',
     interruptionLevel: 'timeSensitive',
     foreground: false,
     ongoing: true,
     autoCancel: false,
-    extra: { cueAlarmId: alarm.id, sound },
+    extra: { cueAlarmId: alarm.id, cueMeetingId: alarm.meeting_id, sound: soundFor(alarm) },
   }));
   if (notifications.length) await LocalNotifications.schedule({ notifications });
   if (nativePushToken) {
@@ -220,6 +224,11 @@ export async function startNativeAlarmSync(owner?: number) {
   const pushed = await PushNotifications.addListener('pushNotificationActionPerformed', async ({ actionId, notification }) => {
     const data = notification.data || {};
     const meetingId = Number(data.cue_meeting_id);
+    if (['approve','dismiss-update'].includes(actionId) && Number(data.cue_notification_id) > 0) {
+      try { await api.applyDiscoveryAction(Number(data.cue_notification_id), actionId === 'approve' ? 'approve' : 'dismiss'); safeSync(); }
+      catch (error) { console.warn('Notification action was not saved:', error); }
+      return;
+    }
     if (actionId === 'approve' && Number.isSafeInteger(meetingId) && meetingId > 0) {
       try {
         await api.confirmMeeting(meetingId);
@@ -238,10 +247,10 @@ export async function startNativeAlarmSync(owner?: number) {
   if (launchUrl?.url) void openNativeUrl(launchUrl.url);
   await LocalNotifications.registerActionTypes({ types: [
     { id: 'cue-alarm', actions: [
-      { id: 'snooze', title: 'Snooze' }, { id: 'dismiss', title: 'Dismiss', destructive: true },
+      { id: 'snooze', title: 'Snooze' }, { id: 'dismiss', title: 'Dismiss', destructive: true }, { id: 'details', title: 'Details', foreground: true },
     ] },
     { id: 'cue-meeting', actions: [
-      { id: 'approve', title: 'Approve & set alarm' }, { id: 'review', title: 'Review' },
+      { id: 'approve', title: 'Approve & set alarm' }, { id: 'review', title: 'Review', foreground: true }, {id:'dismiss-update', title:'Dismiss',destructive:true},
     ] },
     { id: 'cue-open', actions: [{ id: 'open', title: 'Open Cue' }] },
   ] });
@@ -250,12 +259,11 @@ export async function startNativeAlarmSync(owner?: number) {
     if (!Number.isSafeInteger(alarmId) || alarmId <= 0) return;
     try {
       if (actionId === 'snooze') {
-        const prefs = await api.getRules();
-        await api.snoozeAlarm(alarmId, prefs.snooze_minutes || 5);
+        await api.snoozeAlarm(alarmId);
       } else if (actionId === 'dismiss') {
         await api.dismissAlarm(alarmId);
       } else {
-        window.history.pushState({}, '', '/schedule');
+        window.history.pushState({}, '', `/schedule?meeting=${notification.extra?.cueMeetingId || ''}`);
         window.dispatchEvent(new PopStateEvent('popstate'));
       }
       await LocalNotifications.removeDeliveredNotifications({ notifications: [notification] });

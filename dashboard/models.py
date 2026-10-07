@@ -58,6 +58,7 @@ class UserPreference(models.Model):
         default="forwarded, out of office, auto-reply"
     )
     sound_enabled = models.BooleanField(default=True)
+    notification_sound = models.CharField(max_length=12, default='cue')
     alarm_sound = models.CharField(max_length=12, default='morning')
     snooze_minutes = models.PositiveSmallIntegerField(default=5)
     repeat_chime = models.BooleanField(default=True)
@@ -70,7 +71,7 @@ class UserPreference(models.Model):
         constraints = [
             models.CheckConstraint(condition=models.Q(reminder_minutes_before__gte=0), name='pref_reminder_minutes_nonnegative'),
             models.CheckConstraint(condition=models.Q(snooze_minutes__gte=1) & models.Q(snooze_minutes__lte=1440), name='pref_snooze_minutes_range'),
-            models.CheckConstraint(condition=models.Q(alarm_sound__in=['morning', 'crystal', 'cue', 'soft', 'urgent']), name='pref_alarm_sound_valid'),
+            models.CheckConstraint(condition=models.Q(alarm_sound__in=['morning', 'crystal', 'cue', 'soft', 'urgent', 'radar', 'siren', 'pulse']), name='pref_alarm_sound_valid'),
             models.CheckConstraint(condition=models.Q(default_reminder_tier__in=['standard', 'intensive', 'gentle', 'custom']), name='pref_reminder_tier_valid'),
         ]
 
@@ -342,6 +343,7 @@ class Message(models.Model):
 
 
 class Meeting(models.Model):
+    alarm_options = models.JSONField(default=dict, blank=True)
     """Extracted meetings from messages."""
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='meetings', db_column='user_id')
     title = models.CharField(max_length=500)
@@ -364,6 +366,7 @@ class Meeting(models.Model):
     original_starts_at = models.DateTimeField(blank=True, null=True)
     original_location = models.CharField(max_length=300, blank=True, null=True)
     reminder_tier = models.CharField(max_length=20, default='standard', blank=True)
+    reminder_lead_minutes = models.PositiveIntegerField(null=True, blank=True)
     custom_advance_interval = models.CharField(max_length=20, blank=True, null=True)
     custom_same_day_interval = models.CharField(max_length=20, blank=True, null=True)
     match_status = models.CharField(max_length=24, default='unique', blank=True)
@@ -610,7 +613,7 @@ class MeetingEvidence(models.Model):
         ]
 
 
-def compute_reminder_schedule(starts_at_dt, tier='standard', custom_advance=None, custom_same_day=None):
+def compute_reminder_schedule(starts_at_dt, tier='standard', custom_advance=None, custom_same_day=None, *, now=None):
     """
     Compute list of future reminder timestamps (datetime) leading up to an event.
     Hardcoded rule: Always includes a fixed 30-minute reminder.
@@ -618,7 +621,8 @@ def compute_reminder_schedule(starts_at_dt, tier='standard', custom_advance=None
     if not starts_at_dt:
         return []
 
-    now = datetime.now()
+    now = _to_naive_dt(now) if now is not None else _to_naive_dt(timezone.now())
+    starts_at_dt = _to_naive_dt(starts_at_dt)
     schedule = set()
 
     # 1. Mandatory hardcoded 30-minute reminder
@@ -645,6 +649,8 @@ def compute_reminder_schedule(starts_at_dt, tier='standard', custom_advance=None
                 schedule.add(t)
 
     elif tier_norm == 'custom':
+        custom_advance = custom_advance or 'weekly'
+        custom_same_day = custom_same_day or '2_hours'
         total_days = max(0, (starts_at_dt - now).days)
         step_days = 1
         if custom_advance == '2_days':
@@ -760,9 +766,12 @@ class Alarm(models.Model):
 class MeetingNotification(models.Model):
     """A durable notification queued when Cue detects or auto-schedules an event."""
     meeting = models.OneToOneField(
-        Meeting, on_delete=models.CASCADE, related_name='discovery_notification'
+        Meeting, on_delete=models.CASCADE, related_name='discovery_notification', null=True, blank=True
     )
+    message = models.OneToOneField(Message, on_delete=models.CASCADE, null=True, blank=True, related_name='review_notification')
+    native_delivered = models.JSONField(default=list, blank=True)
     kind = models.CharField(max_length=20, choices=(
+        ('needs_review', 'Needs review'),
         ('detected', 'Detected'),
         ('alarm_set', 'Alarm set'),
     ))

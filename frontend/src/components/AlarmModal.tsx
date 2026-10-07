@@ -15,6 +15,7 @@ interface AlarmModalProps {
 export const AlarmModal: React.FC<AlarmModalProps> = ({ alarm, options, onDismiss, onSnooze }) => {
   const [showDetails, setShowDetails] = useState(false);
   const [showSnoozeChoices, setShowSnoozeChoices] = useState(false);
+  const [customSnooze, setCustomSnooze] = useState(1);
   const dismissRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -78,7 +79,7 @@ export const AlarmModal: React.FC<AlarmModalProps> = ({ alarm, options, onDismis
             </div>}
             <button ref={dismissRef} type="button" onClick={onDismiss} aria-label={alarm.is_preview ? "Close preview" : "Dismiss alarm"} title="Dismiss" className={`flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-teal-300 px-5 text-sm font-black text-slate-950 shadow-lg shadow-teal-950/30 transition hover:bg-teal-200 ${alarm.is_preview ? 'sm:col-span-2' : ''}`}><Check className="h-5 w-5" /></button>
           </div>
-          {showSnoozeChoices && !alarm.is_preview && <div className="mx-auto mt-3 flex max-w-md flex-wrap justify-center gap-2" aria-label="Snooze choices">{([5, 10, 15, 30] as const).filter((minutes) => minutes !== defaultSnooze).map((minutes) => <button key={minutes} type="button" onClick={() => onSnooze(minutes)} className="rounded-full bg-white/10 px-4 py-2 text-xs font-bold text-slate-100 hover:bg-white/20">{minutes} minutes</button>)}</div>}
+          {showSnoozeChoices && !alarm.is_preview && <div className="mx-auto mt-3 flex max-w-md flex-wrap justify-center gap-2" aria-label="Snooze choices">{([1, 5, 10, 15, 30] as const).filter((minutes) => minutes !== defaultSnooze).map((minutes) => <button key={minutes} type="button" onClick={() => onSnooze(minutes)} className="rounded-full bg-white/10 px-4 py-2 text-xs font-bold text-slate-100 hover:bg-white/20">{minutes} minutes</button>)}<label className="text-xs text-slate-100">Custom minutes<input aria-label="Custom snooze minutes" type="number" min="1" max="1440" step="1" value={customSnooze} onChange={event => setCustomSnooze(Number(event.target.value))} className="ml-2 w-20 rounded-lg bg-white/10 p-2" /></label><button type="button" disabled={!Number.isInteger(customSnooze) || customSnooze < 1 || customSnooze > 1440} onClick={() => onSnooze(customSnooze)} className="rounded-lg bg-teal-300 px-3 py-2 text-xs font-bold text-slate-950 disabled:opacity-40">Snooze</button></div>}
           <button type="button" aria-expanded={showDetails} onClick={() => setShowDetails((value) => !value)} className="mt-5 rounded-xl px-4 py-3 text-sm font-bold text-teal-200">Details</button>
           {linkUrl && <a href={linkUrl} target="_blank" rel="noreferrer" className="mt-6 inline-flex items-center justify-center gap-2 text-sm font-semibold text-teal-200 underline-offset-4 hover:underline"><ExternalLink className="h-4 w-4" />Join call</a>}
           {!alarm.is_preview && <p className="mt-7 text-xs leading-5 text-slate-400">Rings for up to one minute. Unanswered alarms snooze automatically twice while connected.</p>}

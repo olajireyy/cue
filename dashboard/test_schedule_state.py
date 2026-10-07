@@ -25,10 +25,10 @@ class ScheduleStateTests(TestCase):
         self.assertEqual(response['count'], 1)
         self.assertEqual(self.client.get('/api/upcoming/?section=completed').json()['count'], 55)
 
-    def test_snooze_is_active_after_event_and_latest_alarm_wins(self):
+    def test_snooze_is_active_after_event_until_acknowledged(self):
         m = self.meeting(hours=-3, snoozed_at=self.now)
         self.assertEqual(self.client.get('/api/upcoming/?section=active').json()['meetings'][0]['alarm_status'], 'snoozed')
-        Alarm.objects.create(meeting=m, remind_at=self.now, triggered=True, acknowledged_at=self.now)
+        m.alarms.update(triggered=True, acknowledged_at=self.now)
         self.assertEqual(self.client.get('/api/upcoming/?section=active').json()['count'], 0)
         item = self.client.get('/api/upcoming/?section=completed').json()['meetings'][0]
         self.assertEqual(item['alarm_status'], 'dismissed')

@@ -16,7 +16,9 @@ import {
   Sparkles,
   Sliders,
 } from 'lucide-react';
-import { Meeting } from '../types';
+import { AlarmOverridesEditor } from './AlarmOverridesEditor';
+import { stopSoundPreview } from '../services/sounds';
+import { Meeting, AlarmOverrides } from '../types';
 
 interface EditMeetingModalProps {
   meeting: Meeting | null;
@@ -26,6 +28,7 @@ interface EditMeetingModalProps {
     title: string;
     starts_at: string;
     location: string;
+    alarm_options?: AlarmOverrides;
     reminder_minutes?: number;
     reminder_tier?: string;
     custom_advance_interval?: string;
@@ -41,6 +44,9 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
   onClose,
   onSave,
 }) => {
+  const [alarmOverrides, setAlarmOverrides] = useState<AlarmOverrides>({});
+  useEffect(() => stopSoundPreview, []);
+  const [leadMinutes, setLeadMinutes] = useState(15);
   const [title, setTitle] = useState('');
   const [startsAt, setStartsAt] = useState('');
   const [location, setLocation] = useState('');
@@ -58,6 +64,8 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
 
   useEffect(() => {
     if (meeting) {
+      setAlarmOverrides(meeting.alarm_options || {});
+      setLeadMinutes(meeting.reminder_minutes ?? 15);
       setTitle(meeting.title || '');
       setLocation(meeting.location || '');
       setReminderTier((meeting.reminder_tier as ReminderTier) || 'standard');
@@ -89,9 +97,11 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
       const nowMs = Date.now();
       const list: { label: string; dateStr: string; isFixed?: boolean }[] = [];
 
+      const seen = new Set<number>();
       const addPoint = (msBefore: number, label: string, isFixed = false) => {
         const notifyMs = targetTime - msBefore;
-        if (notifyMs > nowMs) {
+        if (notifyMs > nowMs && !seen.has(notifyMs)) {
+          seen.add(notifyMs);
           const d = new Date(notifyMs);
           list.push({
             label,
@@ -128,13 +138,8 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
           cur += dayStep;
         }
 
-        if (customSameDay === '1_hour') {
-          addPoint(3600000, '1 hour before');
-        } else if (customSameDay === '2_hours') {
-          addPoint(2 * 3600000, '2 hours before');
-        } else if (customSameDay === '5_hours') {
-          addPoint(5 * 3600000, '5 hours before');
-        }
+        const hours = customSameDay === '1_hour' ? [1,2,3,4,5,6,7,8,9,10,11] : customSameDay === '2_hours' ? [2,4,6,8,10] : customSameDay === '5_hours' ? [5,10] : [];
+        hours.forEach(h => addPoint(h * 3600000, `${h} hour${h > 1 ? 's' : ''} before`));
       } else {
         // Standard (default)
         addPoint(7 * 24 * 3600000, '7 days before');
@@ -144,13 +149,14 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
       }
 
       // Hardcoded Mandatory 30-min alert
-      addPoint(30 * 60000, '30 mins before (Final Alert)', true);
+      addPoint(30 * 60000, '30 mins before', true);
 
+      addPoint(targetTime - leadMinutes * 60000 > nowMs ? leadMinutes * 60000 : 0, 'Alarm lead time');
       return list.sort((a, b) => new Date(a.dateStr).getTime() - new Date(b.dateStr).getTime());
     } catch {
       return [];
     }
-  }, [startsAt, reminderTier, customAdvance, customSameDay]);
+  }, [startsAt, reminderTier, customAdvance, customSameDay, leadMinutes]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -179,7 +185,8 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
     }
 
     const selectedTime = new Date(startsAt).getTime();
-    if (selectedTime < Date.now() - 60000) {
+    const sameTime = Math.abs(selectedTime - new Date(meeting.starts_at).getTime()) < 60000;
+    if (!sameTime && selectedTime < Date.now() - 60000) {
       setErrorMsg('Cannot schedule a meeting or set reminders for a past time.');
       return;
     }
@@ -188,7 +195,9 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
     try {
       await onSave(meeting.id, {
         title: title.trim(),
-        starts_at: new Date(startsAt).toISOString(),
+        starts_at: sameTime ? meeting.starts_at : new Date(startsAt).toISOString(),
+        alarm_options: alarmOverrides,
+        reminder_minutes: leadMinutes !== (meeting.reminder_minutes ?? 15) ? leadMinutes : undefined,
         location: location.trim(),
         reminder_tier: reminderTier,
         custom_advance_interval: reminderTier === 'custom' ? customAdvance : undefined,
@@ -272,7 +281,7 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
                 <input
                   type="datetime-local"
                   value={startsAt}
-                  min={minNowIso}
+                  min={meeting && new Date(meeting.starts_at).getTime() < Date.now() ? undefined : minNowIso}
                   onChange={(e) => {
                     setStartsAt(e.target.value);
                     setErrorMsg('');
@@ -475,6 +484,9 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
                 </div>
               )}
             </div>
+
+            <label className="block text-sm font-semibold">Remind before event (minutes)<input type="number" min="0" max="525600" step="1" value={leadMinutes} onChange={event => setLeadMinutes(Number(event.target.value))} className="mt-1 w-full rounded-xl border border-slate-200 p-2" /></label>
+            <AlarmOverridesEditor value={alarmOverrides} onChange={setAlarmOverrides} />
 
             {/* Buttons */}
             <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">

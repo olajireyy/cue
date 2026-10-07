@@ -1,3 +1,5 @@
+export type SoundName = 'morning' | 'crystal' | 'cue' | 'soft' | 'urgent' | 'radar' | 'siren' | 'pulse';
+export type AlarmOverrides = Partial<Pick<UserPreferences, 'sound_enabled' | 'alarm_sound' | 'notification_sound' | 'snooze_minutes' | 'repeat_chime' | 'immersive_alarm'>>;
 export type AlarmStatus = 'scheduled' | 'ringing' | 'snoozed' | 'dismissed' | 'missed' | 'inactive';
 export interface KeywordTheme {
   bg: string;
@@ -7,6 +9,8 @@ export interface KeywordTheme {
 }
 
 export interface Meeting {
+  alarm_options?: AlarmOverrides;
+  effective_alarm_options?: AlarmOverrides;
   is_completed?: boolean;
   remind_at_display?: string;
   id: number;
@@ -116,6 +120,8 @@ export interface Message {
 }
 
 export interface Alarm {
+  alarm_options?: AlarmOverrides;
+  effective_alarm_options?: AlarmOverrides;
   alarm_status?: AlarmStatus;
   automatic_snooze_count?: number;
   meeting_status?: 'pending' | 'confirmed' | 'dismissed';
@@ -136,6 +142,8 @@ export interface Alarm {
 }
 
 export interface DueAlarm {
+  alarm_options?: AlarmOverrides;
+  effective_alarm_options?: AlarmOverrides;
   remind_at_utc?: string;
   automatic_snooze_count?: number;
   alarm_id: number;
@@ -185,8 +193,9 @@ export interface UserPreferences {
   default_custom_same_day?: string;
   auto_alarm: boolean;
   sound_enabled: boolean;
-  alarm_sound?: 'morning' | 'crystal' | 'cue' | 'soft' | 'urgent';
-  snooze_minutes?: 5 | 10 | 15 | 30;
+  alarm_sound?: SoundName;
+  notification_sound?: SoundName;
+  snooze_minutes?: number;
   repeat_chime?: boolean;
   immersive_alarm?: boolean;
 }

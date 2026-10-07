@@ -9,7 +9,7 @@ Open `private-docs/current/` from the repository root.
 | Local location | Contents and status |
 | --- | --- |
 | `current/reports/` | Four corrected course reports and `Corrected_Course_Reports_Updated_2026-10-05.zip`; report contents last revised 5 October 2026 |
-| `current/documentation/` | Current private maintenance manual and notification setup guide, with editable Markdown sources; reviewed 6 October 2026 |
+| `current/documentation/` | Current private maintenance manual and notification setup guide, with editable Markdown sources; reviewed 7 October 2026 |
 | `current/evidence/` | Evidence checklist, blank register, and dated update notes; pending evidence is not a passed test |
 | `current/FILE_REGISTER.json` | Local file hashes and sizes for checking the current package |
 | `history/2026-10-06/` | Previous reports, private development history, source records, document scripts, previews and QA, preserved with a move manifest |

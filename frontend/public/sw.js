@@ -15,13 +15,14 @@ self.addEventListener('push', (event) => {
   ] : payload.meeting_id && payload.notification_type === 'detected' ? [
     { action: 'approve', title: 'Approve & set alarm' },
     { action: 'review', title: 'Review' },
-  ] : [{ action: 'open', title: 'Open Cue' }];
+    { action: 'dismiss-update', title: 'Dismiss' },
+  ] : payload.notification_type === 'needs_review' ? [{action:'review',title:'Review'}, {action:'dismiss-update',title:'Dismiss'}] : [{ action: 'open', title: 'Open Cue' }];
   event.waitUntil(self.registration.showNotification(payload.title || 'Cue reminder', {
     body: payload.body || 'A reminder is due.',
     icon: '/icon-192.png',
     badge: '/icon-192.png',
     tag: payload.tag || 'cue-reminder',
-    renotify: true,
+    renotify: isAlarm,
     requireInteraction: isAlarm,
     silent: false,
     timestamp: Date.now(),
@@ -29,6 +30,7 @@ self.addEventListener('push', (event) => {
     data: {
       url: payload.url || '/schedule',
       alarmId: payload.alarm_id,
+      notificationId: payload.notification_id,
       meetingId: payload.meeting_id,
       snoozeMinutes: payload.snooze_minutes || 5,
       notificationType: payload.notification_type,
@@ -58,26 +60,18 @@ self.addEventListener('notificationclick', (event) => {
     }));
     return;
   }
-  if (event.action === 'approve' && data.meetingId) {
+  if (['approve','dismiss-update'].includes(event.action) && data.notificationId) {
     event.waitUntil((async () => {
-      const response = await fetch(`/api/inbox/confirm/${data.meetingId}/`, {
-        method: 'POST', credentials: 'include',
-        headers: { 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/json' },
-        body: '{}',
-      });
-      if (response.ok) {
-        await self.registration.showNotification(`Alarm set${data.eventTitle ? ` · ${data.eventTitle}` : ''}`, {
-          body: 'The meeting was approved and its reminder is ready.',
-          icon: '/icon-192.png', badge: '/icon-192.png',
-          tag: `cue-meeting-approved-${data.meetingId}`,
-          data: { url: `/schedule?meeting=${data.meetingId}` },
-          actions: [{ action: 'open', title: 'View schedule' }],
-        });
-      } else {
-        await self.registration.showNotification('Open Cue to finish', {
-          body: 'Cue could not approve this meeting from the notification.',
-          icon: '/icon-192.png', data: { url: data.url || '/inbox' },
-        });
+      try {
+        const configResponse=await fetch('/api/push/config/',{credentials:'include'});
+        if(!configResponse.ok) throw new Error('Session unavailable');
+        const config=await configResponse.json();
+        const response=await fetch('/api/native/discovery-action/',{method:'POST',credentials:'include',
+          headers:{'Content-Type':'application/json','X-CSRFToken':config.csrf_token},
+          body:JSON.stringify({notification_id:data.notificationId,action:event.action==='approve'?'approve':'dismiss'})});
+        if(!response.ok) throw new Error('Action failed');
+      } catch {
+        await self.registration.showNotification('Action not saved', {body:'Check your connection and open Cue to retry.',icon:'/icon-192.png',data:{url:data.url || '/inbox'}});
       }
     })());
     return;

@@ -126,8 +126,8 @@ export const api = {
   },
 
   // Inbox
-  async getInbox(before?: number): Promise<{ meetings: Meeting[]; count: number; has_more: boolean }> {
-    return request(before ? `/api/inbox/?before=${before}` : '/api/inbox/');
+  async getInbox(before?: number, meetingId?: number): Promise<{ meetings: Meeting[]; count: number; has_more: boolean }> {
+    return request(meetingId ? `/api/inbox/?meeting_id=${meetingId}` : before ? `/api/inbox/?before=${before}` : '/api/inbox/');
   },
   async confirmMeeting(meetingId: number, location?: string): Promise<{ status: string; message: string; meeting_id: number }> {
     return request<{ status: string; message: string; meeting_id: number }>(`/api/inbox/confirm/${meetingId}/`, {
@@ -183,6 +183,7 @@ export const api = {
     title?: string;
     starts_at?: string;
     location?: string;
+    alarm_options?: import('../types').AlarmOverrides;
     reminder_minutes?: number;
     reminder_tier?: string;
     custom_advance_interval?: string;
@@ -206,13 +207,17 @@ export const api = {
   async toggleAlarm(alarmId: number): Promise<{ success: boolean; alarm_id: number; triggered: boolean; message: string }> {
     return request(`/api/alarms/toggle/${alarmId}/`, { method: 'POST' });
   },
-  async getDueAlarms(): Promise<{ due_alarms: DueAlarm[]; sound_enabled?: boolean; alarm_sound?: 'morning' | 'crystal' | 'cue' | 'soft' | 'urgent'; snooze_minutes?: 5 | 10 | 15 | 30; repeat_chime?: boolean; immersive_alarm?: boolean }> {
+  async applyDiscoveryAction(notificationId: number, action: 'approve' | 'dismiss') {
+    if (!pushCsrfToken) await api.getPushConfig();
+    return request('/api/native/discovery-action/', {method:'POST', headers:{'X-CSRFToken':pushCsrfToken}, body:JSON.stringify({notification_id:notificationId,action})});
+  },
+  async getDueAlarms(): Promise<{ due_alarms: DueAlarm[]; sound_enabled?: boolean; alarm_sound?: import('../types').SoundName; snooze_minutes?: number; repeat_chime?: boolean; immersive_alarm?: boolean }> {
     return request('/api/alarms/due/');
   },
   async dismissAlarm(alarmId: number): Promise<{ success: boolean; alarm_id: number }> {
     return request(`/api/alarms/dismiss/${alarmId}/`, { method: 'POST' });
   },
-  async snoozeAlarm(alarmId: number, minutes = 5): Promise<{ success: boolean; alarm_id: number; snoozed_to: string }> {
+  async snoozeAlarm(alarmId: number, minutes?: number): Promise<{ success: boolean; alarm_id: number; snoozed_to: string }> {
     return request(`/api/alarms/snooze/${alarmId}/`, {
       method: 'POST',
       body: JSON.stringify({ minutes }),
@@ -260,7 +265,7 @@ export const api = {
   },
 
   // History
-  async getHistory(reviewOnly = false, before?: number): Promise<{ messages: Message[]; count: number; has_more: boolean }> {
+  async getHistory(reviewOnly = false, before?: number, messageId?: number): Promise<{ messages: Message[]; count: number; has_more: boolean }> {
     const params = new URLSearchParams();
     if (reviewOnly) params.set('filter', 'review');
     if (before) params.set('before', String(before));

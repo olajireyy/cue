@@ -30,13 +30,14 @@ public final class CueAlarmSync {
                 }
             }
             JSONObject response=exchange(origin+"/api/native/alarm-state/",cookies,csrf,null);
+            CueDiscoveryActions.reconcile(c,response);
             synchronized(CueAlarmStore.class) {
                 if(response.optInt("owner")!=owner || CueAlarmStore.read(c).optInt("owner")!=owner) return;
                 if(CueAlarmStore.pendingActions(c).length()==0) CueAlarmStore.sync(c,response.getJSONArray("alarms"));
             }
         } catch(Exception e) { android.util.Log.d("CueAlarm","Sync deferred until connection/session is available"); }
     }
-    private static JSONObject exchange(String url,String cookies,String csrf,JSONObject body) throws Exception {
+    static JSONObject exchange(String url,String cookies,String csrf,JSONObject body) throws Exception {
         HttpURLConnection connection=(HttpURLConnection)new URL(url).openConnection();
         connection.setConnectTimeout(4000); connection.setReadTimeout(4000); connection.setInstanceFollowRedirects(false);
         connection.setRequestProperty("Cookie",cookies); connection.setRequestProperty("Accept","application/json");

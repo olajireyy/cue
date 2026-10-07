@@ -18,6 +18,9 @@
 		A10000000000000000000001 /* cue_cue.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* cue_cue.wav */; };
 		A10000000000000000000002 /* cue_soft.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* cue_soft.wav */; };
 		A10000000000000000000003 /* cue_urgent.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* cue_urgent.wav */; };
+		A10000000000000000000009 /* cue_pulse.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000009 /* cue_pulse.wav */; };
+		A10000000000000000000008 /* cue_siren.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000008 /* cue_siren.wav */; };
+		A10000000000000000000007 /* cue_radar.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000007 /* cue_radar.wav */; };
 		A10000000000000000000004 /* cue_silent.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* cue_silent.wav */; };
 		A10000000000000000000005 /* cue_morning.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* cue_morning.wav */; };
 		A10000000000000000000006 /* cue_crystal.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000006 /* cue_crystal.wav */; };
@@ -37,6 +40,9 @@
 		A20000000000000000000001 /* cue_cue.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = cue_cue.wav; sourceTree = "<group>"; };
 		A20000000000000000000002 /* cue_soft.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = cue_soft.wav; sourceTree = "<group>"; };
 		A20000000000000000000003 /* cue_urgent.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = cue_urgent.wav; sourceTree = "<group>"; };
+		A20000000000000000000009 /* cue_pulse.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = cue_pulse.wav; sourceTree = "<group>"; };
+		A20000000000000000000008 /* cue_siren.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = cue_siren.wav; sourceTree = "<group>"; };
+		A20000000000000000000007 /* cue_radar.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = cue_radar.wav; sourceTree = "<group>"; };
 		A20000000000000000000004 /* cue_silent.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = cue_silent.wav; sourceTree = "<group>"; };
 		A20000000000000000000005 /* cue_morning.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = cue_morning.wav; sourceTree = "<group>"; };
 		A20000000000000000000006 /* cue_crystal.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = cue_crystal.wav; sourceTree = "<group>"; };
@@ -88,6 +94,9 @@
 				A20000000000000000000001 /* cue_cue.wav */,
 				A20000000000000000000002 /* cue_soft.wav */,
 				A20000000000000000000003 /* cue_urgent.wav */,
+		A20000000000000000000009 /* cue_pulse.wav */,
+		A20000000000000000000008 /* cue_siren.wav */,
+		A20000000000000000000007 /* cue_radar.wav */,
 				A20000000000000000000004 /* cue_silent.wav */,
 				A20000000000000000000005 /* cue_morning.wav */,
 				A20000000000000000000006 /* cue_crystal.wav */,
@@ -169,6 +178,9 @@
 				A10000000000000000000001 /* cue_cue.wav in Resources */,
 				A10000000000000000000002 /* cue_soft.wav in Resources */,
 				A10000000000000000000003 /* cue_urgent.wav in Resources */,
+		A10000000000000000000009 /* cue_pulse.wav in Resources */,
+		A10000000000000000000008 /* cue_siren.wav in Resources */,
+		A10000000000000000000007 /* cue_radar.wav in Resources */,
 				A10000000000000000000004 /* cue_silent.wav in Resources */,
 				A10000000000000000000005 /* cue_morning.wav in Resources */,
 				A10000000000000000000006 /* cue_crystal.wav in Resources */,

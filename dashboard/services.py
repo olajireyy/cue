@@ -12,7 +12,7 @@ from django.utils import timezone
 from cue.extractor import extract_meetings, should_scan
 from cue.extractor.meeting_parser import explain_review
 from cue.extractor.preferences import UserPreferences
-from dashboard.models import Alarm, Meeting, MeetingEvidence, MeetingNotification, Message, UserPreference, _to_aware_dt, _to_naive_dt
+from dashboard.models import Alarm, Meeting, MeetingEvidence, MeetingNotification, Message, UserPreference, compute_reminder_schedule, _to_aware_dt, _to_naive_dt
 
 
 UPDATE_WORDS = re.compile(r'\b(rescheduled?|postponed?|moved?|changed?|updated?|new\s+time|instead)\b', re.I)
@@ -228,21 +228,30 @@ def ingestion_key(user_id, source, external_id):
     return hashlib.sha256(identity.encode('utf-8')).hexdigest()
 
 
+@transaction.atomic
 def schedule_reminder(meeting, lead_minutes, *, replace=False, now=None):
-    """One lead-time reminder; preserve acknowledged alarms on repeated confirms."""
-    now = now or local_now()
+    """Persist the tier cadence plus the final lead-time alarm, without replaying history."""
+    Meeting.objects.select_for_update().get(pk=meeting.pk)
+    now = _to_naive_dt(now) if now is not None else local_now()
     if replace:
-        meeting.alarms.all().delete()
+        # Retain action history and a user's current snooze/ringing alarm.
+        meeting.alarms.filter(triggered=False, snoozed_at__isnull=True,
+                             remind_at__gt=_to_aware_dt(now)).delete()
+    elif meeting.alarms.exists():
+        return meeting.alarms.order_by('remind_at', 'id').first()
     if meeting.status != 'confirmed' or not meeting.starts_at_dt or meeting.starts_at_dt <= now:
         return None
-    lead = max(0, int(lead_minutes))
-    remind_at = meeting.starts_at_dt - timedelta(minutes=lead)
-    # A newly created event within its lead time still needs a future alarm.
-    if remind_at <= now:
-        remind_at = meeting.starts_at_dt
-    existing = meeting.alarms.filter(triggered=0).order_by('id').first()
-    return existing or Alarm.objects.create(meeting=meeting, remind_at=_to_aware_dt(remind_at),
-                                             created_at=_to_aware_dt(now))
+    lead = meeting.reminder_lead_minutes
+    if lead is None:
+        lead = max(0, int(lead_minutes))
+    times = set(compute_reminder_schedule(meeting.starts_at_dt, meeting.reminder_tier,
+                meeting.custom_advance_interval, meeting.custom_same_day_interval, now=now))
+    final = meeting.starts_at_dt - timedelta(minutes=lead)
+    times.add(final if final > now else meeting.starts_at_dt)
+    for at in sorted(times):
+        meeting.alarms.get_or_create(remind_at=_to_aware_dt(at),
+                                    defaults={'created_at': _to_aware_dt(now)})
+    return meeting.alarms.filter(triggered=False).order_by('remind_at', 'id').first()
 
 
 def queue_meeting_notification(meeting):
@@ -393,8 +402,7 @@ def ingest_message(*, user, source, body, sender='', subject='', received_at=Non
             related.match_confidence = confidence
             related.save()
             if related.status == 'confirmed':
-                related.alarms.filter(triggered=0).delete()
-                schedule_reminder(related, pref.reminder_minutes_before, now=now)
+                schedule_reminder(related, pref.reminder_minutes_before, replace=True, now=now)
             meetings.append(related)
             continue
 
@@ -420,6 +428,8 @@ def ingest_message(*, user, source, body, sender='', subject='', received_at=Non
         schedule_reminder(meeting, pref.reminder_minutes_before, now=now)
         queue_meeting_notification(meeting)
         meetings.append(meeting)
+    if not meetings and not message.review_dismissed_at:
+        MeetingNotification.objects.get_or_create(message=message, defaults={'kind': 'needs_review'})
     return IngestionResult(message, meetings)
 
 

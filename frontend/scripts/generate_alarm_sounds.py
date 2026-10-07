@@ -1,4 +1,4 @@
-"""Build the same short Cue chimes for Android and iOS notification resources."""
+"""Generate additional original tones; preserve the existing bundled recordings."""
 import math
 import struct
 import wave
@@ -12,10 +12,9 @@ TARGETS = [
 ]
 RATE = 22050
 PATTERNS = {
-    'cue': [(587.33, 0.0, .35), (880, .22, .35), (1174.66, .44, .55)],
-    'soft': [(523.25, 0.0, .5), (659.25, .28, .65)],
-    'urgent': [(784, 0.0, .3), (784, .4, .3), (1046.5, .8, .45)],
-    'silent': [],
+    'radar': [(1046.5, n*.28, .16) for n in range(8)],
+    'siren': [(700 if n%2==0 else 1200, n*.3, .28) for n in range(8)],
+    'pulse': [(880, n*.18, .1) for n in range(12)],
 }
 
 for name, notes in PATTERNS.items():

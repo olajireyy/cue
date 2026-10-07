@@ -59,9 +59,12 @@ public class CueAlarmService extends Service {
             .setAutoCancel(false)
             .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setOngoing(true).setOnlyAlertOnce(true)
-            .setContentIntent(open(context,row)).setFullScreenIntent(open(context,row),true)
+            .setContentIntent(open(context,row)).setFullScreenIntent(row.optBoolean("immersive",true)?open(context,row):null,true)
             .addAction(0,"Snooze "+row.optInt("snooze",5)+"m",action(context,row,true))
-            .addAction(0,"Dismiss",action(context,row,false)).build();
+            .addAction(0,"Dismiss",action(context,row,false))
+            .addAction(0,"Details",PendingIntent.getActivity(context,row.optInt("id")+200000,
+                new Intent(Intent.ACTION_VIEW,Uri.parse("cue://open/schedule?meeting="+row.optInt("meeting")),context,MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE)).build();
     }
     private void showNext() {
         JSONObject row=CueAlarmStore.ringing(this);

@@ -14,6 +14,8 @@ from pywebpush import WebPushException, webpush
 from py_vapid import VapidException
 from requests.exceptions import RequestException
 
+from dashboard.alarm_options import effective_options
+from dashboard.discovery_notifications import actionable, owner, content
 from dashboard.models import Alarm, MeetingNotification, PushSubscription, UserPreference, _to_aware_dt
 from dashboard.services import local_now
 
@@ -64,10 +66,10 @@ def _payload(alarm):
         'notification_type': 'alarm',
         'title': f'Alarm now · {meeting.title}',
         'body': meeting.starts_at_display + (f' · {meeting.location}' if meeting.location else '') + '. Open to snooze or dismiss.',
-        'url': '/schedule',
+        'url': f'/schedule?meeting={meeting.pk}',
         'tag': f'cue-alarm-{alarm.pk}',
         'minutes_before': minutes,
-        'snooze_minutes': pref.snooze_minutes if pref else 5,
+        'snooze_minutes': effective_options(meeting, pref)['snooze_minutes'],
     })
 
 
@@ -118,7 +120,7 @@ def dispatch_due_pushes(now=None):
     sent = 0
     for alarm in alarms:
         starts_at = alarm.meeting.starts_at_dt
-        if starts_at and starts_at < now - timedelta(minutes=15):
+        if alarm.remind_at_dt < now - timedelta(minutes=15):
             alarm.push_sent_at = timezone.now()
             alarm.save(update_fields=['push_sent_at'])
             continue
@@ -135,17 +137,10 @@ def dispatch_due_pushes(now=None):
 
 
 def _meeting_payload(update):
-    meeting = update.meeting
-    alarm_set = update.kind == 'alarm_set'
-    return json.dumps({
-        'notification_type': update.kind,
-        'meeting_id': meeting.pk,
-        'event_title': meeting.title,
-        'title': f'Alarm set · {meeting.title}' if alarm_set else f'Needs review · {meeting.title}',
-        'body': f'Reminder ready for {meeting.starts_at_display}.' if alarm_set else f'{meeting.starts_at_display}. Review it to set an alarm.',
-        'url': f'/schedule?meeting={meeting.pk}' if alarm_set else f'/inbox?meeting={meeting.pk}',
-        'tag': f'cue-meeting-{meeting.pk}',
-    })
+    title, body, url = content(update)
+    return json.dumps({'title': title, 'body': body, 'notification_type': update.kind,
+                       'meeting_id': update.meeting_id, 'message_id': update.message_id, 'notification_id': update.pk,
+                       'url': url, 'tag': f'cue-update-{update.pk}'})
 
 
 def dispatch_meeting_pushes(now=None):
@@ -157,12 +152,12 @@ def dispatch_meeting_pushes(now=None):
     sent = 0
     for update in updates:
         meeting = update.meeting
-        if meeting.status == 'dismissed' or (meeting.starts_at_dt and meeting.starts_at_dt < now):
+        if not actionable(update, now):
             update.web_sent_at = timezone.now()
             update.save(update_fields=['web_sent_at'])
             continue
         delivered = False
-        for subscription in PushSubscription.objects.filter(user=meeting.user, is_active=True):
+        for subscription in PushSubscription.objects.filter(user=owner(update), is_active=True):
             delivered = send_push(subscription, _meeting_payload(update)) or delivered
         if delivered:
             update.web_sent_at = timezone.now()

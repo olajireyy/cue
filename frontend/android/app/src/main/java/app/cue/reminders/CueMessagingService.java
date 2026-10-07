@@ -49,15 +49,19 @@ public class CueMessagingService extends FirebaseMessagingService {
                         .put("retries",Integer.parseInt(data.getOrDefault("cue_retry_count","0")))
                         .put("title",title).put("body",body).put("sound",data.getOrDefault("sound","morning"))
                         .put("snooze",Integer.parseInt(data.getOrDefault("snooze_minutes","5")))
-                        .put("repeat",!"false".equals(data.get("repeat_chime")));
+                        .put("repeat",!"false".equals(data.get("repeat_chime"))).put("immersive",!"false".equals(data.get("immersive_alarm")));
                     if(CueAlarmStore.receiveRemote(this,owner,row)) CueAlarmReceiver.deliver(this,alarmId,remoteAt);
                     return;
                 }
             } catch (Exception error) { android.util.Log.e("CueAlarm","Remote alarm could not be handled",error); return; }
         }
-        int id = stableId(data.get(alarm ? "cue_alarm_id" : "cue_meeting_id"));
+        int updateId=stableId(data.get("cue_notification_id"));
+        int owner=CueAlarmStore.read(this).optInt("owner");
+        if(!alarm && (!String.valueOf(owner).equals(data.get("cue_user_id")) || !data.containsKey("cue_notification_id"))) return;
+        if(!alarm && CueDiscoveryActions.seen(this,owner,updateId)) return;
+        int id = alarm ? stableId(data.get("cue_alarm_id")) : CueDiscoveryActions.notice(updateId);
         String sound = data.getOrDefault("sound", "cue");
-        String channelId = "cue-native-" + sound + "-v2";
+        String channelId = "cue-" + (alarm ? "alarm-" : "updates-") + sound + "-v3";
         NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         createChannel(manager, channelId, sound, alarm);
 
@@ -68,7 +72,7 @@ public class CueMessagingService extends FirebaseMessagingService {
             .setContentText(body)
             .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(open)
-            .setAutoCancel(true)
+            .setAutoCancel(true).setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(alarm ? NotificationCompat.CATEGORY_ALARM : NotificationCompat.CATEGORY_REMINDER)
@@ -82,10 +86,16 @@ public class CueMessagingService extends FirebaseMessagingService {
             notification.addAction(0, "Dismiss", appIntent("/schedule?alarm=" + alarmId, "dismiss", id + 200000, true));
         } else if ("detected".equals(type)) {
             String meetingId = data.getOrDefault("cue_meeting_id", String.valueOf(id));
-            notification.addAction(0, "Approve & set alarm", appIntent("/inbox?meeting=" + meetingId, "approve", id + 100000, false));
+            notification.addAction(0, "Approve", CueDiscoveryActions.action(this,owner,updateId,"approve"));
             notification.addAction(0, "Review", open);
+            notification.addAction(0, "Dismiss", CueDiscoveryActions.action(this,owner,updateId,"dismiss"));
+        }
+        if("needs_review".equals(type)) {
+            notification.addAction(0,"Review",open);
+            notification.addAction(0,"Dismiss",CueDiscoveryActions.action(this,owner,updateId,"dismiss"));
         }
         manager.notify(id, notification.build());
+        if(!alarm) CueDiscoveryActions.remember(this,owner,updateId);
     }
 
     @Override
@@ -113,7 +123,7 @@ public class CueMessagingService extends FirebaseMessagingService {
         } else {
             int resource = getResources().getIdentifier("cue_" + sound, "raw", getPackageName());
             if (resource == 0) resource = R.raw.cue_cue;
-            AudioAttributes attributes = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build();
+            AudioAttributes attributes = new AudioAttributes.Builder().setUsage(alarm ? AudioAttributes.USAGE_ALARM : AudioAttributes.USAGE_NOTIFICATION).build();
             channel.setSound(Uri.parse("android.resource://" + getPackageName() + "/" + resource), attributes);
         }
         manager.createNotificationChannel(channel);

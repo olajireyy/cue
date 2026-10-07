@@ -63,6 +63,7 @@ urlpatterns = [
     path('api/alarms/', views.api_alarms_list, name='api_alarms_list'),
     path('api/alarms/toggle/<int:alarm_id>/', views.api_alarm_toggle, name='api_alarm_toggle'),
     path('api/alarms/due/', views.alarms_due_api, name='alarms_due_api'),
+    path('api/native/discovery-action/', views.native_discovery_action_api, name='native_discovery_action'),
     path('api/alarms/dismiss/<int:alarm_id>/', views.alarm_dismiss_api, name='alarm_dismiss_api'),
     path('api/alarms/snooze/<int:alarm_id>/', views.alarm_snooze_api, name='alarm_snooze_api'),
     path('api/push/config/', views.push_config_api, name='push_config_api'),

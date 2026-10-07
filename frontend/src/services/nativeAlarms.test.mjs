@@ -94,3 +94,11 @@ test('iOS retains the existing local-notification path', async () => {
   assert.ok(h.calls.some(([name]) => name === 'iosSchedule'));
   assert.ok(!h.calls.some(([name]) => name === 'sync' || name === 'action'));
 });
+
+test('per-alarm options override defaults in the saved Android schedule', async () => {
+  const h = await setup();
+  h.api.getAlarms = async () => ({alarms:[{id:9,title:'Custom',meeting_status:'confirmed',remind_at:new Date(Date.now()+60000).toISOString(),alarm_options:{snooze_minutes:1,alarm_sound:'radar',repeat_chime:false,immersive_alarm:false,sound_enabled:true}}]});
+  await h.exports.syncNativeAlarms();
+  const row=h.calls.find(([name]) => name==='sync')[1].alarms[0];
+  assert.equal(row.snooze,1); assert.equal(row.sound,'radar'); assert.equal(row.repeat,false); assert.equal(row.immersive,false);
+});

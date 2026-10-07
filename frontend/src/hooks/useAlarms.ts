@@ -28,6 +28,11 @@ function stopContinuousAlarmSound() {
 }
 
 export function playChimeSound(sound: AlarmOptions['alarm_sound'] = 'morning') {
+  const audio = new Audio(`/sounds/cue_${sound || 'morning'}.wav`);
+  void audio.play().catch(() => fallbackChimeSound(sound));
+}
+
+function fallbackChimeSound(sound: AlarmOptions['alarm_sound'] = 'morning') {
   try {
     const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
     if (!AudioCtx) return;
@@ -126,6 +131,7 @@ export function useAlarms(pollInterval = 10000) {
         snooze_minutes: data.snooze_minutes || 5,
         repeat_chime: data.repeat_chime ?? true,
         immersive_alarm: data.immersive_alarm ?? true,
+        ...data.due_alarms[0]?.alarm_options,
       });
       if (isMounted.current && data.due_alarms && data.due_alarms.length > 0) {
         const topDue = data.due_alarms[0];
@@ -256,7 +262,7 @@ export function useAlarms(pollInterval = 10000) {
     }
   };
 
-  const snoozeDueAlarm = async (minutes = 5) => {
+  const snoozeDueAlarm = async (minutes = alarmOptions.snooze_minutes || 5) => {
     if (!activeDueAlarm) return;
     if (activeDueAlarm.is_preview) {
       setActiveDueAlarm(null);

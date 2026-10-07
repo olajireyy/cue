@@ -47,16 +47,31 @@ def _get_request_json(request):
             pass
     return request.POST
 
-from dashboard.models import Meeting, MeetingEvidence, Alarm, Message, UserPreference, EmailAccount, PushSubscription, NativePushDevice, _to_aware_dt, _to_naive_dt, format_reminder_interval, iso_datetime
+from dashboard.alarm_options import effective_options, validate_options, SOUNDS
+from dashboard.models import Meeting, MeetingNotification, MeetingEvidence, Alarm, Message, UserPreference, EmailAccount, PushSubscription, NativePushDevice, _to_aware_dt, _to_naive_dt, format_reminder_interval, iso_datetime
 from cue.extractor.preferences import UserPreferences
 from cue.extractor import extract_meetings, should_scan
 from cue.watchers.email_watcher import fetch_unseen_emails, test_email_connection
 from cue.alarms.notifier import send_meeting_alert
 
 
+def _display_alarm(meeting):
+    alarms = list(meeting.alarms.all())
+    cutoff = timezone.now() - timedelta(minutes=15)
+    live = [a for a in alarms if not a.triggered and a.remind_at >= cutoff]
+    snoozed = [a for a in live if a.snoozed_at]
+    return min(snoozed or live, key=lambda a: (a.remind_at, a.id), default=None) or max(alarms, key=lambda a: a.id, default=None)
+
+
 def _schedule_state(queryset):
-    """Classify before pagination; only the latest alarm revision is authoritative."""
-    latest = Alarm.objects.filter(meeting_id=OuterRef('pk')).order_by('-id')
+    """Classify before pagination; prefer a current snooze, then the next live cadence alarm."""
+    latest = Alarm.objects.filter(meeting_id=OuterRef('pk')).annotate(
+        priority=Case(
+            When(triggered=False, snoozed_at__isnull=False, remind_at__gte=timezone.now()-timedelta(minutes=15), then=Value(0)),
+            When(triggered=False, remind_at__gte=timezone.now()-timedelta(minutes=15), then=Value(1)),
+            default=Value(2), output_field=IntegerField()),
+        pending_time=Case(When(triggered=False, then=F('remind_at')), output_field=DateTimeField()),
+    ).order_by('priority', 'pending_time', '-id')
     now = timezone.now()
     queryset = queryset.annotate(
         latest_triggered=Subquery(latest.values('triggered')[:1]),
@@ -447,6 +462,7 @@ def api_auth_me(request):
                 'trigger_keywords': pref.trigger_keywords,
                 'ignore_keywords': pref.ignore_keywords,
                 'sound_enabled': pref.sound_enabled,
+                'notification_sound': pref.notification_sound if pref else 'cue',
                 'alarm_sound': pref.alarm_sound,
                 'snooze_minutes': pref.snooze_minutes,
                 'repeat_chime': pref.repeat_chime,
@@ -894,6 +910,7 @@ def confirm_view(request, meeting_id):
     from dashboard.services import preferences_for, schedule_reminder
     pref = preferences_for(user)
     schedule_reminder(meeting, pref.reminder_minutes_before)
+    _notify_alarm_change(request.user.pk)
     msg = f'Meeting "{meeting.title}" confirmed!'
 
     if _is_api_request(request):
@@ -913,6 +930,7 @@ def dismiss_view(request, meeting_id):
         meeting.review_outcome = 'rejected'
     meeting.save()
     meeting.alarms.filter(triggered=0).update(triggered=1)
+    _notify_alarm_change(request.user.pk)
     msg = f'Dismissed: {meeting.title}'
 
     if _is_api_request(request):
@@ -1214,13 +1232,14 @@ def alarms_due_api(request):
     for a in due_alarms_qs:
         m = a.meeting
         m_dt = m.starts_at_dt
-        if m_dt and m_dt < (now - timedelta(minutes=15)):
+        if a.remind_at_dt < (now - timedelta(minutes=15)):
             stale_alarms.append(a)
             continue
 
         alarms_data.append({
             'alarm_id': a.id,
             'automatic_snooze_count': a.automatic_snooze_count,
+            'alarm_options': effective_options(m, pref),
             'meeting_id': m.id,
             'title': m.title,
             'starts_at_display': m.starts_at_display,
@@ -1235,6 +1254,7 @@ def alarms_due_api(request):
     return JsonResponse({
         'due_alarms': alarms_data,
         'sound_enabled': pref.sound_enabled if pref else True,
+        'notification_sound': pref.notification_sound if pref else 'cue',
         'alarm_sound': pref.alarm_sound if pref else 'morning',
         'snooze_minutes': pref.snooze_minutes if pref else 5,
         'repeat_chime': pref.repeat_chime if pref else True,
@@ -1265,7 +1285,8 @@ def alarm_dismiss_api(request, alarm_id):
 def alarm_snooze_api(request, alarm_id):
     """Snooze an alarm by N minutes (default 5 min)."""
     data = _get_request_json(request)
-    value = data.get('minutes', 5)
+    owned_alarm = get_object_or_404(Alarm, pk=alarm_id, meeting__user=request.user)
+    value = data.get('minutes', effective_options(owned_alarm.meeting)['snooze_minutes'])
     if isinstance(value, bool) or not str(value).isdigit() or not 1 <= int(value) <= 1440:
         return JsonResponse({'success': False, 'error': 'Snooze must be a whole number from 1 to 1440 minutes.'}, status=400)
     minutes = int(value)
@@ -1285,6 +1306,33 @@ def alarm_snooze_api(request, alarm_id):
         return JsonResponse({'success': True, 'alarm_id': alarm_id, 'snoozed_to': iso_datetime(alarm.remind_at)})
     except Alarm.DoesNotExist:
         return JsonResponse({'success': False, 'error': 'Alarm not found'}, status=404)
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def native_discovery_action_api(request):
+    data = _get_request_json(request)
+    notification_id = data.get('notification_id')
+    action = data.get('action')
+    if type(notification_id) is not int or action not in ('approve', 'dismiss'):
+        return JsonResponse({'error': 'Invalid notification action.'}, status=400)
+    update = get_object_or_404(MeetingNotification.objects.select_for_update(of=('self',)).filter(
+        Q(meeting__user=request.user) | Q(message__user=request.user)), pk=notification_id)
+    if update.message_id:
+        if action != 'dismiss': return JsonResponse({'error': 'Review incomplete details in Cue first.'}, status=400)
+        Message.objects.filter(pk=update.message_id, user=request.user).update(review_dismissed_at=timezone.now())
+    else:
+        meeting = Meeting.objects.select_for_update().get(pk=update.meeting_id)
+        # A stale notification must never resurrect a dismissed/handled event.
+        if meeting.status == 'pending':
+            response = confirm_view(request, meeting.pk) if action == 'approve' else dismiss_view(request, meeting.pk)
+            if response.status_code != 200: return response
+    update.native_sent_at = update.web_sent_at = timezone.now()
+    update.save(update_fields=['native_sent_at', 'web_sent_at'])
+    _notify_alarm_change(request.user.pk)
+    snapshot = json.loads(native_alarm_state_api(request).content)
+    return JsonResponse({**snapshot, 'success': True})
 
 
 @require_POST
@@ -1342,11 +1390,14 @@ def native_alarm_state_api(request):
     pref = _get_or_create_user_prefs(request.user)
     rows = Alarm.objects.filter(meeting__user=request.user, meeting__status='confirmed',
                                 triggered=False, remind_at__gte=timezone.now()-timedelta(minutes=15)).select_related('meeting').order_by('remind_at')[:60]
-    return JsonResponse({'owner': request.user.pk, 'alarms': [
+    from dashboard.discovery_notifications import actionable
+    active_updates = [u.pk for u in MeetingNotification.objects.filter(Q(meeting__user=request.user) | Q(message__user=request.user)).select_related('meeting', 'message').prefetch_related('message__extracted_meetings', 'message__meeting_evidence').order_by('-id')[:200] if actionable(u, datetime.now())]
+    return JsonResponse({'owner': request.user.pk, 'active_notifications': active_updates, 'alarms': [
         {'id': a.pk, 'at': int(a.remind_at.timestamp()*1000), 'meeting': a.meeting_id,
          'title': a.meeting.title, 'body': a.meeting.starts_at_display + ' - ' + (a.meeting.location or ''),
-         'sound': pref.alarm_sound if pref.sound_enabled else 'silent', 'snooze': pref.snooze_minutes,
-         'repeat': pref.repeat_chime, 'retries': a.automatic_snooze_count, 'status': a.status_label}
+         'sound': effective_options(a.meeting, pref)['alarm_sound'] if effective_options(a.meeting, pref)['sound_enabled'] else 'silent', 'snooze': effective_options(a.meeting, pref)['snooze_minutes'],
+         'immersive': effective_options(a.meeting, pref)['immersive_alarm'],
+         'repeat': effective_options(a.meeting, pref)['repeat_chime'], 'retries': a.automatic_snooze_count, 'status': a.status_label}
         for a in rows]})
 
 
@@ -1373,6 +1424,7 @@ def api_alarms_list(request):
             'triggered': bool(a.triggered),
             'alarm_status': a.status_label,
             'automatic_snooze_count': a.automatic_snooze_count,
+            'alarm_options': effective_options(m, pref),
             'meeting_status': m.status if m else 'dismissed',
             'reminder_minutes': reminder_mins,
             'source': m.source if m else '',
@@ -1542,7 +1594,7 @@ def dashboard_stats_api(request):
     now = datetime.now()
     all_meetings = _schedule_state(Meeting.objects.filter(
         user_filter, status__in=['pending', 'confirmed']
-    )).filter(schedule_completed=0).prefetch_related('alarms').annotate(
+    )).filter(schedule_completed=0).filter(Q(starts_at__gt=timezone.now()) | Q(latest_snoozed__isnull=False)).filter(Q(latest_remind__gt=timezone.now()) | Q(latest_remind__isnull=True) | Q(latest_snoozed__isnull=False)).prefetch_related('alarms').annotate(
         next_time=Case(When(latest_snoozed__isnull=False, then=F('latest_remind')),
                        default=F('starts_at'), output_field=DateTimeField())
     ).annotate(snooze_priority=Case(When(latest_snoozed__isnull=False, then=Value(0)),
@@ -1603,7 +1655,7 @@ def dashboard_stats_api(request):
         else:
             cat_others += 1
 
-        alarm = max(m.alarms.all(), key=lambda item: item.id, default=None)
+        alarm = _display_alarm(m)
         alarm_status = alarm.status_label if alarm else 'inactive'
         if alarm_status in ('snoozed', 'ringing', 'dismissed', 'missed'):
             countdown_badge = alarm_status.capitalize()
@@ -1756,6 +1808,8 @@ def inbox_list_api(request):
     user = request.user if request.user.is_authenticated else None
     user_filter = Q(user=user)
     queryset = Meeting.objects.filter(user_filter, status='pending').order_by('-id')
+    if request.GET.get('meeting_id', '').isdigit():
+        queryset = queryset.filter(pk=int(request.GET['meeting_id']))
     total = queryset.count()
     try:
         before = int(request.GET.get('before', 0))
@@ -1844,28 +1898,20 @@ def upcoming_list_api(request):
     data = []
     for m in meetings:
         body_text = m.source_message.body if m.source_message else (m.original_message or '')
-        alarm = m.alarms.order_by('-id').first()
+        alarm = _display_alarm(m)
 
         alarm_active = True
         alarm_id = None
         remind_at = None
         remind_at_display = ''
-        lead_mins = default_lead
+        lead_mins = m.reminder_lead_minutes if m.reminder_lead_minutes is not None else default_lead
 
         if alarm:
             alarm_id = alarm.id
             alarm_active = not bool(alarm.triggered)
             remind_at = alarm.remind_at
             remind_at_display = alarm.remind_at_display
-            try:
-                m_dt = m.starts_at_dt
-                a_dt = alarm.remind_at_dt
-                if m_dt and a_dt:
-                    diff_mins = int((m_dt - a_dt).total_seconds() / 60)
-                    if diff_mins > 0:
-                        lead_mins = diff_mins
-            except Exception:
-                pass
+
 
         data.append({
             'id': m.id,
@@ -1898,6 +1944,8 @@ def upcoming_list_api(request):
             'alarm_id': alarm_id,
             'alarm_active': alarm_active,
             'is_completed': bool(m.schedule_completed),
+            'alarm_options': m.alarm_options,
+            'effective_alarm_options': effective_options(m, pref),
             'alarm_status': alarm.status_label if alarm else 'inactive',
             'remind_at': iso_datetime(remind_at),
             'remind_at_display': remind_at_display,
@@ -1930,10 +1978,16 @@ def api_meeting_edit(request, meeting_id):
     custom_advance = data.get('custom_advance_interval')
     custom_same_day = data.get('custom_same_day_interval')
 
+    if 'alarm_options' in data:
+        try:
+            meeting.alarm_options = validate_options(data['alarm_options'])
+        except ValueError as error:
+            return JsonResponse({'error': str(error)}, status=400)
+
     # Past time validation: prevent setting past alarms
     if isinstance(starts_at, str) and starts_at.strip():
         dt_val = _to_naive_dt(starts_at.strip())
-        if dt_val and dt_val < datetime.now() - timedelta(minutes=1):
+        if dt_val and _to_aware_dt(starts_at) != meeting.starts_at and dt_val < datetime.now() - timedelta(minutes=1):
             return JsonResponse({'success': False, 'error': 'Cannot set meeting or alarm time in the past.'}, status=400)
 
     if starts_at is not None and (not isinstance(starts_at, str) or not _to_naive_dt(starts_at)):
@@ -1941,6 +1995,16 @@ def api_meeting_edit(request, meeting_id):
     if reminder_mins is not None and (isinstance(reminder_mins, bool) or not str(reminder_mins).isdigit() or int(reminder_mins) > 525600):
         return JsonResponse({'success': False, 'error': 'Enter a valid reminder lead time.'}, status=400)
 
+    choices = {'reminder_tier': ('standard', 'gentle', 'intensive', 'custom'),
+               'custom_advance_interval': ('daily', '2_days', 'weekly', '2_weeks', 'monthly'),
+               'custom_same_day_interval': ('none', '1_hour', '2_hours', '5_hours')}
+    for field, allowed in choices.items():
+        if field in data and data[field] not in allowed:
+            return JsonResponse({'error': 'Invalid reminder cadence.'}, status=400)
+    cadence_changed = any(field in data and data[field] != getattr(meeting, field) for field in choices)
+    if reminder_mins is not None:
+        meeting.reminder_lead_minutes = int(reminder_mins)
+    original_start = meeting.starts_at
     normalized_start = _to_aware_dt(starts_at) if isinstance(starts_at, str) and starts_at.strip() else None
     changed = (
         (isinstance(title, str) and title.strip() and title.strip() != meeting.title)
@@ -1980,7 +2044,9 @@ def api_meeting_edit(request, meeting_id):
     lead = int(reminder_mins) if reminder_mins is not None else (pref.reminder_minutes_before if pref else 15)
 
     from dashboard.services import schedule_reminder
-    schedule_reminder(meeting, lead, replace=True)
+    if (normalized_start is not None and normalized_start != original_start) or reminder_mins is not None or cadence_changed:
+        schedule_reminder(meeting, lead, replace=True)
+    _notify_alarm_change(request.user.pk)
 
     return JsonResponse({
         'success': True,
@@ -2030,6 +2096,8 @@ def history_list_api(request):
             extracted_meetings__isnull=True, meeting_evidence__isnull=True,
             review_dismissed_at__isnull=True,
         )
+    if request.GET.get('message_id', '').isdigit():
+        messages_qs = messages_qs.filter(pk=int(request.GET['message_id']))
     messages_qs = messages_qs.distinct().order_by('-id')
     total = messages_qs.count()
     try:
@@ -2112,6 +2180,7 @@ def api_dismiss_review_message(request, message_id):
     if message.review_dismissed_at is None:
         message.review_dismissed_at = timezone.now()
         message.save(update_fields=['review_dismissed_at'])
+        _notify_alarm_change(request.user.pk)
     return JsonResponse({'success': True, 'message_id': message_id})
 
 
@@ -2196,6 +2265,7 @@ def api_history_approve_meeting(request, message_id):
         extracted_location=meeting.location or '',
     )
     queue_meeting_notification(meeting)
+    _notify_alarm_change(request.user.pk)
     return JsonResponse({
         'success': True, 'meeting_id': meeting.id, 'status': meeting.status,
         'message': 'Meeting saved to Inbox for confirmation.',
@@ -2218,13 +2288,16 @@ def api_rules_view(request):
         default_same_day = data.get('default_custom_same_day') or data.get('custom_same_day_interval')
         auto_alarm = data.get('auto_alarm', pref.auto_alarm) in ['on', 'true', True]
         sound_enabled = data.get('sound_enabled', pref.sound_enabled) in ['on', 'true', True]
+        notification_sound = data.get('notification_sound', pref.notification_sound if pref else 'cue')
+        if notification_sound not in SOUNDS:
+            return JsonResponse({'error': 'Choose a valid notification sound.'}, status=400)
         alarm_sound = data.get('alarm_sound', pref.alarm_sound if pref else 'morning')
         snooze_minutes = data.get('snooze_minutes', pref.snooze_minutes if pref else 5)
         repeat_chime = data.get('repeat_chime', pref.repeat_chime if pref else True)
         immersive_alarm = data.get('immersive_alarm', pref.immersive_alarm if pref else True)
-        if alarm_sound not in ('morning', 'crystal', 'cue', 'soft', 'urgent'):
+        if alarm_sound not in SOUNDS:
             return JsonResponse({'success': False, 'error': 'Choose a valid alarm sound.'}, status=400)
-        if isinstance(snooze_minutes, bool) or str(snooze_minutes) not in ('5', '10', '15', '30'):
+        if isinstance(snooze_minutes, bool) or not str(snooze_minutes).isdigit() or not 1 <= int(snooze_minutes) <= 1440:
             return JsonResponse({'success': False, 'error': 'Choose a valid snooze duration.'}, status=400)
         if not isinstance(repeat_chime, bool) or not isinstance(immersive_alarm, bool):
             return JsonResponse({'success': False, 'error': 'Invalid alarm display preference.'}, status=400)
@@ -2246,6 +2319,7 @@ def api_rules_view(request):
                 pref.reminder_minutes_before = 15
             pref.auto_alarm = auto_alarm
             pref.sound_enabled = sound_enabled
+            pref.notification_sound = notification_sound
             pref.alarm_sound = alarm_sound
             pref.snooze_minutes = int(snooze_minutes)
             pref.repeat_chime = repeat_chime
@@ -2266,6 +2340,7 @@ def api_rules_view(request):
                 'default_custom_same_day': pref.default_custom_same_day if pref else '2_hours',
                 'auto_alarm': pref.auto_alarm if pref else False,
                 'sound_enabled': pref.sound_enabled if pref else True,
+                'notification_sound': pref.notification_sound if pref else 'cue',
                 'alarm_sound': pref.alarm_sound if pref else 'morning',
                 'snooze_minutes': pref.snooze_minutes if pref else 5,
                 'repeat_chime': pref.repeat_chime if pref else True,
@@ -2282,6 +2357,7 @@ def api_rules_view(request):
         'default_custom_same_day': pref.default_custom_same_day if pref else '2_hours',
         'auto_alarm': pref.auto_alarm if pref else False,
         'sound_enabled': pref.sound_enabled if pref else True,
+        'notification_sound': pref.notification_sound if pref else 'cue',
         'alarm_sound': pref.alarm_sound if pref else 'morning',
         'snooze_minutes': pref.snooze_minutes if pref else 5,
         'repeat_chime': pref.repeat_chime if pref else True,
@@ -2344,7 +2420,7 @@ def api_global_search(request):
 
     meetings_data = []
     for m in meetings_qs:
-        alarm = m.alarms.order_by('-id').first()
+        alarm = _display_alarm(m)
         meetings_data.append({
             'id': m.id,
             'title': m.title,

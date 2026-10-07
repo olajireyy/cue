@@ -122,3 +122,28 @@ For an explicit "today at 8:30" entered after noon, Cue chooses 8:30 PM when tha
 The Android alarm screen now uses a dark event card, clock, readable saved event information, a Details link, and separate circular snooze/dismiss icons with accessibility labels. It still renders natively without network access. Rebuild and install the APK to get this screen. The ongoing alarm notification includes expanded event information. Android controls heads-up presentation while unlocked; Cue does not request general draw-over-other-apps access. Full-screen permission supports persistent heads-up alarms on Android 14, but device settings and implementation still matter. The one-minute ringing limit and automatic snoozes remain in effect.
 
 The owner reports that the prior APK's full-screen alarm works. This revised screen still requires APK compilation and physical-device checks, including large text, a locked and unlocked phone, and opening event details. That report is not verification of this new UI.
+
+## Notification actions and individual alarm settings
+
+Migration 0026 adds a separate notification sound, per-event alarm overrides, review-message notifications and per-device discovery delivery receipts. Deploy the backend migration before installing a rebuilt Android APK. New incomplete detections now queue Needs review alerts; historical review messages are not replayed in bulk.
+
+Android detection notifications offer Approve, Review and Dismiss. Approve uses an authenticated, CSRF-protected background request and saves the returned local alarm schedule without launching Cue. Review opens the matching event or incomplete message details, even outside the first loaded page. Incomplete messages require review before approval; they offer Review and Dismiss. A failed action keeps the original Android notification available and shows a retry message. The connection and signed-in session must be available for approval. Alarm notifications also have Details.
+
+Discovery delivery records each successful native device separately so one failing device does not make successful phones ring again. Handled or expired detections stop retrying. Android deduplicates received update IDs locally, and state synchronization removes obsolete notifications. Cross-device cleanup is best-effort while online; an offline device cannot immediately learn that another device handled an item.
+
+Settings has separate notification and alarm sound selections with an immediate preview. Radar, Siren and Rapid pulse are additional original tones; existing bundled sounds and persistent alarm behavior are preserved. Snooze accepts whole minutes from 1 to 1440. Edit an event to override its alarm sound, notification sound, snooze, sound-enabled, repeat or full-screen settings, or reset individual options to Settings defaults. Lead time is editable too. Preference-only edits preserve the current snooze or dismissal. Saved native schedules, browser alarms and push payloads resolve the same defaults. Browser system notifications use sounds controlled by the browser/OS; custom sound selection applies to native notifications and in-app alarm audio.
+
+Dashboard Next up excludes alarms that have begun and events whose start has passed, except currently snoozed alarms. The active ringing controls remain available separately. The one-minute ring window and up to two automatic snoozes remain unchanged.
+
+Focused verification covers ten new backend cases, the existing 23 alarm/notification backend cases, nine frontend sync/cache cases and the production frontend build. Native APK compilation, background action execution and audible comparison on a physical phone remain pending. Record the APK commit, Android version, permissions, locked/unlocked state and connection for the acceptance evidence. No historical report measurements were changed.
+
+
+## Reminder levels now schedule alarms
+
+Migration 0027 stores each event's optional lead-time override. Standard schedules reminders 7, 3 and 1 days and 2 hours before; Gentle uses 1 day; Intensive uses 30, 14, 7, 3 and 1 days and 6, 3 and 1 hours. Every level also includes the 30-minute reminder and the configured alarm lead time. Duplicate times are combined and elapsed times are skipped. If the lead time has already passed, the final alarm is scheduled at the event time.
+
+Custom cadence repeats the selected advance interval and uses 1-hour steps through 11 hours before, 2-hour steps through 10 hours before, 5-hour steps through 10 hours before, or no additional hourly reminders. These are alarm occurrences and use the event's alarm sound and behavior settings; discovery notifications retain their separate notification sound.
+
+Changing an event's level, custom cadence, lead time or start time rebuilds only future untouched reminders. Snoozed, ringing and acknowledged occurrences are retained. Dismissing one occurrence does not cancel later reminders for that event; dismiss the event to stop its remaining reminders. The dashboard and schedule prefer a live snooze, then the next live occurrence. Repeated confirmation does not recreate an existing schedule. Existing schedules are not bulk-expanded: newly confirmed events and explicit schedule edits use the new cadence.
+
+Focused automated checks cover level timing, custom intervals, deduplication, editing with an active snooze, retained lead overrides, invalid levels and dashboard selection. Physical-device cadence delivery remains pending. Native devices cache a bounded upcoming schedule (currently up to 60 alarms); prolonged offline use cannot replenish that cache. Apply both pending migrations before deploying this revision.

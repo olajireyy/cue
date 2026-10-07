@@ -1,3 +1,4 @@
+import { SOUNDS, previewSound, stopSoundPreview } from '../services/sounds';
 import React, { useState, useEffect } from 'react';
 import {
   Settings as SettingsIcon,
@@ -37,6 +38,7 @@ interface SettingsPageProps {
 
 export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) => {
   const { user: profile, logout } = useAuth();
+  useEffect(() => stopSoundPreview, []);
   const [prefs, setPrefs] = useState<UserPreferences>({
     trigger_keywords: '',
     ignore_keywords: '',
@@ -405,20 +407,24 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
             </label>
           </div>
 
+          <label className="block text-sm font-bold">Notification sound
+            <select aria-label="Notification sound" value={prefs.notification_sound || 'cue'} className="mt-2 w-full rounded-xl border border-slate-200 p-3" onChange={event => { const sound=event.target.value as NonNullable<UserPreferences['notification_sound']>; setPrefs({...prefs,notification_sound:sound}); previewSound(sound); }}>
+              {SOUNDS.map(sound => <option key={sound.id} value={sound.id}>{sound.label}</option>)}
+            </select><span className="mt-1 block text-xs font-normal text-slate-500">For detected messages and review alerts. Selecting a sound previews it.</span>
+          </label>
           <div className="grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2">
             <div>
               <label htmlFor="alarm-sound" className="block text-sm font-bold text-slate-900">Alarm sound</label>
               <p className="mt-0.5 hidden text-xs text-slate-500 sm:block">Choose a sound.</p>
-              <select id="alarm-sound" value={prefs.alarm_sound || 'morning'} disabled={!prefs.sound_enabled} onChange={(event) => setPrefs({ ...prefs, alarm_sound: event.target.value as UserPreferences['alarm_sound'] })} className="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-800 disabled:opacity-50">
-                <option value="morning">Morning chimes</option><option value="crystal">Crystal bells</option><option value="cue">Cue classic</option><option value="soft">Soft bells</option><option value="urgent">Urgent signal</option>
+              <select id="alarm-sound" value={prefs.alarm_sound || 'morning'} disabled={!prefs.sound_enabled} onChange={(event) => { const sound = event.target.value as NonNullable<UserPreferences['alarm_sound']>; setPrefs({ ...prefs, alarm_sound: sound }); previewSound(sound); }} className="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-800 disabled:opacity-50">
+                {SOUNDS.map(sound => <option key={sound.id} value={sound.id}>{sound.label}</option>)}
               </select>
             </div>
             <div>
               <label htmlFor="alarm-snooze" className="block text-sm font-bold text-slate-900">Default snooze</label>
               <p className="mt-0.5 hidden text-xs text-slate-500 sm:block">Default snooze length.</p>
-              <select id="alarm-snooze" value={prefs.snooze_minutes || 5} onChange={(event) => setPrefs({ ...prefs, snooze_minutes: Number(event.target.value) as UserPreferences['snooze_minutes'] })} className="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-800">
-                <option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option>
-              </select>
+              <input id="alarm-snooze" type="number" min="1" max="1440" step="1" value={prefs.snooze_minutes ?? 5} onChange={event => setPrefs({...prefs,snooze_minutes:Number(event.target.value)})} className="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm" />
+              <p className="mt-1 text-xs text-slate-500">1–1440 minutes. Used unless an alarm overrides it.</p>
             </div>
           </div>
 
