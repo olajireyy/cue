@@ -77,7 +77,7 @@ Configure an external scheduler to POST to `/api/internal/cron/tick/` every minu
 
 When moving to a new Render service, follow the handover guide's migration checklist before linking accounts. Preserve the credential-encryption key when reusing the database, and update the scheduler, OAuth callback, and native app API origin. Bandwidth optimizations reduce usage but do not guarantee staying within provider quotas.
 
-See the handover README for the complete environment checklist, Gmail setup, push credentials, native build instructions, recovery, and operational limits. The configured Android workflow produces a debug APK for testing; it is not a signed store release.
+See the handover README for the complete environment checklist, Gmail setup, push credentials, native build instructions, recovery, and operational limits. The configured Android workflow produces a debug APK for testing; it is not a signed store release. A separate manually triggered macOS workflow compiles an unsigned iOS Simulator app to check the existing Capacitor project. It does not produce an installable iPhone app, configure APNs, or use runner minutes on every push.
 
 ## Repository layout
 
