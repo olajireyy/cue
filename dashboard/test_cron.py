@@ -38,14 +38,14 @@ class CronRunnerTests(SimpleTestCase):
         runner._lock.acquire()
         calls = []
         with patch('dashboard.cron.dispatch_due_pushes', side_effect=lambda: calls.append('web_alarm') or 0), \
-             patch('dashboard.cron.dispatch_meeting_pushes', return_value=0), \
+             patch('dashboard.cron.dispatch_meeting_pushes', side_effect=lambda: calls.append('web_updates') or 0), \
              patch('dashboard.cron.dispatch_due_native_pushes', return_value=0), \
              patch('dashboard.cron.dispatch_meeting_native_pushes', return_value=0), \
              patch('dashboard.cron.worker_tick', side_effect=lambda: calls.append('email') or (0, [])):
             runner._run()
             runner._lock.acquire()
             runner._run()
-        self.assertEqual(calls, ['web_alarm', 'email', 'web_alarm'])
+        self.assertEqual(calls, ['web_alarm', 'web_updates', 'email', 'web_updates', 'web_alarm', 'web_updates'])
 
     def test_queue_refuses_overlap(self):
         runner = CronRunner()

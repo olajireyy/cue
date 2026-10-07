@@ -1,3 +1,4 @@
+import { DurationSlider, IntervalSlider } from './DurationSlider';
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -18,7 +19,8 @@ import {
 } from 'lucide-react';
 import { AlarmOverridesEditor } from './AlarmOverridesEditor';
 import { stopSoundPreview } from '../services/sounds';
-import { Meeting, AlarmOverrides } from '../types';
+import { Meeting, AlarmOverrides, UserPreferences } from '../types';
+import { api } from '../services/api';
 
 interface EditMeetingModalProps {
   meeting: Meeting | null;
@@ -30,6 +32,8 @@ interface EditMeetingModalProps {
     location: string;
     alarm_options?: AlarmOverrides;
     reminder_minutes?: number;
+    use_default_lead?: boolean;
+    reminder_uses_default?: boolean;
     reminder_tier?: string;
     custom_advance_interval?: string;
     custom_same_day_interval?: string;
@@ -45,7 +49,10 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
   onSave,
 }) => {
   const [alarmOverrides, setAlarmOverrides] = useState<AlarmOverrides>({});
+  const [settingsDefaults, setSettingsDefaults] = useState<UserPreferences | null>(null);
+  useEffect(() => { if (isOpen) void api.getRules().then(setSettingsDefaults).catch(() => setSettingsDefaults(null)); }, [isOpen]);
   useEffect(() => stopSoundPreview, []);
+  const [defaultLead,setDefaultLead]=useState(true);
   const [leadMinutes, setLeadMinutes] = useState(15);
   const [title, setTitle] = useState('');
   const [startsAt, setStartsAt] = useState('');
@@ -66,6 +73,7 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
     if (meeting) {
       setAlarmOverrides(meeting.alarm_options || {});
       setLeadMinutes(meeting.reminder_minutes ?? 15);
+      setDefaultLead(meeting.reminder_uses_default !== false);
       setTitle(meeting.title || '');
       setLocation(meeting.location || '');
       setReminderTier((meeting.reminder_tier as ReminderTier) || 'standard');
@@ -151,7 +159,8 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
       // Hardcoded Mandatory 30-min alert
       addPoint(30 * 60000, '30 mins before', true);
 
-      addPoint(targetTime - leadMinutes * 60000 > nowMs ? leadMinutes * 60000 : 0, 'Alarm lead time');
+      if(leadMinutes>0 && targetTime-leadMinutes*60000>nowMs)addPoint(leadMinutes*60000, 'Advance alert');
+      addPoint(0,'Event-time alarm');
       return list.sort((a, b) => new Date(a.dateStr).getTime() - new Date(b.dateStr).getTime());
     } catch {
       return [];
@@ -197,7 +206,8 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
         title: title.trim(),
         starts_at: sameTime ? meeting.starts_at : new Date(startsAt).toISOString(),
         alarm_options: alarmOverrides,
-        reminder_minutes: leadMinutes !== (meeting.reminder_minutes ?? 15) ? leadMinutes : undefined,
+        reminder_minutes: defaultLead ? undefined : leadMinutes,
+        use_default_lead: defaultLead,
         location: location.trim(),
         reminder_tier: reminderTier,
         custom_advance_interval: reminderTier === 'custom' ? customAdvance : undefined,
@@ -428,33 +438,14 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
                       <label className="block text-[10px] font-bold text-slate-600 mb-1">
                         Advance Interval (Days Before)
                       </label>
-                      <select
-                        value={customAdvance}
-                        onChange={(e) => setCustomAdvance(e.target.value as any)}
-                        className="w-full bg-white text-xs font-semibold px-2 py-1.5 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                      >
-                        <option value="daily">Every day to the event</option>
-                        <option value="2_days">Every 2 days to the event</option>
-                        <option value="weekly">Every week (7 days)</option>
-                        <option value="2_weeks">Every 2 weeks (14 days)</option>
-                        <option value="monthly">Every month (30 days)</option>
-                      </select>
+                      <IntervalSlider label="Advance cadence" value={customAdvance} onChange={next => setCustomAdvance(next as any)} choices={[["daily", "Every day to the event"], ["2_days", "Every 2 days to the event"], ["weekly", "Every week (7 days)"], ["2_weeks", "Every 2 weeks (14 days)"], ["monthly", "Every month (30 days)"]]} />
                     </div>
 
                     <div>
                       <label className="block text-[10px] font-bold text-slate-600 mb-1">
                         On Event Day (Hours Before)
                       </label>
-                      <select
-                        value={customSameDay}
-                        onChange={(e) => setCustomSameDay(e.target.value as any)}
-                        className="w-full bg-white text-xs font-semibold px-2 py-1.5 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                      >
-                        <option value="1_hour">Every 1 hour</option>
-                        <option value="2_hours">Every 2 hours</option>
-                        <option value="5_hours">Every 5 hours</option>
-                        <option value="none">No same-day hourly alert</option>
-                      </select>
+                      <IntervalSlider label="Same-day cadence" value={customSameDay} onChange={next => setCustomSameDay(next as any)} choices={[["1_hour", "Every 1 hour"], ["2_hours", "Every 2 hours"], ["5_hours", "Every 5 hours"], ["none", "No same-day hourly alert"]]} />
                     </div>
                   </div>
                 </motion.div>
@@ -485,8 +476,9 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
               )}
             </div>
 
-            <label className="block text-sm font-semibold">Remind before event (minutes)<input type="number" min="0" max="525600" step="1" value={leadMinutes} onChange={event => setLeadMinutes(Number(event.target.value))} className="mt-1 w-full rounded-xl border border-slate-200 p-2" /></label>
-            <AlarmOverridesEditor value={alarmOverrides} onChange={setAlarmOverrides} />
+            <label className="flex gap-2 text-sm"><input type="checkbox" checked={defaultLead} onChange={e=>setDefaultLead(e.target.checked)}/>Use Settings advance alert</label>
+            <DurationSlider label="Advance alert (cadence stays active)" min={0} max={525600} disabled={defaultLead} value={leadMinutes} onChange={setLeadMinutes}/>
+            <AlarmOverridesEditor value={alarmOverrides} onChange={setAlarmOverrides} defaults={settingsDefaults} />
 
             {/* Buttons */}
             <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">

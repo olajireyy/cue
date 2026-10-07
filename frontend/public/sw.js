@@ -12,7 +12,7 @@ self.addEventListener('push', (event) => {
   const actions = isAlarm ? [
     { action: 'snooze', title: `Snooze ${payload.snooze_minutes || 5}m` },
     { action: 'dismiss', title: 'Dismiss' },
-  ] : payload.meeting_id && payload.notification_type === 'detected' ? [
+  ] : payload.notification_type === 'heads_up' ? [{action:'dismiss',title:'Got it'},{action:'cancel-alarm',title:'Cancel alarm'},{action:'open',title:'Details'}] : payload.notification_type === 'reminder' ? [{action:'cancel-alarm',title:'Cancel alarm'},{action:'open',title:'Details'}] : payload.notification_type === 'alarm_set' ? [{action:'dismiss-update',title:'Dismiss alarm'},{action:'open',title:'Details'}] : payload.meeting_id && payload.notification_type === 'detected' ? [
     { action: 'approve', title: 'Approve & set alarm' },
     { action: 'review', title: 'Review' },
     { action: 'dismiss-update', title: 'Dismiss' },
@@ -24,9 +24,9 @@ self.addEventListener('push', (event) => {
     tag: payload.tag || 'cue-reminder',
     renotify: isAlarm || Number(payload.repeat_sequence || 0) > 0,
     requireInteraction: isAlarm,
-    silent: false,
+    silent: Boolean(payload.silent),
     timestamp: Date.now(),
-    vibrate: isAlarm ? [300, 120, 300, 120, 700] : [180, 80, 180],
+    vibrate: payload.vibration_enabled === false || payload.silent ? [] : isAlarm ? [300, 120, 300, 120, 700] : [180, 80, 180],
     data: {
       url: payload.url || '/schedule',
       alarmId: payload.alarm_id,
@@ -43,6 +43,17 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   const data = event.notification.data || {};
   event.notification.close();
+  if (event.action === 'cancel-alarm' && data.alarmId) {
+    event.waitUntil((async () => {
+      try {
+        const config = await (await fetch('/api/push/config/', {credentials:'include'})).json();
+        const response = await fetch(`/api/alarms/cancel-event/${data.alarmId}/`, {method:'POST',credentials:'include',headers:{'X-CSRFToken':config.csrf_token}});
+        if (!response.ok) throw new Error('Not saved');
+      } catch {
+        await self.registration.showNotification('Alarm not cancelled', {body:'Open Cue to retry when connected.',data:{url:data.url || '/schedule'}});
+      }
+    })()); return;
+  }
   if (event.action === 'dismiss' && data.alarmId) {
     event.waitUntil(fetch(`/api/alarms/dismiss/${data.alarmId}/`, {
       method: 'POST',

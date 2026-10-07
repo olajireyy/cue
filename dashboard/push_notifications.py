@@ -14,7 +14,7 @@ from pywebpush import WebPushException, webpush
 from py_vapid import VapidException
 from requests.exceptions import RequestException
 
-from dashboard.alarm_options import effective_options
+from dashboard.alarm_options import effective_options, event_countdown
 from dashboard.discovery_notifications import actionable, owner, content, prepare_repeats, delivery_allowed
 from dashboard.models import Alarm, MeetingNotification, PushSubscription, UserPreference, _to_aware_dt
 from dashboard.services import local_now
@@ -64,12 +64,14 @@ def _payload(alarm):
     return json.dumps({
         'alarm_id': alarm.pk,
         'notification_type': alarm.kind,
-        'title': f"{'Reminder' if alarm.kind == 'reminder' else 'Alarm now'} · {meeting.title}",
-        'body': meeting.starts_at_display + (f' · {meeting.location}' if meeting.location else '') + ('. Tap for details.' if alarm.kind == 'reminder' else '. Open to snooze or dismiss.'),
+        'title': f"{event_countdown(meeting.starts_at) if alarm.kind != 'alarm' else 'Alarm now'} · {meeting.title}",
+        'body': meeting.starts_at_display + (f' · {meeting.location}' if meeting.location else '') + ('. Tap for details.' if alarm.kind == 'reminder' else '. Got it.' if alarm.kind == 'heads_up' else '. Open to snooze or dismiss.'),
         'url': f'/schedule?meeting={meeting.pk}',
         'tag': f'cue-alarm-{alarm.pk}',
         'minutes_before': minutes,
         'snooze_minutes': effective_options(meeting, pref)['snooze_minutes'],
+        'silent': not effective_options(meeting,pref)['sound_enabled'] or (alarm.kind=='reminder' and effective_options(meeting,pref)['notification_duration_seconds']==0),
+        'vibration_enabled': effective_options(meeting,pref)['vibration_enabled'],
     })
 
 
@@ -138,7 +140,8 @@ def dispatch_due_pushes(now=None):
 
 def _meeting_payload(update):
     title, body, url = content(update)
-    return json.dumps({'title': title, 'body': body, 'notification_type': update.kind,
+    options=effective_options(update.meeting if update.meeting_id else None, UserPreference.objects.filter(user=owner(update)).first())
+    return json.dumps({'silent':not options['sound_enabled'] or options['notification_duration_seconds']==0,'vibration_enabled':options['vibration_enabled'],'title': title, 'body': body, 'notification_type': update.kind,
                        'meeting_id': update.meeting_id, 'message_id': update.message_id, 'notification_id': update.pk,
                        'repeat_sequence': update.repeat_sequence, 'url': url, 'tag': f'cue-update-{update.pk}'})
 

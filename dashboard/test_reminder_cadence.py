@@ -13,7 +13,7 @@ class ReminderCadenceTests(TestCase):
         self.now = timezone.now().replace(microsecond=0)
         self.meeting = Meeting.objects.create(user=self.user, title='Future event', status='confirmed', starts_at=self.now+timedelta(days=40), reminder_tier='gentle')
     def test_levels_generate_real_distinct_times(self):
-        for tier, expected in [('gentle',3), ('standard',6), ('intensive',10)]:
+        for tier, expected in [('gentle',4), ('standard',7), ('intensive',11)]:
             self.meeting.reminder_tier=tier;self.meeting.save()
             schedule_reminder(self.meeting,15,replace=True,now=self.now)
             self.assertEqual(self.meeting.alarms.count(),expected)
@@ -47,7 +47,7 @@ class ReminderCadenceTests(TestCase):
     def test_past_points_skipped_and_lead_deduplicated(self):
         self.meeting.starts_at=self.now+timedelta(minutes=45);self.meeting.save()
         schedule_reminder(self.meeting,30,now=self.now)
-        self.assertEqual(self.meeting.alarms.count(),1)
+        self.assertEqual(self.meeting.alarms.count(),2)
     def test_invalid_level_rejected_without_changes(self):
         response=self.client.post(f'/api/meeting/edit/{self.meeting.pk}/',{'reminder_tier':'bad'},content_type='application/json')
         self.assertEqual(response.status_code,400)

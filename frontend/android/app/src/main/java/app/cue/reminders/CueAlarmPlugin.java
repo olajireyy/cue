@@ -23,9 +23,18 @@ public class CueAlarmPlugin extends Plugin {
         } catch(Exception e) { call.reject("Could not prepare device alarms",e); }
     }
     @PluginMethod public void sync(PluginCall call) {
-        try { if(CueAlarmStore.read(getContext()).optInt("owner")!=call.getInt("owner",0)) throw new IllegalStateException("Account changed");
-            CueAlarmStore.sync(getContext(),call.getArray("alarms")); call.resolve(); }
-        catch(Exception e) { call.reject("Could not save device alarms",e); }
+        new Thread(() -> {
+            try {
+                int owner=call.getInt("owner",0);
+                if(CueAlarmStore.read(getContext()).optInt("owner")!=owner)throw new IllegalStateException("Account changed");
+                CueSoundCache.prepare(getContext(),call.getArray("alarms"),call.getObject("preferences"));
+                synchronized(CueAlarmStore.class) {
+                    if(CueAlarmStore.read(getContext()).optInt("owner")!=owner)throw new IllegalStateException("Account changed");
+                    CueAlarmStore.sync(getContext(),call.getArray("alarms"));
+                }
+                call.resolve();
+            } catch(Exception e) {call.reject("Could not save device sounds and alarms. Reconnect and retry.",e);}
+        },"cue-sound-prepare").start();
     }
     @PluginMethod public void clear(PluginCall call) {
         try { CueAlarmStore.clear(getContext()); call.resolve(); }

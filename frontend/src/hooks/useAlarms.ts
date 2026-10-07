@@ -1,10 +1,12 @@
+import { soundAudio } from '../services/sounds';
+import { eventCountdown } from '../services/eventTime';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { api } from '../services/api';
 import { deviceOwnsAlarm } from '../services/nativeAlarms';
 import { Alarm, DueAlarm, UserPreferences } from '../types';
 import { useToast } from './useToast';
 
-export type AlarmOptions = Pick<UserPreferences, 'sound_enabled' | 'alarm_sound' | 'snooze_minutes' | 'repeat_chime' | 'immersive_alarm'>;
+export type AlarmOptions = Pick<UserPreferences, 'sound_enabled' | 'alarm_sound' | 'snooze_minutes' | 'repeat_chime' | 'immersive_alarm' | 'alarm_duration_seconds' | 'notification_duration_seconds' | 'missed_alarm_retries' | 'vibration_enabled'>;
 
 const defaultAlarmOptions: AlarmOptions = {
   sound_enabled: true,
@@ -27,12 +29,14 @@ function stopContinuousAlarmSound() {
   activeAlarmAudio = null;
 }
 
-export function playChimeSound(sound: AlarmOptions['alarm_sound'] = 'morning') {
-  const audio = new Audio(`/sounds/cue_${sound || 'morning'}.wav`);
-  void audio.play().catch(() => fallbackChimeSound(sound));
+export function playChimeSound(sound: AlarmOptions['alarm_sound'] = 'morning', seconds=3) {
+  if(seconds<=0) return;
+  const audio=soundAudio(sound || 'morning');
+  void audio.play().then(()=>window.setTimeout(()=>audio.pause(),seconds*1000)).catch(() => fallbackChimeSound(sound,seconds));
+  return ()=>audio.pause();
 }
 
-function fallbackChimeSound(sound: AlarmOptions['alarm_sound'] = 'morning') {
+function fallbackChimeSound(sound: AlarmOptions['alarm_sound'] = 'morning', seconds=3) {
   try {
     const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
     if (!AudioCtx) return;
@@ -60,7 +64,7 @@ function fallbackChimeSound(sound: AlarmOptions['alarm_sound'] = 'morning') {
         ? [[784, 0, 0.3, 0.27], [784, 0.4, 0.3, 0.27], [1046.5, 0.8, 0.45, 0.26]]
         : [[587.33, 0, 0.35, 0.25], [880, 0.22, 0.35, 0.25], [1174.66, 0.44, 0.55, 0.25]];
     notes.forEach(([freq, offset, duration, volume]) => playTone(freq, now + offset, duration, volume));
-    window.setTimeout(() => { void ctx.close(); }, 1800);
+    window.setTimeout(() => { void ctx.close(); }, Math.min(1800,seconds*1000));
   } catch (e) {
     console.error('Audio chime failed:', e);
   }
@@ -68,7 +72,7 @@ function fallbackChimeSound(sound: AlarmOptions['alarm_sound'] = 'morning') {
 
 function startContinuousAlarmSound(sound: AlarmOptions['alarm_sound'] = 'morning') {
   stopContinuousAlarmSound();
-  const audio = new Audio(`/sounds/cue_${sound || 'morning'}.wav`);
+  const audio = soundAudio(sound || 'morning');
   audio.loop = true;
   audio.preload = 'auto';
   audio.volume = sound === 'soft' ? 0.72 : sound === 'crystal' ? 0.9 : 1;
@@ -98,8 +102,9 @@ export function useAlarms(pollInterval = 10000) {
       permission = await Notification.requestPermission();
     }
     if (permission === 'granted') {
-      new Notification(`${alarm.kind === 'reminder' ? 'Reminder' : 'Alarm now'} · ${alarm.title}`, {
-        body: `${alarm.starts_at_display}${alarm.location ? ` · ${alarm.location}` : ''}. ${alarm.kind === 'reminder' ? 'Tap for details.' : 'Open to snooze or dismiss.'}`,
+      new Notification(`${alarm.kind && alarm.kind !== 'alarm' ? eventCountdown(alarm.event_at) : 'Alarm now'} · ${alarm.title}`, {
+        silent: alarm.alarm_options?.sound_enabled === false || (alarm.kind === 'reminder' && alarm.alarm_options?.notification_duration_seconds === 0),
+        body: `${alarm.starts_at_display}${alarm.location ? ` · ${alarm.location}` : ''}. ${alarm.kind === 'reminder' ? 'Tap for details.' : alarm.kind === 'heads_up' ? 'Got it acknowledges this alert; your alarm stays set.' : 'Open to snooze or dismiss.'}`,
         icon: '/icon-192.png',
       });
     }
@@ -128,8 +133,8 @@ export function useAlarms(pollInterval = 10000) {
         const key = `cue:reminder-seen:${reminder.alarm_id}:${reminder.remind_at}`;
         if (!sessionStorage.getItem(key)) {
           sessionStorage.setItem(key, '1');
-          showToast(`Reminder: ${reminder.title}`, 'info');
-          if (reminder.alarm_options?.sound_enabled !== false) playChimeSound(reminder.alarm_options?.notification_sound || 'cue');
+          showToast(`${eventCountdown(reminder.event_at)} · ${reminder.title}`, 'info');
+          if (reminder.alarm_options?.sound_enabled !== false) playChimeSound(reminder.alarm_options?.notification_sound || 'cue',reminder.alarm_options?.notification_duration_seconds ?? 3);
           if (localStorage.getItem('cue_push_enabled') !== 'true') void showSystemNotification(reminder);
         }
         await api.dismissAlarm(reminder.alarm_id);
@@ -221,17 +226,18 @@ export function useAlarms(pollInterval = 10000) {
 
   useEffect(() => {
     if (!activeDueAlarm || !alarmOptions.sound_enabled) return stopContinuousAlarmSound;
-    if (alarmOptions.repeat_chime) return startContinuousAlarmSound(alarmOptions.alarm_sound);
-    playChimeSound(alarmOptions.alarm_sound);
-    return stopContinuousAlarmSound;
-  }, [activeDueAlarm, alarmOptions.sound_enabled, alarmOptions.alarm_sound, alarmOptions.repeat_chime]);
+    const seconds=alarmOptions.alarm_duration_seconds ?? 60;
+    const stop=alarmOptions.repeat_chime ? startContinuousAlarmSound(alarmOptions.alarm_sound) : playChimeSound(alarmOptions.alarm_sound,seconds);
+    const timer=window.setTimeout(()=>stop?.(),seconds*1000);
+    return ()=>{window.clearTimeout(timer);stop?.();};
+  }, [activeDueAlarm, alarmOptions.sound_enabled, alarmOptions.alarm_sound, alarmOptions.repeat_chime, alarmOptions.alarm_duration_seconds]);
 
   useEffect(() => {
     if (!activeDueAlarm || activeDueAlarm.is_preview) return;
     const alarm = activeDueAlarm;
     const timer = window.setTimeout(() => {
       stopContinuousAlarmSound();
-      const retry = (alarm.automatic_snooze_count || 0) < 2;
+      const retry = alarm.kind !== 'heads_up' && (alarm.automatic_snooze_count || 0) < (alarmOptions.missed_alarm_retries ?? 2);
       const expected = new Date(alarm.remind_at_utc || alarm.remind_at).getTime();
       void api.applyNativeAlarmAction({ alarm_id: alarm.alarm_id, expected_at: expected,
         target_at: retry ? Date.now() + alarmOptions.snooze_minutes * 60000 : expected,
@@ -239,9 +245,9 @@ export function useAlarms(pollInterval = 10000) {
           setActiveDueAlarm(null); lastAlertedId.current = null; void fetchAlarms();
           window.dispatchEvent(new Event('cue:counts-changed'));
         }).catch(() => { /* No connection: keep the visible controls; do not continue audio. */ });
-    }, 60000);
+    }, (alarmOptions.alarm_duration_seconds ?? 60)*1000);
     return () => window.clearTimeout(timer);
-  }, [activeDueAlarm, alarmOptions.snooze_minutes, fetchAlarms]);
+  }, [activeDueAlarm, alarmOptions.snooze_minutes, alarmOptions.alarm_duration_seconds, alarmOptions.missed_alarm_retries, fetchAlarms]);
 
   const toggleAlarm = async (alarmId: number) => {
     try {
@@ -266,12 +272,23 @@ export function useAlarms(pollInterval = 10000) {
     try {
       await api.dismissAlarm(id);
       setActiveDueAlarm(null);
-      showToast('Alarm dismissed', 'info');
+      showToast(activeDueAlarm.kind === 'heads_up' ? 'Advance alert acknowledged. Your alarm is still set.' : 'Alarm dismissed', 'info');
       await fetchAlarms();
       window.dispatchEvent(new Event('cue:counts-changed'));
     } catch (err: any) {
       showToast(err.message || 'Failed to dismiss alarm', 'error');
     }
+  };
+
+  const cancelUpcomingAlarm = async () => {
+    if (!activeDueAlarm || activeDueAlarm.is_preview) return;
+    try {
+      await api.cancelEventAlarm(activeDueAlarm.alarm_id);
+      setActiveDueAlarm(null);
+      showToast('Alarm and remaining reminders cancelled.', 'info');
+      await fetchAlarms();
+      window.dispatchEvent(new Event('cue:counts-changed'));
+    } catch (error: any) { showToast(error.message || 'Could not cancel alarm. Please retry.', 'error'); }
   };
 
   const snoozeDueAlarm = async (minutes = alarmOptions.snooze_minutes || 5) => {
@@ -301,6 +318,7 @@ export function useAlarms(pollInterval = 10000) {
     refetch: fetchAlarms,
     toggleAlarm,
     dismissDueAlarm,
+    cancelUpcomingAlarm,
     snoozeDueAlarm,
     previewChime: playChimeSound,
     previewAlarm,

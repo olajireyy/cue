@@ -59,7 +59,7 @@ const AppLayout: React.FC = () => {
   const needsSetup = user?.onboarding_completed === false;
   const setupRouteAllowed = ['/setup', '/integrations', '/rules'].includes(pathname);
   // Global Alarms hook & listener
-  const { activeDueAlarm, alarmOptions, dismissDueAlarm, snoozeDueAlarm, previewAlarm } = useAlarms();
+  const { activeDueAlarm, alarmOptions, dismissDueAlarm, cancelUpcomingAlarm, snoozeDueAlarm, previewAlarm } = useAlarms();
   // Global WhatsApp status hook for Topbar badge
   const { status: waStatus } = useWhatsAppStatus();
   const usesCompactPageGutter = ['/rules', '/integrations', '/settings'].includes(pathname);
@@ -176,6 +176,7 @@ const AppLayout: React.FC = () => {
         alarm={activeDueAlarm}
         options={alarmOptions}
         onDismiss={dismissDueAlarm}
+        onCancelAlarm={cancelUpcomingAlarm}
         onSnooze={snoozeDueAlarm}
       />
 

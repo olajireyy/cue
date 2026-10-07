@@ -88,3 +88,8 @@ export function incomingMessage(message, groupName = '') {
     id: `${jid}:${message.key.id}`.slice(0, 255), timestamp,
   };
 }
+
+export function incomingBatch(messages,type,since) {
+  if(!['notify','append'].includes(type))return [];
+  return messages.map(message=>incomingMessage(message)).filter(payload=>payload && (type==='notify' || payload.timestamp>=since));
+}

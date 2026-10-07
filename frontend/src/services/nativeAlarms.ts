@@ -1,3 +1,4 @@
+import { eventCountdown } from './eventTime';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { App as NativeApp } from '@capacitor/app';
 import { LocalNotifications, type LocalNotificationSchema } from '@capacitor/local-notifications';
@@ -11,11 +12,11 @@ const CueAlarmSettings = registerPlugin<{
   openFullScreenSettings: () => Promise<void>;
 }>('CueAlarmSettings');
 let nativePushToken: string | null = null;
-type DeviceAction = { uuid: string; alarm_id: number; expected_at: number; target_at: number; action: string };
+type DeviceAction = { meeting_id?: number; uuid: string; alarm_id: number; expected_at: number; target_at: number; action: string };
 const CueDeviceAlarms = registerPlugin<{
   configure: (options: { owner: number; origin: string; csrf: string }) => Promise<void>;
   setOwner: (options: { owner: number }) => Promise<void>;
-  sync: (options: { owner: number; alarms: unknown[] }) => Promise<void>;
+  sync: (options: { owner: number; alarms: unknown[]; preferences?: Record<string,unknown> }) => Promise<void>;
   clear: () => Promise<void>;
   pendingActions: () => Promise<{ actions: DeviceAction[] }>;
   acknowledge: (options: { uuid: string }) => Promise<void>;
@@ -57,7 +58,7 @@ async function registerNativePush() {
 // Android locks a channel's alert importance after first creation. A new
 // version ensures existing installs receive the current high-priority setup.
 const channelId = (sound: string) => `cue-${sound}-v2`;
-const soundName = (sound: string) => `cue_${sound}.wav`;
+const soundName = (sound: string) => sound.startsWith('custom_') ? 'cue_cue.wav' : `cue_${sound}.wav`;
 
 export async function nativeAlarmStatus() {
   if (!isNativeApp) return { enabled: false, exact: false, fullScreen: false };
@@ -138,10 +139,14 @@ async function performAlarmSync() {
     const legacy = (await LocalNotifications.getPending()).notifications.filter((item) => item.extra?.cueAlarmId);
     if (legacy.length) await LocalNotifications.cancel({ notifications: legacy });
     if (alarmOwner !== owner) return;
-    await CueDeviceAlarms.sync({ owner, alarms: alarms.map(({ alarm, at }) => ({
-      id: alarm.id, kind: alarm.kind || 'alarm', at: at.getTime(), title: alarm.title, meeting: alarm.meeting_id, retries: alarm.automatic_snooze_count || 0, status: alarm.alarm_status,
+    await CueDeviceAlarms.sync({ owner, preferences: {...prefs}, alarms: alarms.map(({ alarm, at }) => ({
+      id: alarm.id, kind: alarm.kind || 'alarm', event_at: alarm.event_at, at: at.getTime(), title: alarm.title, meeting: alarm.meeting_id, retries: alarm.automatic_snooze_count || 0, status: alarm.alarm_status,
       body: [alarm.starts_at_display, alarm.location].filter(Boolean).join(' · '),
       sound: (alarm.alarm_options?.sound_enabled ?? prefs.sound_enabled) ? (alarm.kind === 'reminder' ? alarm.alarm_options?.notification_sound || prefs.notification_sound || 'cue' : alarm.alarm_options?.alarm_sound || prefs.alarm_sound || 'morning') : 'silent',
+      duration: alarm.alarm_options?.alarm_duration_seconds ?? prefs.alarm_duration_seconds ?? 60,
+      notification_duration: alarm.alarm_options?.notification_duration_seconds ?? prefs.notification_duration_seconds ?? 3,
+      max_retries: alarm.alarm_options?.missed_alarm_retries ?? prefs.missed_alarm_retries ?? 2,
+      vibrate: alarm.alarm_options?.vibration_enabled ?? prefs.vibration_enabled ?? true,
       snooze: alarm.alarm_options?.snooze_minutes ?? prefs.snooze_minutes ?? 5,
       repeat: alarm.kind !== 'reminder' && (alarm.alarm_options?.repeat_chime ?? prefs.repeat_chime ?? true),
       immersive: alarm.kind !== 'reminder' && (alarm.alarm_options?.immersive_alarm ?? prefs.immersive_alarm ?? true),
@@ -150,7 +155,7 @@ async function performAlarmSync() {
     if (nativePushToken) await api.syncNativeDevice(nativePushToken, Object.fromEntries(alarms.map(({ alarm }) => [String(alarm.id), alarm.remind_at])));
     return;
   }
-  const soundFor = (alarm: typeof alarms[number]['alarm']) => (alarm.alarm_options?.sound_enabled ?? prefs.sound_enabled) ? (alarm.kind === 'reminder' ? alarm.alarm_options?.notification_sound || prefs.notification_sound || 'cue' : alarm.alarm_options?.alarm_sound || prefs.alarm_sound || 'morning') : 'silent';
+  const soundFor = (alarm: typeof alarms[number]['alarm']) => (alarm.kind !== 'reminder' || (alarm.alarm_options?.notification_duration_seconds ?? prefs.notification_duration_seconds ?? 3)>0) && (alarm.alarm_options?.sound_enabled ?? prefs.sound_enabled) ? (alarm.kind === 'reminder' ? alarm.alarm_options?.notification_sound || prefs.notification_sound || 'cue' : alarm.alarm_options?.alarm_sound || prefs.alarm_sound || 'morning') : 'silent';
   const wanted = new Map(alarms.map(({ alarm, at }) => [alarm.id, { alarm, at }]));
   const pending = (await LocalNotifications.getPending()).notifications.filter((item) => item.extra?.cueAlarmId);
   const stale = pending.filter((item) => {
@@ -161,13 +166,13 @@ async function performAlarmSync() {
   const retained = new Set(pending.filter((item) => !stale.some((old) => old.id === item.id)).map((item) => item.id));
   const notifications: LocalNotificationSchema[] = alarms.filter(({ alarm }) => !retained.has(alarm.id)).map(({ alarm, at }) => ({
     id: alarm.id,
-    title: `${alarm.kind === 'reminder' ? 'Reminder' : 'Alarm now'} · ${alarm.title}`,
-    body: `${[alarm.starts_at_display, alarm.location].filter(Boolean).join(' · ')}. ${alarm.kind === 'reminder' ? 'Tap for details.' : 'Tap to snooze or dismiss.'}`,
+    title: `${alarm.kind && alarm.kind !== 'alarm' ? eventCountdown(alarm.event_at,at.getTime()) : 'Alarm now'} · ${alarm.title}`,
+    body: `${[alarm.starts_at_display, alarm.location].filter(Boolean).join(' · ')}. ${alarm.kind === 'reminder' ? 'Tap for details.' : alarm.kind === 'heads_up' ? 'Got it acknowledges this alert; your alarm stays set.' : 'Tap to snooze or dismiss.'}`,
     schedule: { at, allowWhileIdle: status.exact },
     isExactNotification: status.exact,
     sound: soundFor(alarm) === 'silent' ? undefined : soundName(soundFor(alarm)),
     channelId: channelId(soundFor(alarm)),
-    actionTypeId: alarm.kind === 'reminder' ? 'cue-reminder' : 'cue-alarm',
+    actionTypeId: alarm.kind === 'reminder' ? 'cue-reminder' : alarm.kind === 'heads_up' ? 'cue-heads-up' : 'cue-alarm',
     interruptionLevel: 'timeSensitive',
     foreground: false,
     ongoing: alarm.kind !== 'reminder',
@@ -224,6 +229,16 @@ export async function startNativeAlarmSync(owner?: number) {
   const pushed = await PushNotifications.addListener('pushNotificationActionPerformed', async ({ actionId, notification }) => {
     const data = notification.data || {};
     const meetingId = Number(data.cue_meeting_id);
+    if (['snooze','dismiss','cancel-alarm'].includes(actionId) && Number(data.cue_alarm_id) > 0) {
+      try {
+        const id=Number(data.cue_alarm_id);
+        if(actionId==='cancel-alarm') await api.cancelEventAlarm(id);
+        else if(actionId==='dismiss') await api.dismissAlarm(id);
+        else await api.snoozeAlarm(id);
+        safeSync();
+      } catch(error) { console.warn('Alarm action was not saved:',error); }
+      return;
+    }
     if (['approve','dismiss-update'].includes(actionId) && Number(data.cue_notification_id) > 0) {
       try { await api.applyDiscoveryAction(Number(data.cue_notification_id), actionId === 'approve' ? 'approve' : 'dismiss'); safeSync(); }
       catch (error) { console.warn('Notification action was not saved:', error); }
@@ -246,7 +261,9 @@ export async function startNativeAlarmSync(owner?: number) {
   const launchUrl = await NativeApp.getLaunchUrl();
   if (launchUrl?.url) void openNativeUrl(launchUrl.url);
   await LocalNotifications.registerActionTypes({ types: [
-    { id: 'cue-reminder', actions: [{ id: 'details', title: 'Details', foreground: true }] },
+    { id: 'cue-heads-up', actions: [{id:'dismiss',title:'Got it'}, {id:'cancel-alarm',title:'Cancel alarm',destructive:true}, {id:'details',title:'Details',foreground:true}] },
+    { id: 'cue-alarm-set', actions: [{id:'dismiss-update',title:'Dismiss alarm'}, {id:'details',title:'Details',foreground:true}] },
+    { id: 'cue-reminder', actions: [{id:'cancel-alarm',title:'Cancel alarm',destructive:true}, { id: 'details', title: 'Details', foreground: true }] },
     { id: 'cue-alarm', actions: [
       { id: 'snooze', title: 'Snooze' }, { id: 'dismiss', title: 'Dismiss', destructive: true }, { id: 'details', title: 'Details', foreground: true },
     ] },
@@ -259,7 +276,9 @@ export async function startNativeAlarmSync(owner?: number) {
     const alarmId = Number(notification.extra?.cueAlarmId);
     if (!Number.isSafeInteger(alarmId) || alarmId <= 0) return;
     try {
-      if (actionId === 'snooze') {
+      if (actionId === 'cancel-alarm') {
+        await api.cancelEventAlarm(alarmId);
+      } else if (actionId === 'snooze') {
         await api.snoozeAlarm(alarmId);
       } else if (actionId === 'dismiss') {
         await api.dismissAlarm(alarmId);

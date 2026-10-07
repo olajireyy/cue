@@ -47,7 +47,7 @@ def _get_request_json(request):
             pass
     return request.POST
 
-from dashboard.alarm_options import effective_options, validate_options, SOUNDS
+from dashboard.alarm_options import effective_options, validate_options, SOUNDS, event_countdown
 from dashboard.models import Meeting, MeetingNotification, MeetingEvidence, Alarm, Message, UserPreference, EmailAccount, PushSubscription, NativePushDevice, _to_aware_dt, _to_naive_dt, format_reminder_interval, iso_datetime
 from cue.extractor.preferences import UserPreferences
 from cue.extractor import extract_meetings, should_scan
@@ -1123,29 +1123,50 @@ def google_email_connect_view(request):
             'message': 'Google linking is not configured on this server yet.',
         }, status=503)
     redirect_uri = request.build_absolute_uri('/api/email/google/callback/')
+    if request.GET.get('native') == '1':
+        import secrets
+        from dashboard.models import GoogleLinkAttempt
+        GoogleLinkAttempt.objects.filter(user=request.user, created_at__lt=timezone.now()-timedelta(minutes=10)).delete()
+        nonce = secrets.token_urlsafe(32)
+        GoogleLinkAttempt.objects.create(token=nonce,user=request.user)
+        return JsonResponse({'authorization_url':authorization_url(request.user.pk,redirect_uri,native_nonce=nonce)})
     return redirect(authorization_url(request.user.pk, redirect_uri))
 
 
-@login_required
 def google_email_callback_view(request):
     """Exchange Google's code and store encrypted OAuth credentials for this user."""
     from dashboard.gmail_oauth import exchange_code, gmail_profile, read_state
-    if request.GET.get('error'):
-        return redirect('/integrations?gmail=cancelled')
+    from django.http import HttpResponse
+    from dashboard.models import GoogleLinkAttempt
+    native = False
+    def finish(result):
+        if native:
+            return HttpResponse('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cue Gmail linking</title><main style="font:18px system-ui;padding:40px;max-width:480px;margin:auto"><h1>'+('Gmail connected' if result=='connected' else 'Gmail linking '+result.replace('_',' '))+'</h1><p>Return to Cue to see your connection.</p><a href="cue://open/integrations?gmail='+result+'">Return to Cue</a></main>')
+        return redirect('/integrations?gmail='+result)
     try:
         state = read_state(request.GET.get('state', ''))
-        if state.get('user_id') != request.user.pk:
-            raise BadSignature('OAuth user mismatch.')
+        if state.get('native_nonce'):
+            with transaction.atomic():
+                attempt = GoogleLinkAttempt.objects.select_for_update().filter(token=state['native_nonce'], user_id=state.get('user_id'), created_at__gte=timezone.now()-timedelta(minutes=10)).select_related('user').first()
+                if not attempt or not attempt.user.is_active: raise BadSignature('Expired link attempt')
+                user = attempt.user
+                attempt.delete()
+            native = True
+        else:
+            if not request.user.is_authenticated or state.get('user_id') != request.user.pk:
+                raise BadSignature('OAuth user mismatch.')
+            user = request.user
+        if request.GET.get('error'): return finish('cancelled')
         redirect_uri = request.build_absolute_uri('/api/email/google/callback/')
         token = exchange_code(request.GET.get('code', ''), redirect_uri)
         profile = gmail_profile(token['access_token'])
         email_addr = profile['emailAddress'].strip().lower()
-        existing = EmailAccount.objects.filter(user=request.user, email=email_addr).first()
+        existing = EmailAccount.objects.filter(user=user, email=email_addr).first()
         refresh_token = token.get('refresh_token') or (existing.decrypted_refresh_token if existing else '')
         if not refresh_token:
-            return redirect('/integrations?gmail=missing_refresh_token')
+            return finish('missing_refresh_token')
         expiry = timezone.now() + timedelta(seconds=max(60, int(token.get('expires_in', 3600)) - 60))
-        account = existing or EmailAccount(user=request.user, email=email_addr)
+        account = existing or EmailAccount(user=user, email=email_addr)
         account.name = 'Gmail'
         account.host = 'gmail.googleapis.com'
         account.port = 443
@@ -1157,8 +1178,8 @@ def google_email_callback_view(request):
         account.is_active = True
         account.save()
     except (BadSignature, SignatureExpired, KeyError, ValueError, httpx.HTTPError):
-        return redirect('/integrations?gmail=failed')
-    return redirect('/integrations?gmail=connected')
+        return finish('failed')
+    return finish('connected')
 
 
 @csrf_exempt
@@ -1240,6 +1261,8 @@ def alarms_due_api(request):
         alarms_data.append({
             'alarm_id': a.id,
             'kind': a.kind,
+            'event_at': int(m.starts_at.timestamp()*1000),
+            'event_countdown': event_countdown(m.starts_at),
             'automatic_snooze_count': a.automatic_snooze_count,
             'alarm_options': effective_options(m, pref),
             'meeting_id': m.id,
@@ -1262,6 +1285,7 @@ def alarms_due_api(request):
         'snooze_minutes': pref.snooze_minutes if pref else 5,
         'repeat_chime': pref.repeat_chime if pref else True,
         'immersive_alarm': pref.immersive_alarm if pref else True,
+                **effective_options(None,pref),
     })
 
 
@@ -1284,13 +1308,23 @@ def alarm_dismiss_api(request, alarm_id):
         return JsonResponse({'success': False, 'error': 'Alarm not found'}, status=404)
 
 
+@login_required
+@require_POST
+@transaction.atomic
+def alarm_cancel_event_api(request, alarm_id):
+    alarm = get_object_or_404(Alarm.objects.select_for_update(), pk=alarm_id, meeting__user=request.user)
+    alarm.meeting.alarms.filter(triggered=False).update(triggered=True, acknowledged_at=timezone.now())
+    _notify_alarm_change(request.user.pk)
+    return JsonResponse({'success': True})
+
+
 @csrf_exempt
 def alarm_snooze_api(request, alarm_id):
     """Snooze an alarm by N minutes (default 5 min)."""
     data = _get_request_json(request)
     owned_alarm = get_object_or_404(Alarm, pk=alarm_id, meeting__user=request.user)
-    if owned_alarm.kind == 'reminder':
-        return JsonResponse({'error': 'Reminders do not have snooze controls.'}, status=400)
+    if owned_alarm.kind != 'alarm':
+        return JsonResponse({'error': 'Only actual alarms have snooze controls.'}, status=400)
     value = data.get('minutes', effective_options(owned_alarm.meeting)['snooze_minutes'])
     if isinstance(value, bool) or not str(value).isdigit() or not 1 <= int(value) <= 1440:
         return JsonResponse({'success': False, 'error': 'Snooze must be a whole number from 1 to 1440 minutes.'}, status=400)
@@ -1330,7 +1364,9 @@ def native_discovery_action_api(request):
     else:
         meeting = Meeting.objects.select_for_update().get(pk=update.meeting_id)
         # A stale notification must never resurrect a dismissed/handled event.
-        if meeting.status == 'pending':
+        if meeting.status == 'confirmed' and update.kind == 'alarm_set' and action == 'dismiss':
+            meeting.alarms.filter(triggered=False).update(triggered=True, acknowledged_at=timezone.now())
+        elif meeting.status == 'pending':
             response = confirm_view(request, meeting.pk) if action == 'approve' else dismiss_view(request, meeting.pk)
             if response.status_code != 200: return response
     update.native_sent_at = update.web_sent_at = timezone.now()
@@ -1349,7 +1385,7 @@ def native_alarm_action_api(request):
         return JsonResponse({'error': 'Invalid device alarm action.'}, status=400)
     alarm_id, expected, target = data.get('alarm_id'), data.get('expected_at'), data.get('target_at')
     action = data.get('action')
-    if (action not in ('snooze', 'dismiss', 'auto_snooze', 'missed') or
+    if (action not in ('snooze', 'dismiss', 'auto_snooze', 'missed', 'cancel_alarm') or
             any(isinstance(value, bool) or not isinstance(value, int) or value <= 0
                 for value in (alarm_id, expected, target)) or
             max(expected, target) > 32503680000000):
@@ -1359,12 +1395,16 @@ def native_alarm_action_api(request):
     alarm = Alarm.objects.select_for_update().filter(pk=alarm_id, meeting__user=request.user).first()
     if not alarm or alarm.meeting.status != 'confirmed':
         return JsonResponse({'success': True, 'applied': False})
+    if alarm.kind != 'alarm' and action in ('snooze', 'auto_snooze'):
+        return JsonResponse({'success': True, 'applied': False})
     current = int(alarm.remind_at.timestamp() * 1000)
     if action in ('snooze', 'auto_snooze') and current == target:
         return JsonResponse({'success': True, 'applied': True})
     if current != expected:
         return JsonResponse({'success': True, 'applied': False})
-    if action in ('dismiss', 'missed'):
+    if action == 'cancel_alarm':
+        alarm.meeting.alarms.filter(triggered=False).update(triggered=True, acknowledged_at=timezone.now())
+    elif action in ('dismiss', 'missed'):
         if alarm.triggered:
             return JsonResponse({'success': True, 'applied': True})
         if not alarm.triggered:
@@ -1377,7 +1417,7 @@ def native_alarm_action_api(request):
         moment = datetime.fromtimestamp(target / 1000, tz=datetime_timezone.utc)
         if Alarm.objects.filter(meeting=alarm.meeting, remind_at=moment).exclude(pk=alarm.pk).exists():
             return JsonResponse({'success': True, 'applied': False})
-        if action == 'auto_snooze' and alarm.automatic_snooze_count >= 2:
+        if action == 'auto_snooze' and alarm.automatic_snooze_count >= effective_options(alarm.meeting)['missed_alarm_retries']:
             return JsonResponse({'success': True, 'applied': False})
         alarm.remind_at = moment
         alarm.snoozed_at = timezone.now()
@@ -1397,12 +1437,12 @@ def native_alarm_state_api(request):
                                 triggered=False, remind_at__gte=timezone.now()-timedelta(minutes=15)).select_related('meeting').order_by('remind_at')[:60]
     from dashboard.discovery_notifications import actionable
     active_updates = [u.pk for u in MeetingNotification.objects.filter(Q(meeting__user=request.user) | Q(message__user=request.user)).select_related('meeting', 'message').prefetch_related('message__extracted_meetings', 'message__meeting_evidence').order_by('-id')[:200] if actionable(u, datetime.now())]
-    return JsonResponse({'owner': request.user.pk, 'active_notifications': active_updates, 'alarms': [
-        {'id': a.pk, 'kind': a.kind, 'at': int(a.remind_at.timestamp()*1000), 'meeting': a.meeting_id,
+    return JsonResponse({'owner': request.user.pk, 'preferences': effective_options(None,pref), 'active_notifications': active_updates, 'alarms': [
+        {'id': a.pk, 'kind': a.kind, 'event_at': int(a.meeting.starts_at.timestamp()*1000), 'at': int(a.remind_at.timestamp()*1000), 'meeting': a.meeting_id,
          'title': a.meeting.title, 'body': a.meeting.starts_at_display + ' - ' + (a.meeting.location or ''),
          'sound': effective_options(a.meeting, pref)['notification_sound' if a.kind == 'reminder' else 'alarm_sound'] if effective_options(a.meeting, pref)['sound_enabled'] else 'silent', 'snooze': effective_options(a.meeting, pref)['snooze_minutes'],
-         'immersive': a.kind == 'alarm' and effective_options(a.meeting, pref)['immersive_alarm'],
-         'repeat': a.kind == 'alarm' and effective_options(a.meeting, pref)['repeat_chime'], 'retries': a.automatic_snooze_count, 'status': a.status_label}
+         'immersive': a.kind != 'reminder' and effective_options(a.meeting, pref)['immersive_alarm'],
+         'repeat': a.kind != 'reminder' and effective_options(a.meeting, pref)['repeat_chime'], 'duration': effective_options(a.meeting,pref)['alarm_duration_seconds'], 'notification_duration': effective_options(a.meeting,pref)['notification_duration_seconds'], 'max_retries': effective_options(a.meeting,pref)['missed_alarm_retries'], 'vibrate': effective_options(a.meeting,pref)['vibration_enabled'], 'retries': a.automatic_snooze_count, 'status': a.status_label}
         for a in rows]})
 
 
@@ -1420,6 +1460,8 @@ def api_alarms_list(request):
         data.append({
             'id': a.id,
             'kind': a.kind,
+            'event_at': int(m.starts_at.timestamp()*1000),
+            'event_countdown': event_countdown(m.starts_at),
             'meeting_id': m.id if m else None,
             'title': m.title if m else 'Meeting Reminder',
             'starts_at': iso_datetime(m.starts_at) if m else '',
@@ -1957,6 +1999,7 @@ def upcoming_list_api(request):
             'remind_at': iso_datetime(remind_at),
             'remind_at_display': remind_at_display,
             'reminder_minutes': lead_mins,
+            'reminder_uses_default': m.reminder_lead_minutes is None,
             'reminder_interval_display': format_reminder_interval(lead_mins),
             'reminder_tier': m.reminder_tier or 'standard',
             'reminder_tier_display': m.reminder_tier_display,
@@ -1981,13 +2024,17 @@ def api_meeting_edit(request, meeting_id):
     starts_at = data.get('starts_at')
     location = data.get('location')
     reminder_mins = data.get('reminder_minutes')
+    if 'use_default_lead' in data and type(data['use_default_lead']) is not bool:
+        return JsonResponse({'error':'Invalid advance alert preference.'},status=400)
+    reset_lead = data.get('use_default_lead') is True and meeting.reminder_lead_minutes is not None
+    if data.get('use_default_lead') is True: reminder_mins = None
     reminder_tier = data.get('reminder_tier')
     custom_advance = data.get('custom_advance_interval')
     custom_same_day = data.get('custom_same_day_interval')
 
     if 'alarm_options' in data:
         try:
-            meeting.alarm_options = validate_options(data['alarm_options'])
+            meeting.alarm_options = validate_options(data['alarm_options'], request.user)
         except ValueError as error:
             return JsonResponse({'error': str(error)}, status=400)
 
@@ -2009,7 +2056,9 @@ def api_meeting_edit(request, meeting_id):
         if field in data and data[field] not in allowed:
             return JsonResponse({'error': 'Invalid reminder cadence.'}, status=400)
     cadence_changed = any(field in data and data[field] != getattr(meeting, field) for field in choices)
-    if reminder_mins is not None:
+    if reset_lead:
+        meeting.reminder_lead_minutes = None
+    elif reminder_mins is not None:
         meeting.reminder_lead_minutes = int(reminder_mins)
     original_start = meeting.starts_at
     normalized_start = _to_aware_dt(starts_at) if isinstance(starts_at, str) and starts_at.strip() else None
@@ -2051,7 +2100,7 @@ def api_meeting_edit(request, meeting_id):
     lead = int(reminder_mins) if reminder_mins is not None else (pref.reminder_minutes_before if pref else 15)
 
     from dashboard.services import schedule_reminder
-    if (normalized_start is not None and normalized_start != original_start) or reminder_mins is not None or cadence_changed:
+    if (normalized_start is not None and normalized_start != original_start) or reminder_mins is not None or reset_lead or cadence_changed:
         schedule_reminder(meeting, lead, replace=True)
     _notify_alarm_change(request.user.pk)
 
@@ -2280,6 +2329,7 @@ def api_history_approve_meeting(request, message_id):
 
 
 @csrf_exempt
+@transaction.atomic
 def api_rules_view(request):
     """REST API endpoint to get and update detection rules & keywords."""
     user = request.user if (request.user and request.user.is_authenticated) else User.objects.first()
@@ -2289,7 +2339,11 @@ def api_rules_view(request):
         data = _get_request_json(request)
         trigger_raw = data.get('trigger_keywords', '').strip()
         ignore_raw = data.get('ignore_keywords', '').strip()
-        reminder = data.get('reminder_minutes') or data.get('reminder_minutes_before', pref.reminder_minutes_before)
+        old_lead = pref.reminder_minutes_before
+        reminder = data.get('reminder_minutes', data.get('reminder_minutes_before', pref.reminder_minutes_before))
+        if isinstance(reminder,bool) or not str(reminder).isdigit() or int(reminder)>525600:
+            return JsonResponse({'error':'Choose 0 (off) or a valid advance time.'},status=400)
+        reminder=int(reminder)
         default_tier = data.get('default_reminder_tier') or data.get('reminder_tier')
         default_advance = data.get('default_custom_advance') or data.get('custom_advance_interval')
         default_same_day = data.get('default_custom_same_day') or data.get('custom_same_day_interval')
@@ -2300,14 +2354,16 @@ def api_rules_view(request):
         if notice_repeat not in REPEAT_CHOICES:
             return JsonResponse({'error': 'Choose a valid notice repeat interval.'}, status=400)
         notification_sound = data.get('notification_sound', pref.notification_sound if pref else 'cue')
-        if notification_sound not in SOUNDS:
-            return JsonResponse({'error': 'Choose a valid notification sound.'}, status=400)
+
         alarm_sound = data.get('alarm_sound', pref.alarm_sound if pref else 'morning')
         snooze_minutes = data.get('snooze_minutes', pref.snooze_minutes if pref else 5)
         repeat_chime = data.get('repeat_chime', pref.repeat_chime if pref else True)
         immersive_alarm = data.get('immersive_alarm', pref.immersive_alarm if pref else True)
-        if alarm_sound not in SOUNDS:
-            return JsonResponse({'success': False, 'error': 'Choose a valid alarm sound.'}, status=400)
+        from dashboard.alarm_options import DEFAULTS
+        try:
+            validate_options({key:value for key,value in data.items() if key in DEFAULTS}, request.user)
+        except ValueError as error:
+            return JsonResponse({'error': str(error)}, status=400)
         if isinstance(snooze_minutes, bool) or not str(snooze_minutes).isdigit() or not 1 <= int(snooze_minutes) <= 1440:
             return JsonResponse({'success': False, 'error': 'Choose a valid snooze duration.'}, status=400)
         if not isinstance(repeat_chime, bool) or not isinstance(immersive_alarm, bool):
@@ -2330,6 +2386,7 @@ def api_rules_view(request):
                 pref.reminder_minutes_before = 15
             pref.auto_alarm = auto_alarm
             pref.sound_enabled = sound_enabled
+            pref.delivery_options = {**pref.delivery_options, **{key:data[key] for key in ('notification_duration_seconds','alarm_duration_seconds','missed_alarm_retries','vibration_enabled') if key in data}}
             pref.notice_repeat = notice_repeat
             pref.notification_sound = notification_sound
             pref.alarm_sound = alarm_sound
@@ -2339,6 +2396,11 @@ def api_rules_view(request):
             if 'trigger_keywords' in data or 'ignore_keywords' in data:
                 pref.rules_reviewed = True
             pref.save()
+            if old_lead != pref.reminder_minutes_before:
+                from dashboard.services import schedule_reminder
+                for event in Meeting.objects.filter(user=user,status='confirmed',starts_at__gt=timezone.now(),reminder_lead_minutes__isnull=True,alarms__triggered=False).distinct():
+                    schedule_reminder(event,pref.reminder_minutes_before,replace=True)
+            _notify_alarm_change(user.pk)
 
         return JsonResponse({
             'success': True,
@@ -2358,6 +2420,7 @@ def api_rules_view(request):
                 'snooze_minutes': pref.snooze_minutes if pref else 5,
                 'repeat_chime': pref.repeat_chime if pref else True,
                 'immersive_alarm': pref.immersive_alarm if pref else True,
+                **effective_options(None,pref),
             }
         })
 
@@ -2376,6 +2439,7 @@ def api_rules_view(request):
         'snooze_minutes': pref.snooze_minutes if pref else 5,
         'repeat_chime': pref.repeat_chime if pref else True,
         'immersive_alarm': pref.immersive_alarm if pref else True,
+                **effective_options(None,pref),
     })
 
 

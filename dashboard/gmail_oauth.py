@@ -23,8 +23,8 @@ def configured():
     return bool(settings.GOOGLE_OAUTH_CLIENT_ID and settings.GOOGLE_OAUTH_CLIENT_SECRET)
 
 
-def authorization_url(user_id, redirect_uri):
-    state = signing.dumps({'user_id': user_id}, salt=STATE_SALT, compress=True)
+def authorization_url(user_id, redirect_uri, native_nonce=None):
+    state = signing.dumps({'user_id': user_id, **({'native_nonce': native_nonce} if native_nonce else {})}, salt=STATE_SALT, compress=True)
     return AUTH_URL + '?' + urlencode({
         'client_id': settings.GOOGLE_OAUTH_CLIENT_ID,
         'redirect_uri': redirect_uri,
@@ -88,8 +88,12 @@ def fetch_gmail_messages(account, limit=100):
     response = httpx.get(f'{GMAIL_API}/users/me/messages', headers=headers,
         params={'q': f'after:{cutoff}', 'maxResults': min(limit, 100)}, timeout=30)
     response.raise_for_status()
+    from dashboard.models import Message
+    items = response.json().get('messages', [])
+    seen = set(Message.objects.filter(user_id=account.user_id, source=f'email:{account.pk}', provider_id__in=[item['id'] for item in items]).values_list('provider_id',flat=True))
     results = []
-    for item in reversed(response.json().get('messages', [])):
+    for item in reversed(items):
+        if item['id'] in seen: continue
         detail = httpx.get(f"{GMAIL_API}/users/me/messages/{item['id']}", headers=headers,
             params={'format': 'raw'}, timeout=30)
         detail.raise_for_status()
@@ -107,5 +111,6 @@ def fetch_gmail_messages(account, limit=100):
             subject=_decode_header_value(parsed.get('Subject', '')),
             body=_extract_body(parsed), received_at=received,
             message_id=parsed.get('Message-ID', '').strip() or f"gmail:{item['id']}",
+            provider_id=item['id'],
         ))
     return results

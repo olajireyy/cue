@@ -14,6 +14,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(CueAlarmSettingsPlugin.class);
         registerPlugin(CueAlarmPlugin.class);
+        registerPlugin(CueBrowserPlugin.class);
         super.onCreate(savedInstanceState);
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(getWindow(),false);
         getBridge().getWebView().getSettings().setSupportZoom(false);

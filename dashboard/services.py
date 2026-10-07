@@ -230,7 +230,7 @@ def ingestion_key(user_id, source, external_id):
 
 @transaction.atomic
 def schedule_reminder(meeting, lead_minutes, *, replace=False, now=None):
-    """Persist the tier cadence plus the final lead-time alarm, without replaying history."""
+    """Persist the tier cadence, advance alert and event-time alarm, without replaying history."""
     Meeting.objects.select_for_update().get(pk=meeting.pk)
     now = _to_naive_dt(now) if now is not None else local_now()
     if replace:
@@ -249,9 +249,10 @@ def schedule_reminder(meeting, lead_minutes, *, replace=False, now=None):
     final = meeting.starts_at_dt - timedelta(minutes=lead)
     final = final if final > now else meeting.starts_at_dt
     times.add(final)
+    times.add(meeting.starts_at_dt)
     for at in sorted(times):
         meeting.alarms.get_or_create(remind_at=_to_aware_dt(at),
-                                    defaults={'created_at': _to_aware_dt(now), 'kind': 'alarm' if at == final else 'reminder'})
+                                    defaults={'created_at': _to_aware_dt(now), 'kind': 'alarm' if at == meeting.starts_at_dt else 'heads_up' if at == final else 'reminder'})
     return meeting.alarms.filter(triggered=False).order_by('remind_at', 'id').first()
 
 

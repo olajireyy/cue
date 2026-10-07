@@ -55,7 +55,8 @@ public class CueAlarmActivity extends Activity {
         content.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
             new int[]{Color.parseColor("#153935"),Color.parseColor("#0C171B"),Color.parseColor("#101D27")}));
         TextView brand=text(content,"cue",26,"#A6E5D5",true); brand.setLetterSpacing(0.08f);
-        TextView state=text(content,"ALARM · NOW",12,"#D8B775",true); state.setLetterSpacing(0.18f); state.setPadding(0,dp(20),0,0);
+        boolean headsUp="heads_up".equals(row.optString("kind"));
+        TextView state=text(content,headsUp?CueReminderNotification.countdown(row):"ALARM · NOW",12,"#D8B775",true); state.setLetterSpacing(0.18f); state.setPadding(0,dp(20),0,0);
         TextClock clock=new TextClock(this); clock.setFormat12Hour("h:mm"); clock.setFormat24Hour("HH:mm");
         clock.setTextColor(Color.WHITE); clock.setTextSize(64); clock.setGravity(Gravity.CENTER);
         clock.setTypeface(android.graphics.Typeface.create("sans-serif-light",0)); content.addView(clock,new LinearLayout.LayoutParams(-1,-2));
@@ -67,15 +68,23 @@ public class CueAlarmActivity extends Activity {
         text(card,row.optString("title","Reminder"),28,"#F2F8F5",true);
         String body=row.optString("body","").trim();
         if(!body.isEmpty()) text(card,body,16,"#C0D4D0",false);
-        TextView details=text(card,"View event details  →",14,"#97E5CF",true);
+        TextView details=text(card,"Details  →",14,"#97E5CF",true);
         details.setMinHeight(dp(48)); details.setBackground(surface("#2C4943",14));
         details.setContentDescription("Open full event details in Cue"); details.setFocusable(true);
         details.setOnClickListener(view -> openDetails(row));
 
-        text(content,"Snooze for "+row.optInt("snooze",5)+" minutes, or dismiss",13,"#A6BFBA",false);
+        text(content,headsUp?"Your alarm stays set for the event time":"Snooze for "+row.optInt("snooze",5)+" minutes, or dismiss",13,"#A6BFBA",false);
         LinearLayout actions=new LinearLayout(this); actions.setGravity(Gravity.CENTER); actions.setOrientation(LinearLayout.HORIZONTAL);
         content.addView(actions,new LinearLayout.LayoutParams(-1,dp(108)));
-        actionButton(actions,row,true); actionButton(actions,row,false);
+        if(headsUp) {
+            Button gotIt=new Button(this); gotIt.setText("Got it"); gotIt.setTextColor(Color.parseColor("#0C171B")); gotIt.setBackground(surface("#9EE3CB",24));
+            actions.addView(gotIt,new LinearLayout.LayoutParams(-1,dp(60)));
+            gotIt.setOnClickListener(view -> {try {CueAlarmStore.act(this,row.optInt("id"),row.optLong("at"),false);draw();} catch(Exception e) {Toast.makeText(this,"Please try again",Toast.LENGTH_SHORT).show();}});
+        } else { actionButton(actions,row,true); actionButton(actions,row,false); }
+        if(headsUp) {
+            TextView cancel=text(content,"Cancel alarm",14,"#A6BFBA",false); cancel.setMinHeight(dp(48)); cancel.setFocusable(true);
+            cancel.setOnClickListener(view -> {try {CueAlarmStore.cancelEvent(this,row.optInt("id"),row.optLong("at"));draw();} catch(Exception e) {Toast.makeText(this,"Please try again",Toast.LENGTH_SHORT).show();}});
+        }
         text(content,"Your alarm works without a connection",12,"#78968F",false);
         ScrollView scroll=new ScrollView(this); scroll.setBackgroundColor(Color.parseColor("#0C171B")); scroll.setFillViewport(true); scroll.addView(content); setContentView(scroll);
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(scroll,(view,insets)-> {

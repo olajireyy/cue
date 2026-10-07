@@ -8,7 +8,9 @@ def actionable(update, now):
         return not message.review_dismissed_at and not message.extracted_meetings.exists() and not message.meeting_evidence.exists()
     meeting = update.meeting
     if meeting.starts_at_dt and meeting.starts_at_dt <= now: return False
-    return meeting.status == ('confirmed' if update.kind == 'alarm_set' else 'pending')
+    if update.kind == 'alarm_set':
+        return meeting.status == 'confirmed' and meeting.alarms.filter(triggered=False).exists()
+    return meeting.status == 'pending'
 
 def content(update):
     if update.message_id:

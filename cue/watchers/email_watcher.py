@@ -52,6 +52,7 @@ class RawEmail:
     body: str
     received_at: datetime
     message_id: str  # Unique ID from the email server — prevents duplicates
+    provider_id: str = ""
 
 
 def _decode_header_value(value) -> str:

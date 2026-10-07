@@ -14,7 +14,7 @@ from django.utils import timezone
 
 from dashboard.models import Alarm, MeetingNotification, NativePushDevice, UserPreference, _to_aware_dt, iso_datetime
 from dashboard.services import local_now
-from dashboard.alarm_options import effective_options
+from dashboard.alarm_options import effective_options, event_countdown, SOUNDS
 from dashboard.discovery_notifications import actionable, owner, content, prepare_repeats, delivery_allowed
 from django.db import transaction
 
@@ -55,11 +55,11 @@ def _apns_jwt():
 def send_native_push(device, alarm, pref):
     """Return True only when the provider accepted this alert."""
     reminder = alarm.kind == 'reminder'
-    title = f"{'Reminder' if reminder else 'Alarm now'} · {alarm.meeting.title}"
-    body = alarm.meeting.starts_at_display + (f' · {alarm.meeting.location}' if alarm.meeting.location else '') + ('. Tap for details.' if reminder else '. Tap to snooze or dismiss.')
+    title = f"{event_countdown(alarm.meeting.starts_at) if alarm.kind != 'alarm' else 'Alarm now'} · {alarm.meeting.title}"
+    body = alarm.meeting.starts_at_display + (f' · {alarm.meeting.location}' if alarm.meeting.location else '') + ('. Tap for details.' if reminder else '. Got it.' if alarm.kind == 'heads_up' else '. Tap to snooze or dismiss.')
     options = effective_options(alarm.meeting, pref)
     sound_key = options['notification_sound' if reminder else 'alarm_sound']
-    sound = f'cue_{sound_key}.wav' if options['sound_enabled'] else None
+    sound = (f'cue_{sound_key}.wav' if sound_key in SOUNDS else 'default') if options['sound_enabled'] and (not reminder or options['notification_duration_seconds']>0) else None
     if device.platform == 'android':
         from firebase_admin import messaging
         _firebase_app()
@@ -69,9 +69,15 @@ def send_native_push(device, alarm, pref):
                 'title': title, 'body': body,
                 'cue_notification_type': alarm.kind,
                 'cue_alarm_id': str(alarm.pk),
+                'cue_event_title': alarm.meeting.title,
                 'cue_meeting_id': str(alarm.meeting_id),
                 'cue_retry_count': str(alarm.automatic_snooze_count),
                 'cue_alarm_at': str(int(alarm.remind_at.timestamp() * 1000)),
+                'duration': str(options['alarm_duration_seconds']),
+                'notification_duration': str(options['notification_duration_seconds']),
+                'max_retries': str(options['missed_alarm_retries']),
+                'vibrate': str(options['vibration_enabled']).lower(),
+                'cue_event_at': str(int(alarm.meeting.starts_at.timestamp()*1000)),
                 'cue_user_id': str(device.user_id),
                 'repeat_chime': 'true' if not reminder and options['repeat_chime'] else 'false',
                 'immersive_alarm': 'true' if not reminder and options['immersive_alarm'] else 'false',
@@ -89,6 +95,7 @@ def send_native_push(device, alarm, pref):
     import httpx
     host = 'api.sandbox.push.apple.com' if os.getenv('CUE_APNS_SANDBOX') == '1' else 'api.push.apple.com'
     aps = {'alert': {'title': title, 'body': body}, 'interruption-level': 'time-sensitive'}
+    aps['category'] = 'cue-reminder' if reminder else 'cue-heads-up' if alarm.kind == 'heads_up' else 'cue-alarm'
     if sound:
         aps['sound'] = sound
     with httpx.Client(http2=True, timeout=10) as client:
@@ -102,7 +109,7 @@ def send_native_push(device, alarm, pref):
                 'apns-expiration': str(int(time.time()) + 3600),
                 'apns-collapse-id': f'cue-{alarm.pk}',
             },
-            json={'aps': aps, 'cue_alarm_id': alarm.pk},
+            json={'aps': aps, 'cue_alarm_id': alarm.pk, 'cue_meeting_id': alarm.meeting_id, 'url': f'/schedule?meeting={alarm.meeting_id}'},
         )
     response.raise_for_status()
     return True
@@ -164,7 +171,9 @@ def send_native_meeting_push(device, update):
         'cue_user_id': str(device.user_id),
         'cue_meeting_id': str(update.meeting_id or ''),
         'cue_message_id': str(update.message_id or ''),
-        'sound': options['notification_sound'] if options['sound_enabled'] else 'silent',
+        'sound': options['notification_sound'] if options['sound_enabled'] and options['notification_duration_seconds']>0 else 'silent',
+        'notification_duration': str(options['notification_duration_seconds']),
+        'vibrate': str(options['vibration_enabled']).lower(),
         'url': url,
     }
     if device.platform == 'android':
@@ -193,8 +202,8 @@ def send_native_meeting_push(device, update):
             json={
                 'aps': {
                     'alert': {'title': title, 'body': body},
-                    **({'sound': f"cue_{options['notification_sound']}.wav"} if options['sound_enabled'] else {}),
-                    'category': 'cue-meeting' if not alarm_set else 'cue-open',
+                    **({'sound': (f"cue_{options['notification_sound']}.wav" if options['notification_sound'] in SOUNDS else "default")} if options['sound_enabled'] and options['notification_duration_seconds']>0 else {}),
+                    'category': 'cue-meeting' if not alarm_set else 'cue-alarm-set',
                     'interruption-level': 'active',
                 },
                 **data,

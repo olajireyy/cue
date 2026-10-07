@@ -31,6 +31,7 @@ public final class CueAlarmSync {
             }
             JSONObject response=exchange(origin+"/api/native/alarm-state/",cookies,csrf,null);
             CueDiscoveryActions.reconcile(c,response);
+            CueSoundCache.prepare(c,response.getJSONArray("alarms"),response.optJSONObject("preferences"));
             synchronized(CueAlarmStore.class) {
                 if(response.optInt("owner")!=owner || CueAlarmStore.read(c).optInt("owner")!=owner) return;
                 if(CueAlarmStore.pendingActions(c).length()==0) CueAlarmStore.sync(c,response.getJSONArray("alarms"));

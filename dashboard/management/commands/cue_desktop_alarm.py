@@ -6,7 +6,10 @@ from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
-from dashboard.models import Alarm, UserPreference, _to_aware_dt
+from dashboard.models import Alarm, UserPreference, CustomSound, _to_aware_dt
+from dashboard.alarm_options import effective_options, event_countdown
+from dashboard.views import _notify_alarm_change
+import tempfile
 
 
 class Command(BaseCommand):
@@ -20,11 +23,16 @@ class Command(BaseCommand):
         if not alarm or not alarm.meeting:
             return
         pref = UserPreference.objects.filter(user=alarm.meeting.user).first()
-        sound_enabled = pref.sound_enabled if pref else True
-        sound = pref.alarm_sound if pref else 'morning'
-        snooze_minutes = pref.snooze_minutes if pref else 5
-        repeat = pref.repeat_chime if pref else True
-        immersive = pref.immersive_alarm if pref else True
+        prefs=effective_options(alarm.meeting,pref)
+        reminder=alarm.kind=='reminder'
+        heads_up=alarm.kind=='heads_up'
+        sound_enabled=prefs['sound_enabled'] and (not reminder or prefs['notification_duration_seconds']>0)
+        sound=prefs['notification_sound' if reminder else 'alarm_sound']
+        snooze_minutes=prefs['snooze_minutes']
+        repeat=not reminder and prefs['repeat_chime']
+        immersive=not reminder and prefs['immersive_alarm']
+        duration=prefs['notification_duration_seconds'] if reminder else prefs['alarm_duration_seconds']
+        temporary_audio=None
 
         try:
             import tkinter as tk
@@ -47,12 +55,14 @@ class Command(BaseCommand):
         else:
             root.geometry('580x420')
             root.minsize(480, 350)
-        root.lift()
-        root.focus_force()
+        if reminder: root.withdraw()
+        else:
+            root.lift()
+            root.focus_force()
 
         frame = tk.Frame(root, bg=navy)
         frame.place(relx=.5, rely=.5, anchor='center')
-        tk.Label(frame, text='CUE REMINDER', bg=navy, fg=mint, font=('Segoe UI', 12, 'bold')).pack(pady=(0, 18))
+        tk.Label(frame, text=event_countdown(alarm.meeting.starts_at) if reminder or heads_up else 'ALARM NOW', bg=navy, fg=mint, font=('Segoe UI', 12, 'bold')).pack(pady=(0, 18))
         tk.Label(frame, text=alarm.meeting.title, bg=navy, fg='white', font=('Segoe UI', 30, 'bold'), wraplength=760, justify='center').pack(pady=(0, 16))
         tk.Label(frame, text=alarm.meeting.starts_at_display, bg=navy, fg='white', font=('Segoe UI', 17, 'bold')).pack()
         if alarm.meeting.location:
@@ -63,15 +73,17 @@ class Command(BaseCommand):
         def stop_and_close():
             winsound.PlaySound(None, 0)
             root.destroy()
+            if temporary_audio: temporary_audio.unlink(missing_ok=True)
 
         def dismiss():
             alarm.refresh_from_db()
             alarm.triggered = True
             alarm.acknowledged_at = timezone.now()
             alarm.save(update_fields=['triggered', 'acknowledged_at'])
+            _notify_alarm_change(alarm.meeting.user_id)
             stop_and_close()
 
-        def snooze():
+        def snooze(automatic=False):
             alarm.refresh_from_db()
             alarm.remind_at = _to_aware_dt(datetime.now() + timedelta(minutes=snooze_minutes))
             alarm.triggered = False
@@ -79,14 +91,26 @@ class Command(BaseCommand):
             alarm.push_sent_at = None
             alarm.desktop_alerted_at = None
             alarm.native_sent_at = None
-            alarm.save(update_fields=['remind_at', 'triggered', 'acknowledged_at', 'push_sent_at', 'desktop_alerted_at', 'native_sent_at'])
+            alarm.snoozed_at=timezone.now()
+            alarm.automatic_snooze_count=alarm.automatic_snooze_count+1 if automatic else 0
+            alarm.save()
+            _notify_alarm_change(alarm.meeting.user_id)
             stop_and_close()
 
-        tk.Button(actions, text=f'Snooze {snooze_minutes} min', command=snooze, bg='#2b3949', fg='white', activebackground='#425468', activeforeground='white', borderwidth=0, font=('Segoe UI', 12, 'bold'), padx=28, pady=14).pack(side='left', padx=6)
-        tk.Button(actions, text='Dismiss alarm', command=dismiss, bg=mint, fg=navy, activebackground='#9beadf', activeforeground=navy, borderwidth=0, font=('Segoe UI', 12, 'bold'), padx=28, pady=14).pack(side='left', padx=6)
+        if not (reminder or heads_up): tk.Button(actions, text=f'Snooze {snooze_minutes} min', command=snooze, bg='#2b3949', fg='white', activebackground='#425468', activeforeground='white', borderwidth=0, font=('Segoe UI', 12, 'bold'), padx=28, pady=14).pack(side='left', padx=6)
+        tk.Button(actions, text='Got it' if heads_up or reminder else 'Dismiss alarm', command=dismiss, bg=mint, fg=navy, activebackground='#9beadf', activeforeground=navy, borderwidth=0, font=('Segoe UI', 12, 'bold'), padx=28, pady=14).pack(side='left', padx=6)
+        def cancel_event():
+            alarm.meeting.alarms.filter(triggered=False).update(triggered=True,acknowledged_at=timezone.now())
+            _notify_alarm_change(alarm.meeting.user_id);stop_and_close()
+        if heads_up: tk.Button(actions,text='Cancel alarm',command=cancel_event).pack(side='left',padx=6)
         root.protocol('WM_DELETE_WINDOW', dismiss)
 
         audio_path = Path(settings.BASE_DIR) / 'frontend' / 'public' / 'sounds' / f'cue_{sound}.wav'
+        if sound.startswith('custom_'):
+            custom=CustomSound.objects.filter(pk=sound[7:],user=alarm.meeting.user).first()
+            if custom:
+                with tempfile.NamedTemporaryFile(suffix='.wav',delete=False) as output: output.write(bytes(custom.audio));temporary_audio=Path(output.name)
+                audio_path=temporary_audio
         def chime():
             if sound_enabled and audio_path.exists():
                 flags = winsound.SND_FILENAME | winsound.SND_ASYNC
@@ -105,7 +129,17 @@ class Command(BaseCommand):
                 return
             root.after(2000, check_state)
 
-        send_notification(f'Cue reminder: {alarm.meeting.title}', alarm.meeting.starts_at_display, sound_enabled)
+        def timeout():
+            alarm.refresh_from_db()
+            if alarm.triggered: stop_and_close();return
+            if reminder: dismiss();return
+            if not heads_up and alarm.automatic_snooze_count<prefs['missed_alarm_retries']:
+                snooze(automatic=True);return
+            alarm.triggered=True;alarm.acknowledged_at=None;alarm.save(update_fields=['triggered','acknowledged_at'])
+            _notify_alarm_change(alarm.meeting.user_id);stop_and_close()
+        # Avoid a second OS tone over the selected, duration-bounded audio.
+        send_notification(f'{event_countdown(alarm.meeting.starts_at) if reminder or heads_up else "Alarm now"}: {alarm.meeting.title}', alarm.meeting.starts_at_display, False)
+        root.after(max(1,duration)*1000,timeout)
         chime()
         root.after(2000, check_state)
         root.mainloop()

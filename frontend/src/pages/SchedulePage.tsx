@@ -289,6 +289,8 @@ export const SchedulePage: React.FC = () => {
       starts_at: string;
       location: string;
       reminder_minutes?: number;
+    use_default_lead?: boolean;
+    reminder_uses_default?: boolean;
       reminder_tier?: string;
       custom_advance_interval?: string;
       custom_same_day_interval?: string;

@@ -100,6 +100,7 @@ export const api = {
   retryNow(): void {
     backendRetryAt = 0;
   },
+  async getGoogleAuthorization(): Promise<{authorization_url:string}> { return request('/api/email/google/connect/?native=1'); },
   // Auth
   async updateOnboarding(action: 'manual' | 'complete'): Promise<Pick<UserProfile, 'onboarding_completed' | 'onboarding_manual' | 'rules_reviewed'>> {
     return request('/api/onboarding/', { method: 'POST', body: JSON.stringify({ action }) });
@@ -190,7 +191,7 @@ export const api = {
     const { pendingDeviceActions } = await import('./nativeAlarms');
     const pending = await pendingDeviceActions();
     return { ...result, meetings: result.meetings.map((meeting) => {
-      const action = pending.filter((item) => item.alarm_id === meeting.alarm_id).at(-1);
+      const action = pending.filter((item) => item.alarm_id === meeting.alarm_id || (item.action === 'cancel_alarm' && item.meeting_id === meeting.id)).at(-1);
       if (!action) return meeting;
       const snoozed = action.action === 'snooze' || action.action === 'auto_snooze';
       return { ...meeting, alarm_status: snoozed ? 'snoozed' as const : action.action === 'missed' ? 'missed' as const : 'dismissed' as const,
@@ -204,6 +205,8 @@ export const api = {
     location?: string;
     alarm_options?: import('../types').AlarmOverrides;
     reminder_minutes?: number;
+    use_default_lead?: boolean;
+    reminder_uses_default?: boolean;
     reminder_tier?: string;
     custom_advance_interval?: string;
     custom_same_day_interval?: string;
@@ -233,6 +236,20 @@ export const api = {
   async getDueAlarms(): Promise<{ due_alarms: DueAlarm[]; sound_enabled?: boolean; alarm_sound?: import('../types').SoundName; snooze_minutes?: number; repeat_chime?: boolean; immersive_alarm?: boolean }> {
     return request('/api/alarms/due/');
   },
+  async getCustomSounds(): Promise<{sounds:{id:import('../types').SoundName;label:string;duration:number}[]}> { return request('/api/sounds/'); },
+  async uploadSound(name:string,audio:string): Promise<{id:import('../types').SoundName;label:string;duration:number}> {
+    const config=await this.getPushConfig();
+    return request('/api/sounds/',{method:'POST',headers:{'X-CSRFToken':config.csrf_token},body:JSON.stringify({name,audio})});
+  },
+  async deleteSound(id:string): Promise<{success:boolean}> {
+    const config=await this.getPushConfig();
+    return request(`/api/sounds/${id.replace('custom_','')}/`,{method:'DELETE',headers:{'X-CSRFToken':config.csrf_token}});
+  },
+  async cancelEventAlarm(alarmId: number): Promise<{success: boolean}> {
+    const config = await this.getPushConfig();
+    return request(`/api/alarms/cancel-event/${alarmId}/`, {method:'POST', headers:{'X-CSRFToken':config.csrf_token}});
+  },
+
   async dismissAlarm(alarmId: number): Promise<{ success: boolean; alarm_id: number }> {
     return request(`/api/alarms/dismiss/${alarmId}/`, { method: 'POST' });
   },

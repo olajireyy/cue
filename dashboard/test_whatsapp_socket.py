@@ -169,6 +169,13 @@ class SocketApiTests(TestCase):
         self.assertEqual(Message.objects.filter(user=self.user, source='whatsapp@Team').count(), 1)
         self.assertFalse(Message.objects.filter(user=self.other).exists())
 
+    def test_back_to_back_distinct_provider_messages_are_all_ingested(self):
+        for index in range(5):
+            payload={'sender':'Ada','text':f'Meeting tomorrow at {index+10} oclock about project {index}', 'group':'Team','id':f'group@g.us:burst-{index}','timestamp':time.time()}
+            response=self.client.post(self.url,json.dumps(payload),content_type='application/json',**self.headers)
+            self.assertEqual(response.status_code,200)
+        self.assertEqual(Message.objects.filter(user=self.user,source='whatsapp@Team').count(),5)
+
     def test_invalid_payload_is_rejected(self):
         for payload in ({'state': 'not json'}, {'state': '[]'}, {'state': '{}'}):
             self.assertEqual(self.client.put(self.url, json.dumps(payload), content_type='application/json', **self.headers).status_code, 400)

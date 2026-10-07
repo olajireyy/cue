@@ -130,9 +130,27 @@ public final class CueAlarmStore {
     public static synchronized void act(Context c, int id, long expected, boolean snooze) throws Exception {
         act(c,id,expected,snooze?"snooze":"dismiss");
     }
+    public static synchronized void cancelEvent(Context c,int id,long expected) throws Exception {
+        JSONObject state=read(c), rows=records(state), source=rows.optJSONObject(String.valueOf(id));
+        if(source==null || source.optLong("at")!=expected) return;
+        JSONArray queue=actions(state);
+        queue.put(new JSONObject().put("uuid",UUID.randomUUID().toString()).put("alarm_id",id)
+            .put("meeting_id",source.optInt("meeting")).put("expected_at",expected).put("target_at",expected).put("action","cancel_alarm"));
+        state.put("actions",queue);
+        for(java.util.Iterator<String> it=rows.keys();it.hasNext();) {
+            JSONObject row=rows.getJSONObject(it.next());
+            if(row.optInt("meeting")==source.optInt("meeting")) {
+                row.put("state","handled"); row.put("status","dismissed"); row.put("armed",false);
+                cancel(c,row.optInt("id"));
+                c.getSystemService(android.app.NotificationManager.class).cancel("cue-reminder",row.optInt("id"));
+            }
+        }
+        save(c,state); CueAlarmService.refresh(c); CueAlarmSync.request(c);
+        c.sendBroadcast(new Intent("app.cue.ALARM_CHANGED").setPackage(c.getPackageName()));
+    }
     public static synchronized void timeout(Context c,int id,long expected) throws Exception {
         JSONObject row=get(c,id); if(row==null) return;
-        act(c,id,expected,row.optInt("retries")<2?"auto_snooze":"missed");
+        act(c,id,expected,"heads_up".equals(row.optString("kind"))?"missed":row.optInt("retries")<row.optInt("max_retries",2)?"auto_snooze":"missed");
     }
     private static void act(Context c,int id,long expected,String kind) throws Exception {
         boolean snooze="snooze".equals(kind)||"auto_snooze".equals(kind);

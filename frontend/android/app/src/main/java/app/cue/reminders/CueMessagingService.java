@@ -34,7 +34,7 @@ public class CueMessagingService extends FirebaseMessagingService {
         boolean alarm = "alarm".equals(type);
         // A locally owned alarm already has an offline full-screen path.
         // Keep FCM for alarms this installation has not synchronized yet.
-        if (alarm || "reminder".equals(type)) {
+        if (alarm || "reminder".equals(type) || "heads_up".equals(type)) {
             try {
                 int alarmId = Integer.parseInt(data.getOrDefault("cue_alarm_id", "0"));
                 int owner=CueAlarmStore.read(this).optInt("owner");
@@ -44,12 +44,14 @@ public class CueMessagingService extends FirebaseMessagingService {
                 if (local!=null && local.optLong("at")>=remoteAt &&
                     (local.optBoolean("armed") || !"waiting".equals(local.optString("state")))) return;
                 if(remoteAt>0 && data.containsKey("cue_user_id")) {
-                    org.json.JSONObject row=new org.json.JSONObject().put("kind",type).put("id",alarmId).put("at",remoteAt)
+                    org.json.JSONObject row=new org.json.JSONObject().put("duration",Integer.parseInt(data.getOrDefault("duration","60"))).put("notification_duration",Integer.parseInt(data.getOrDefault("notification_duration","3"))).put("max_retries",Integer.parseInt(data.getOrDefault("max_retries","2"))).put("vibrate",!"false".equals(data.get("vibrate")))
+                        .put("kind",type).put("event_at",Long.parseLong(data.getOrDefault("cue_event_at","0"))).put("id",alarmId).put("at",remoteAt)
                         .put("meeting",Integer.parseInt(data.getOrDefault("cue_meeting_id","0")))
                         .put("retries",Integer.parseInt(data.getOrDefault("cue_retry_count","0")))
-                        .put("title",title).put("body",body).put("sound",data.getOrDefault("sound","morning"))
+                        .put("title",data.getOrDefault("cue_event_title",title)).put("body",body).put("sound",data.getOrDefault("sound","morning"))
                         .put("snooze",Integer.parseInt(data.getOrDefault("snooze_minutes","5")))
                         .put("repeat",!"false".equals(data.get("repeat_chime"))).put("immersive",!"false".equals(data.get("immersive_alarm")));
+                    CueSoundCache.prepare(this,new org.json.JSONArray().put(row),null);
                     if(CueAlarmStore.receiveRemote(this,owner,row)) CueAlarmReceiver.deliver(this,alarmId,remoteAt);
                     return;
                 }
@@ -64,9 +66,11 @@ public class CueMessagingService extends FirebaseMessagingService {
         if(!alarm && (CueDiscoveryActions.pending(this).contains(noticeKey) || rounds.getInt(noticeKey,-1)>=sequence)) return;
         int id = alarm ? stableId(data.get("cue_alarm_id")) : CueDiscoveryActions.notice(updateId);
         String sound = data.getOrDefault("sound", "cue");
-        String channelId = "cue-" + (alarm ? "alarm-" : "updates-") + sound + "-v3";
+        int soundSeconds;try{soundSeconds=Integer.parseInt(data.getOrDefault("notification_duration","3"));}catch(NumberFormatException e){soundSeconds=3;}
+        boolean vibrate=!"false".equals(data.get("vibrate"));
+        String channelId = "cue-" + (alarm ? "alarm-" : "updates-") + sound + "-"+soundSeconds+"-"+vibrate+"-v4";
         NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        createChannel(manager, channelId, sound, alarm);
+        createChannel(manager, channelId, sound, alarm, soundSeconds, vibrate);
 
         PendingIntent open = appIntent(data.getOrDefault("url", "/schedule"), null, id, alarm);
         NotificationCompat.Builder notification = new NotificationCompat.Builder(this, channelId)
@@ -93,6 +97,10 @@ public class CueMessagingService extends FirebaseMessagingService {
             notification.addAction(0, "Review", open);
             notification.addAction(0, "Dismiss", CueDiscoveryActions.action(this,owner,updateId,"dismiss"));
         }
+        if("alarm_set".equals(type)) {
+            notification.addAction(0,"Dismiss alarm",CueDiscoveryActions.action(this,owner,updateId,"dismiss"));
+            notification.addAction(0,"Details",open);
+        }
         if("needs_review".equals(type)) {
             notification.addAction(0,"Review",open);
             notification.addAction(0,"Dismiss",CueDiscoveryActions.action(this,owner,updateId,"dismiss"));
@@ -115,11 +123,11 @@ public class CueMessagingService extends FirebaseMessagingService {
         return PendingIntent.getActivity(this, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    private void createChannel(NotificationManager manager, String id, String sound, boolean alarm) {
+    private void createChannel(NotificationManager manager, String id, String sound, boolean alarm, int seconds, boolean vibrate) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || manager.getNotificationChannel(id) != null) return;
         NotificationChannel channel = new NotificationChannel(id, alarm ? "Cue alarm" : "Cue updates", NotificationManager.IMPORTANCE_HIGH);
         channel.setDescription(alarm ? "Full-screen meeting alarms" : "Meeting detection updates");
-        channel.enableVibration(true);
+        channel.enableVibration(vibrate);
         channel.setLockscreenVisibility(NotificationCompat.VISIBILITY_PUBLIC);
         if ("silent".equals(sound)) {
             channel.setSound(null, null);
@@ -127,7 +135,7 @@ public class CueMessagingService extends FirebaseMessagingService {
             int resource = getResources().getIdentifier("cue_" + sound, "raw", getPackageName());
             if (resource == 0) resource = R.raw.cue_cue;
             AudioAttributes attributes = new AudioAttributes.Builder().setUsage(alarm ? AudioAttributes.USAGE_ALARM : AudioAttributes.USAGE_NOTIFICATION).build();
-            channel.setSound(Uri.parse("android.resource://" + getPackageName() + "/" + resource), attributes);
+            channel.setSound(CueSoundCache.notification(this,sound,seconds), attributes);
         }
         manager.createNotificationChannel(channel);
     }

@@ -57,10 +57,11 @@ class UserPreference(models.Model):
     ignore_keywords = models.TextField(
         default="forwarded, out of office, auto-reply"
     )
+    delivery_options = models.JSONField(default=dict, blank=True)
     sound_enabled = models.BooleanField(default=True)
     notice_repeat = models.CharField(max_length=8, default='auto')
-    notification_sound = models.CharField(max_length=12, default='cue')
-    alarm_sound = models.CharField(max_length=12, default='morning')
+    notification_sound = models.CharField(max_length=64, default='cue')
+    alarm_sound = models.CharField(max_length=64, default='morning')
     snooze_minutes = models.PositiveSmallIntegerField(default=5)
     repeat_chime = models.BooleanField(default=True)
     immersive_alarm = models.BooleanField(default=True)
@@ -72,7 +73,7 @@ class UserPreference(models.Model):
         constraints = [
             models.CheckConstraint(condition=models.Q(reminder_minutes_before__gte=0), name='pref_reminder_minutes_nonnegative'),
             models.CheckConstraint(condition=models.Q(snooze_minutes__gte=1) & models.Q(snooze_minutes__lte=1440), name='pref_snooze_minutes_range'),
-            models.CheckConstraint(condition=models.Q(alarm_sound__in=['morning', 'crystal', 'cue', 'soft', 'urgent', 'radar', 'siren', 'pulse']), name='pref_alarm_sound_valid'),
+            models.CheckConstraint(condition=models.Q(alarm_sound__in=['morning', 'crystal', 'cue', 'soft', 'urgent', 'radar', 'siren', 'pulse']) | models.Q(alarm_sound__startswith='custom_'), name='pref_alarm_sound_valid'),
             models.CheckConstraint(condition=models.Q(default_reminder_tier__in=['standard', 'intensive', 'gentle', 'custom']), name='pref_reminder_tier_valid'),
         ]
 
@@ -201,6 +202,7 @@ class WhatsAppSessionBackup(models.Model):
 
 class Message(models.Model):
     """Raw message stream captured from WhatsApp, Email, or Direct Ingest."""
+    provider_id = models.CharField(max_length=128, blank=True, default="", db_index=True)
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='messages', db_column='user_id')
     source = models.CharField(max_length=100)
     sender = models.CharField(max_length=200, blank=True, null=True)
@@ -720,7 +722,7 @@ def format_reminder_interval(minutes: int) -> str:
 
 class Alarm(models.Model):
     """Scheduled notifications and full alarms linked to meetings."""
-    kind = models.CharField(max_length=12, default="alarm", choices=[("alarm", "Alarm"), ("reminder", "Reminder")])
+    kind = models.CharField(max_length=12, default="alarm", choices=[("alarm", "Alarm"), ("reminder", "Reminder"), ("heads_up", "Advance alert")])
     meeting = models.ForeignKey(Meeting, on_delete=models.CASCADE, related_name='alarms', db_column='meeting_id')
     remind_at = models.DateTimeField()
     triggered = models.BooleanField(default=False)
@@ -857,3 +859,19 @@ class NativePushDevice(models.Model):
         constraints = [
             models.CheckConstraint(condition=models.Q(platform__in=['ios', 'android']), name='native_platform_valid'),
         ]
+
+
+class GoogleLinkAttempt(models.Model):
+    token = models.CharField(max_length=64, primary_key=True)
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    created_at = models.DateTimeField(default=timezone.now)
+
+
+class CustomSound(models.Model):
+    import uuid
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='custom_sounds')
+    name = models.CharField(max_length=64)
+    audio = models.BinaryField()
+    duration_seconds = models.FloatField()
+    created_at = models.DateTimeField(default=timezone.now)

@@ -1,3 +1,5 @@
+import { DurationSlider, IntervalSlider } from '../components/DurationSlider';
+import { SoundLibrary, useSoundCatalog } from '../components/SoundLibrary';
 import { SOUNDS, previewSound, stopSoundPreview } from '../services/sounds';
 import React, { useState, useEffect } from 'react';
 import {
@@ -39,6 +41,7 @@ interface SettingsPageProps {
 export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) => {
   const { user: profile, logout } = useAuth();
   useEffect(() => stopSoundPreview, []);
+  const soundCatalog=useSoundCatalog();
   const [prefs, setPrefs] = useState<UserPreferences>({
     trigger_keywords: '',
     ignore_keywords: '',
@@ -311,33 +314,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
                   <label className="block text-[10px] font-bold text-slate-600 mb-1">
                     Advance Cadence (Days Before)
                   </label>
-                  <select
-                    value={prefs.default_custom_advance || 'weekly'}
-                    onChange={(e) => setPrefs({ ...prefs, default_custom_advance: e.target.value })}
-                    className="w-full bg-white text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                  >
-                    <option value="daily">Every day to the event</option>
-                    <option value="2_days">Every 2 days to the event</option>
-                    <option value="weekly">Every week (7 days)</option>
-                    <option value="2_weeks">Every 2 weeks (14 days)</option>
-                    <option value="monthly">Every month (30 days)</option>
-                  </select>
+                  <IntervalSlider label="Advance cadence" value={prefs.default_custom_advance || 'weekly'} onChange={next => setPrefs({ ...prefs, default_custom_advance: next })} choices={[["daily", "Every day to the event"], ["2_days", "Every 2 days to the event"], ["weekly", "Every week (7 days)"], ["2_weeks", "Every 2 weeks (14 days)"], ["monthly", "Every month (30 days)"]]} />
                 </div>
 
                 <div>
                   <label className="block text-[10px] font-bold text-slate-600 mb-1">
                     Same-Day Cadence (Hours Before)
                   </label>
-                  <select
-                    value={prefs.default_custom_same_day || '2_hours'}
-                    onChange={(e) => setPrefs({ ...prefs, default_custom_same_day: e.target.value })}
-                    className="w-full bg-white text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                  >
-                    <option value="1_hour">Every 1 hour</option>
-                    <option value="2_hours">Every 2 hours</option>
-                    <option value="5_hours">Every 5 hours</option>
-                    <option value="none">No same-day hourly alert</option>
-                  </select>
+                  <IntervalSlider label="Same-day cadence" value={prefs.default_custom_same_day || '2_hours'} onChange={next => setPrefs({ ...prefs, default_custom_same_day: next })} choices={[["1_hour", "Every 1 hour"], ["2_hours", "Every 2 hours"], ["5_hours", "Every 5 hours"], ["none", "No same-day hourly alert"]]} />
                 </div>
               </div>
             )}
@@ -347,24 +331,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <div className="text-sm font-bold text-slate-900">
-                Alarm timing
+                Advance alert
               </div>
-              <div className="hidden text-xs text-slate-500 sm:block">When the final alarm fires.</div>
+              <div className="text-xs text-slate-500">One advance alert; the actual alarm rings at the event time.</div>
             </div>
 
-            <select
-              value={prefs.reminder_minutes_before}
-              onChange={(e) =>
-                setPrefs({ ...prefs, reminder_minutes_before: parseInt(e.target.value) || 15 })
-              }
-              className="bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 p-2.5 rounded-xl outline-none focus:border-teal-500"
-            >
-              <option value="5">5 minutes before</option>
-              <option value="10">10 minutes before</option>
-              <option value="15">15 minutes before</option>
-              <option value="30">30 minutes before</option>
-              <option value="60">1 hour before</option>
-            </select>
+            <div className="w-full sm:max-w-sm"><DurationSlider label="Advance alert" value={prefs.reminder_minutes_before} max={525600} onChange={value=>setPrefs({...prefs,reminder_minutes_before:value})}/></div>
           </div>
 
           {/* Auto-alarm mode */}
@@ -391,14 +363,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
           <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-100">
             <div>
               <div className="text-sm font-bold text-slate-900">
-                Play alarm sound
+                Play sounds
               </div>
-              <div className="hidden text-xs text-slate-500 sm:block">Sound alarms while Cue is open.</div>
+              <div className="hidden text-xs text-slate-500 sm:block">Master sound switch for alarms and notifications.</div>
             </div>
 
             <label className="relative inline-flex items-center cursor-pointer flex-shrink-0">
               <input
                 type="checkbox"
+                aria-label="Play sounds"
                 checked={prefs.sound_enabled}
                 onChange={(e) => setPrefs({ ...prefs, sound_enabled: e.target.checked })}
                 className="sr-only peer"
@@ -407,16 +380,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
             </label>
           </div>
 
-          <label className="block text-sm font-bold">Repeat review and approval notices
-            <select aria-label="Repeat review and approval notices" value={prefs.notice_repeat || 'auto'} onChange={event => setPrefs({...prefs, notice_repeat: event.target.value as UserPreferences['notice_repeat']})} className="mt-2 w-full rounded-xl border border-slate-200 p-3">
-              <option value="off">Off</option><option value="auto">Automatic · closer events repeat more often</option>
-              <option value="30m">Every 30 minutes</option><option value="1h">Hourly</option><option value="6h">Every 6 hours</option><option value="12h">Every 12 hours</option><option value="1d">Daily</option><option value="7d">Weekly</option>
-            </select>
+          <SoundLibrary />
+          <div className="grid gap-4 sm:grid-cols-2">
+          <DurationSlider label="Notification sound length" value={prefs.notification_duration_seconds ?? 3} max={10} unit="seconds" zeroLabel="Silent" onChange={value=>setPrefs({...prefs,notification_duration_seconds:value})}/>
+          <DurationSlider label="Alarm ringing length" value={prefs.alarm_duration_seconds ?? 60} min={5} max={120} unit="seconds" onChange={value=>setPrefs({...prefs,alarm_duration_seconds:value})}/>
+          <label className="text-sm">Missed alarm retries<select aria-label="Missed alarm retries" value={prefs.missed_alarm_retries ?? 2} onChange={e=>setPrefs({...prefs,missed_alarm_retries:Number(e.target.value)})} className="ml-3 rounded-xl p-2"><option value="0">Off</option><option value="1">Once</option><option value="2">Twice</option></select></label>
+          <label className="flex items-center gap-3 text-sm"><input type="checkbox" checked={prefs.vibration_enabled ?? true} onChange={e=>setPrefs({...prefs,vibration_enabled:e.target.checked})}/>Vibration</label>
+          </div>
+          <div className="block text-sm font-bold">Repeat review and approval notices
+            <IntervalSlider label="Repeat review and approval notices" value={prefs.notice_repeat || 'auto'} onChange={next => setPrefs({...prefs, notice_repeat: next as UserPreferences['notice_repeat']})} choices={[["off", "Off"], ["auto", "Automatic \u00b7 closer events repeat more often"], ["30m", "Every 30 minutes"], ["1h", "Hourly"], ["6h", "Every 6 hours"], ["12h", "Every 12 hours"], ["1d", "Daily"], ["7d", "Weekly"]]} />
             <span className="mt-2 block text-xs font-normal leading-relaxed text-slate-500">Stops after approval, dismissal or the event starts. Automatic: weekly more than 7 days out, daily within 7 days, every 12 hours within 2 days, every 6 hours within a day, hourly within 6 hours, and every 30 minutes in the final hour. Without an event time, repeats daily.</span>
-          </label>
+          </div>
           <label className="block text-sm font-bold">Notification sound
-            <select aria-label="Notification sound" value={prefs.notification_sound || 'cue'} className="mt-2 w-full rounded-xl border border-slate-200 p-3" onChange={event => { const sound=event.target.value as NonNullable<UserPreferences['notification_sound']>; setPrefs({...prefs,notification_sound:sound}); previewSound(sound); }}>
-              {SOUNDS.map(sound => <option key={sound.id} value={sound.id}>{sound.label}</option>)}
+            <select aria-label="Notification sound" value={prefs.notification_sound || 'cue'} className="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-800" onChange={event => { const sound=event.target.value as NonNullable<UserPreferences['notification_sound']>; setPrefs({...prefs,notification_sound:sound}); previewSound(sound,prefs.notification_duration_seconds ?? 3); }}>
+              {soundCatalog.map(sound => <option key={sound.id} value={sound.id}>{sound.label}</option>)}
             </select><span className="mt-1 block text-xs font-normal text-slate-500">For detected messages and review alerts. Selecting a sound previews it.</span>
           </label>
           <div className="grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2">
@@ -424,13 +401,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
               <label htmlFor="alarm-sound" className="block text-sm font-bold text-slate-900">Alarm sound</label>
               <p className="mt-0.5 hidden text-xs text-slate-500 sm:block">Choose a sound.</p>
               <select id="alarm-sound" value={prefs.alarm_sound || 'morning'} disabled={!prefs.sound_enabled} onChange={(event) => { const sound = event.target.value as NonNullable<UserPreferences['alarm_sound']>; setPrefs({ ...prefs, alarm_sound: sound }); previewSound(sound); }} className="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-800 disabled:opacity-50">
-                {SOUNDS.map(sound => <option key={sound.id} value={sound.id}>{sound.label}</option>)}
+                {soundCatalog.map(sound => <option key={sound.id} value={sound.id}>{sound.label}</option>)}
               </select>
             </div>
             <div>
-              <label htmlFor="alarm-snooze" className="block text-sm font-bold text-slate-900">Default snooze</label>
-              <p className="mt-0.5 hidden text-xs text-slate-500 sm:block">Default snooze length.</p>
-              <input id="alarm-snooze" type="number" min="1" max="1440" step="1" value={prefs.snooze_minutes ?? 5} onChange={event => setPrefs({...prefs,snooze_minutes:Number(event.target.value)})} className="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm" />
+              <DurationSlider label="Default snooze" value={prefs.snooze_minutes ?? 5} min={1} max={1440} onChange={value=>setPrefs({...prefs,snooze_minutes:value})}/>
               <p className="mt-1 text-xs text-slate-500">1–1440 minutes. Used unless an alarm overrides it.</p>
             </div>
           </div>

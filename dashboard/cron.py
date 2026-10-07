@@ -55,6 +55,9 @@ class CronRunner:
                 # every minute and repeatedly consume database/network time.
                 self._last_email_scan = now
                 events_found, scan_errors = worker_tick()
+                # Include newly scanned notices in this tick, including incomplete messages.
+                web_updates += dispatch_meeting_pushes()
+                native_updates += dispatch_meeting_native_pushes()
             logger.info(
                 'Cron tick complete web_alarms=%s web_updates=%s native_alarms=%s '
                 'native_updates=%s events_found=%s scan_errors=%s',

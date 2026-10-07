@@ -1,3 +1,5 @@
+import { Capacitor, registerPlugin } from '@capacitor/core';
+import { useLocation } from 'react-router-dom';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Link2,
@@ -84,8 +86,14 @@ export const IntegrationsPage: React.FC = () => {
 
   const { showToast } = useToast();
 
-  const handleGoogleConnect = () => {
-    window.location.assign('/api/email/google/connect/');
+  const routeLocation = useLocation();
+  const handleGoogleConnect = async () => {
+    try {
+      if (Capacitor.getPlatform() === 'android') {
+        const {authorization_url} = await api.getGoogleAuthorization();
+        await registerPlugin<{openGoogleAuth:(data:{url:string})=>Promise<void>}>('CueBrowser').openGoogleAuth({url:authorization_url});
+      } else window.location.assign(`${(import.meta.env.VITE_CUE_API_ORIGIN || '').replace(/\/$/,'')}/api/email/google/connect/`);
+    } catch(error) { showToast(error instanceof Error ? error.message : 'Google linking could not start. Please retry.', 'error'); }
   };
 
   useEffect(() => {
@@ -96,7 +104,7 @@ export const IntegrationsPage: React.FC = () => {
     else showToast('Gmail could not be linked. Please try again.', 'error');
     window.history.replaceState({}, '', '/integrations');
     fetchEmailAccounts();
-  }, []);
+  }, [routeLocation.search]);
 
   const fetchEmailAccounts = () => {
     api
@@ -107,7 +115,7 @@ export const IntegrationsPage: React.FC = () => {
 
   useEffect(() => {
     fetchEmailAccounts();
-  }, []);
+  }, [routeLocation.search]);
 
   useEffect(() => {
     const closePicker = (event: PointerEvent) => {

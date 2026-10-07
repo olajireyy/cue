@@ -1,5 +1,5 @@
-export type SoundName = 'morning' | 'crystal' | 'cue' | 'soft' | 'urgent' | 'radar' | 'siren' | 'pulse';
-export type AlarmOverrides = Partial<Pick<UserPreferences, 'sound_enabled' | 'alarm_sound' | 'notification_sound' | 'snooze_minutes' | 'repeat_chime' | 'immersive_alarm'>>;
+export type SoundName = 'morning' | 'crystal' | 'cue' | 'soft' | 'urgent' | 'radar' | 'siren' | 'pulse' | `custom_${string}`;
+export type AlarmOverrides = Partial<Pick<UserPreferences, 'sound_enabled' | 'alarm_sound' | 'notification_sound' | 'snooze_minutes' | 'repeat_chime' | 'immersive_alarm' | 'notification_duration_seconds' | 'alarm_duration_seconds' | 'missed_alarm_retries' | 'vibration_enabled'>>;
 export type AlarmStatus = 'scheduled' | 'ringing' | 'snoozed' | 'dismissed' | 'missed' | 'delivered' | 'inactive';
 export interface KeywordTheme {
   bg: string;
@@ -36,6 +36,8 @@ export interface Meeting {
   alarm_status?: AlarmStatus;
   remind_at?: string;
   reminder_minutes?: number;
+    use_default_lead?: boolean;
+    reminder_uses_default?: boolean;
   reminder_interval_display?: string;
   reminder_tier?: 'standard' | 'intensive' | 'gentle' | 'custom';
   reminder_tier_display?: string;
@@ -120,7 +122,9 @@ export interface Message {
 }
 
 export interface Alarm {
-  kind?: "alarm" | "reminder";
+  kind?: "alarm" | "reminder" | "heads_up";
+  event_at?: number;
+  event_countdown?: string;
   alarm_options?: AlarmOverrides;
   effective_alarm_options?: AlarmOverrides;
   alarm_status?: AlarmStatus;
@@ -143,7 +147,9 @@ export interface Alarm {
 }
 
 export interface DueAlarm {
-  kind?: "alarm" | "reminder";
+  kind?: "alarm" | "reminder" | "heads_up";
+  event_at?: number;
+  event_countdown?: string;
   alarm_options?: AlarmOverrides;
   effective_alarm_options?: AlarmOverrides;
   remind_at_utc?: string;
@@ -201,6 +207,10 @@ export interface UserPreferences {
   snooze_minutes?: number;
   repeat_chime?: boolean;
   immersive_alarm?: boolean;
+  notification_duration_seconds?: number;
+  alarm_duration_seconds?: number;
+  missed_alarm_retries?: number;
+  vibration_enabled?: boolean;
 }
 
 export interface UserProfile {

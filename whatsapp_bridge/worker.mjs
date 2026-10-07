@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, randomBytes, createCipheriv, createDecipheriv } from 'node:crypto';
+import { createInboxQueue } from './inbox.mjs';
 import makeWASocket, { Browsers, DisconnectReason } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import QRCode from 'qrcode';
-import { createAuth, incomingMessage } from './session.mjs';
+import { createAuth, incomingBatch } from './session.mjs';
 import { persistenceError, initializationMessage } from './persistence.mjs';
 
 const [userId, directory] = process.argv.slice(2);
@@ -17,8 +18,40 @@ const logger = pino({ level: 'silent' }); // Never log encryption keys, QR token
 let socket, auth, connected = false, stopping = false, controlBusy = false, loggingOut = false;
 let reconnects = 0, generation = 0, pairingOperation = '', loginReady = false;
 let started = Date.now(), reconnectTimer;
+const scanSinceFile=file('scan_since.txt');
+if(!fs.existsSync(scanSinceFile))fs.writeFileSync(scanSinceFile,String(Math.floor(started/1000)-300),{mode:0o600});
+const scanSince=Number(fs.readFileSync(scanSinceFile,'utf8')) || Math.floor(started/1000);
 const groups = new Map();
-let messageQueue = Promise.resolve(), queueSize = 0;
+// Local encrypted outbox survives worker restarts on this filesystem.
+const inboxKeyPath=file('inbox.key');
+if(!fs.existsSync(inboxKeyPath)) fs.writeFileSync(inboxKeyPath,randomBytes(32),{mode:0o600,flag:'wx'});
+const inboxKey=fs.readFileSync(inboxKeyPath);
+const inbox=createInboxQueue({
+  load() {
+    if(!fs.existsSync(file('inbox.enc'))) return [];
+    const bytes=fs.readFileSync(file('inbox.enc'));
+    const decipher=createDecipheriv('aes-256-gcm',inboxKey,bytes.subarray(0,12));decipher.setAuthTag(bytes.subarray(12,28));
+    return JSON.parse(Buffer.concat([decipher.update(bytes.subarray(28)),decipher.final()]).toString('utf8'));
+  },
+  save(rows) {
+    const iv=randomBytes(12), cipher=createCipheriv('aes-256-gcm',inboxKey,iv);
+    const bytes=Buffer.concat([cipher.update(JSON.stringify(rows)),cipher.final()]);
+    write('inbox.enc',Buffer.concat([iv,cipher.getAuthTag(),bytes]));
+  },
+  async deliver(payload) {
+    let group=payload.group;
+    if(group) {
+      if(!groups.has(group)) {
+        const metadata=await Promise.race([socket?.groupMetadata(group).catch(()=>null),new Promise(r=>setTimeout(()=>r(null),2000))]);
+        if(groups.size>=100) groups.delete(groups.keys().next().value);
+        groups.set(group,metadata?.subject || group);
+      }
+      group=groups.get(group);
+    }
+    await api('POST',{...payload,group});
+  },
+  onError(error,count) {status('scan_delayed',`Saving ${count} queued message(s) is delayed. ${error.permanent?'Restart after fixing the service connection.':'Cue will retry automatically.'}`);},
+});
 
 function read(name) {
   try { return JSON.parse(fs.readFileSync(file(name), 'utf8')); } catch { return {}; }
@@ -58,6 +91,7 @@ async function api(method, data) {
 function finish(detail, failed = false) {
   if (stopping) return;
   stopping = true;
+  inbox.stop();
   connected = false;
   clearInterval(controlTimer);
   clearTimeout(reconnectTimer);
@@ -124,6 +158,7 @@ async function open() {
         write('connected.flag', 'connected');
         remove('qr_code.png'); remove('pair_code.txt');
         status('connected', 'Connected and listening for new WhatsApp messages.');
+        void inbox.start();
         console.log(`[WHATSAPP SOCKET] memory_rss_mb=${Math.round(process.memoryUsage().rss / 1024 / 1024)}`);
       }
       if (update.connection === 'close') {
@@ -149,27 +184,10 @@ async function open() {
     })().catch(() => finish('WhatsApp connection failed. Check the service logs and retry.', true));
   });
   activeSocket.ev.on('messages.upsert', ({ messages, type }) => {
-    if (type !== 'notify' || stopping || current !== generation) return;
-    for (const message of messages) {
-      const payload = incomingMessage(message);
-      if (!payload) continue;
-      if (queueSize >= 100) {
-        finish('Incoming traffic exceeded this instance’s capacity. Retry after reducing active sessions.', true);
-        break;
-      }
-      queueSize++;
-      messageQueue = messageQueue.then(async () => {
-        if (payload.group) {
-          if (!groups.has(payload.group)) {
-            const metadata = await activeSocket.groupMetadata(payload.group).catch(() => null);
-            if (groups.size >= 100) groups.delete(groups.keys().next().value);
-            groups.set(payload.group, metadata?.subject || payload.group);
-          }
-          payload.group = groups.get(payload.group).slice(0, 255);
-        }
-        await api('POST', payload);
-      }).catch(() => finish('A WhatsApp message could not be saved. Check the database connection.', true))
-        .finally(() => { queueSize--; });
+    if (stopping || current !== generation) return;
+    for (const payload of incomingBatch(messages,type,scanSince)) {
+      try { inbox.enqueue([payload]); }
+      catch { finish('Pending WhatsApp inbox is full or could not be saved. Existing queued messages are retained.',true);break; }
     }
   });
 }

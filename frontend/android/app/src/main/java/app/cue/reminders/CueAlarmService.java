@@ -47,22 +47,30 @@ public class CueAlarmService extends Service {
             .putExtra("id",row.optInt("id")).putExtra("at",row.optLong("at")).putExtra("snooze",snooze);
         return PendingIntent.getBroadcast(c,0,intent,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
     }
+    static PendingIntent cancelEvent(Context c,JSONObject row) {
+        Intent intent=new Intent(c,CueAlarmActionReceiver.class).setData(Uri.parse("cue-action://cancel-event/"+row.optInt("id")+"/"+row.optLong("at")))
+            .putExtra("id",row.optInt("id")).putExtra("at",row.optLong("at")).putExtra("cancel_event",true);
+        return PendingIntent.getBroadcast(c,0,intent,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+    }
     static Notification notification(Context context,JSONObject row) {
         NotificationManager manager=context.getSystemService(NotificationManager.class);
         if(Build.VERSION.SDK_INT>=26) {
             NotificationChannel channel=new NotificationChannel(CHANNEL,"Device alarms",NotificationManager.IMPORTANCE_HIGH);
             channel.setSound(null,null); channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE); manager.createNotificationChannel(channel);
         }
-        return new NotificationCompat.Builder(context,CHANNEL).setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(row.optString("title","Cue alarm")).setContentText(row.optString("body"))
+        boolean headsUp="heads_up".equals(row.optString("kind"));
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(context,CHANNEL).setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle((headsUp?CueReminderNotification.countdown(row)+" · ":"")+row.optString("title","Cue alarm")).setContentText(row.optString("body"))
             .setStyle(new NotificationCompat.BigTextStyle().bigText(row.optString("body")))
             .setAutoCancel(false)
             .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setOngoing(true).setOnlyAlertOnce(true)
             .setContentIntent(open(context,row)).setFullScreenIntent(row.optBoolean("immersive",true)?open(context,row):null,true)
-            .addAction(0,"Snooze "+row.optInt("snooze",5)+"m",action(context,row,true))
-            .addAction(0,"Dismiss",action(context,row,false))
-            .addAction(0,"Details",PendingIntent.getActivity(context,row.optInt("id")+200000,
+            ;
+        if(!headsUp) builder.addAction(0,"Snooze "+row.optInt("snooze",5)+"m",action(context,row,true));
+        builder.addAction(0,headsUp?"Got it":"Dismiss",action(context,row,false));
+        if(headsUp) builder.addAction(0,"Cancel alarm",cancelEvent(context,row));
+        return builder.addAction(0,"Details",PendingIntent.getActivity(context,row.optInt("id")+200000,
                 new Intent(Intent.ACTION_VIEW,Uri.parse("cue://open/schedule?meeting="+row.optInt("meeting")),context,MainActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE)).build();
     }
@@ -81,16 +89,18 @@ public class CueAlarmService extends Service {
                 int resource=getResources().getIdentifier("cue_"+row.optString("sound","morning"),"raw",getPackageName());
                 if(resource==0) resource=R.raw.cue_morning;
                 player=new MediaPlayer(); player.setAudioAttributes(attributes);
-                player.setDataSource(this,Uri.parse("android.resource://"+getPackageName()+"/"+resource));
+                player.setDataSource(this,row.optString("sound").startsWith("custom_")?CueSoundCache.ensure(this,row.optString("sound"),10):Uri.parse("android.resource://"+getPackageName()+"/"+resource));
                 player.setWakeMode(this,PowerManager.PARTIAL_WAKE_LOCK);
                 player.setLooping(row.optBoolean("repeat",true)); player.prepare(); player.start();
-                vibrator=(Vibrator)getSystemService(VIBRATOR_SERVICE);
-                int vibrationRepeat=row.optBoolean("repeat",true)?0:-1;
-                if(Build.VERSION.SDK_INT>=26) vibrator.vibrate(VibrationEffect.createWaveform(new long[]{0,500,700},vibrationRepeat));
-                else vibrator.vibrate(new long[]{0,500,700},vibrationRepeat);
             } catch(Exception e) { android.util.Log.e("CueAlarm","Alarm sound unavailable",e); stopSound(); }
         }
-        handler.postDelayed(quiet,60_000L);
+        if(row.optBoolean("vibrate",true)) {
+            vibrator=(Vibrator)getSystemService(VIBRATOR_SERVICE);
+            int vibrationRepeat=row.optBoolean("repeat",true)?0:-1;
+            if(Build.VERSION.SDK_INT>=26) vibrator.vibrate(VibrationEffect.createWaveform(new long[]{0,500,700},vibrationRepeat));
+            else vibrator.vibrate(new long[]{0,500,700},vibrationRepeat);
+        }
+        handler.postDelayed(quiet,Math.max(5,Math.min(120,row.optInt("duration",60)))*1000L);
     }
     private void stopSound() {
         handler.removeCallbacks(quiet);

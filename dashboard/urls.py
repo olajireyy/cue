@@ -1,7 +1,11 @@
+from dashboard import sounds as sound_views
 from django.urls import path
 from dashboard import views
 
 urlpatterns = [
+    path('api/sounds/',sound_views.sounds),
+    path('api/sounds/<uuid:sound_id>/',sound_views.delete_sound),
+    path('api/sounds/audio/<str:sound>/<int:seconds>/',sound_views.audio),
     # Auth endpoints
     path('login/', views.login_view, name='login'),
     path('register/', views.register_view, name='register'),
@@ -64,6 +68,7 @@ urlpatterns = [
     path('api/alarms/toggle/<int:alarm_id>/', views.api_alarm_toggle, name='api_alarm_toggle'),
     path('api/alarms/due/', views.alarms_due_api, name='alarms_due_api'),
     path('api/native/discovery-action/', views.native_discovery_action_api, name='native_discovery_action'),
+    path('api/alarms/cancel-event/<int:alarm_id>/', views.alarm_cancel_event_api),
     path('api/alarms/dismiss/<int:alarm_id>/', views.alarm_dismiss_api, name='alarm_dismiss_api'),
     path('api/alarms/snooze/<int:alarm_id>/', views.alarm_snooze_api, name='alarm_snooze_api'),
     path('api/push/config/', views.push_config_api, name='push_config_api'),

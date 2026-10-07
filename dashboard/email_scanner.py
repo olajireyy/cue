@@ -37,6 +37,8 @@ def scan_account(account):
         result = ingest_message(user=account.user, source=f'email:{account.pk}',
             sender=raw.sender, subject=raw.subject, body=raw.body,
             received_at=raw.received_at, external_id=raw.message_id)
+        if getattr(raw, 'provider_id', ''):
+            Message.objects.filter(ingestion_key=key).update(provider_id=raw.provider_id)
         if not result.duplicate:
             count += len(result.meetings)
     # Advance only after every item was processed. A concurrent scan must not

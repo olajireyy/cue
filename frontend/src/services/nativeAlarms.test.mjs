@@ -42,6 +42,7 @@ async function setup(platform = 'android') {
     '@capacitor/local-notifications': { LocalNotifications: local },
     '@capacitor/push-notifications': { PushNotifications: { addListener: listener, checkPermissions: async () => ({ receive: 'denied' }) } },
     './api': { api },
+    './eventTime': { eventCountdown: () => 'Event in 1 minute' },
   };
   const exports = {};
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL('./nativeAlarms.ts', import.meta.url), 'utf8').replaceAll('import.meta.env.VITE_CUE_API_ORIGIN', '"https://cue.example"'), {
@@ -110,4 +111,13 @@ test('cadence reminders retain their kind and use the notification sound', async
   await h.exports.syncNativeAlarms();
   const row=h.calls.find(([name]) => name === 'sync')[1].alarms[0];
   assert.equal(row.kind,'reminder'); assert.equal(row.sound,'soft');
+});
+
+
+test('Android carries custom sound, silent length and retry/vibration overrides into offline schedule', async () => {
+  const h=await setup();
+  h.api.getAlarms=async()=>({alarms:[{id:9,kind:'alarm',title:'Custom',remind_at:new Date(Date.now()+60000).toISOString(),meeting_status:'confirmed',alarm_options:{alarm_sound:'custom_12345678-1234-1234-1234-123456789abc',notification_duration_seconds:0,alarm_duration_seconds:15,missed_alarm_retries:0,vibration_enabled:false}}]});
+  await h.exports.syncNativeAlarms();
+  const row=h.calls.find(([name])=>name==='sync')[1].alarms[0];
+  assert.ok(row.sound.startsWith('custom_'));assert.equal(row.duration,15);assert.equal(row.notification_duration,0);assert.equal(row.max_retries,0);assert.equal(row.vibrate,false);
 });
