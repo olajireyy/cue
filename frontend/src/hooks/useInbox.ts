@@ -5,6 +5,10 @@ import { api } from '../services/api';
 import { Meeting } from '../types';
 import { useToast } from './useToast';
 
+const changePendingCount = (pendingDelta: number, phase: 'optimistic' | 'settled') => {
+  window.dispatchEvent(new CustomEvent('cue:counts-changed', { detail: { pendingDelta, phase } }));
+};
+
 export function useInbox(pollInterval = 30000) {
   const [meetings, setMeetings] = useState<Meeting[]>(() => peekResponse<{meetings: Meeting[]}>('/api/inbox/')?.meetings || []);
   const [loading, setLoading] = useState(() => !peekResponse('/api/inbox/'));
@@ -100,9 +104,11 @@ export function useInbox(pollInterval = 30000) {
     setMeetings((prev) => prev.filter((m) => m.id !== id));
     setTotal((count) => Math.max(0, count - 1));
     knownIdsRef.current.delete(id);
+    changePendingCount(-1, 'optimistic');
 
     try {
       const res = await api.confirmMeeting(id, customLocation);
+      changePendingCount(0, 'settled');
       showToast(res.message || `Meeting "${meeting?.title || ''}" confirmed! Alarm set.`, 'success');
     } catch (err: any) {
       // Revert if failed
@@ -111,6 +117,7 @@ export function useInbox(pollInterval = 30000) {
         setTotal((count) => count + 1);
         knownIdsRef.current.add(id);
       }
+      changePendingCount(1, 'settled');
       showToast(err.message || 'Failed to confirm meeting', 'error');
     } finally {
       setActionLoadingIds((prev) => prev.filter((item) => item !== id));
@@ -137,9 +144,11 @@ export function useInbox(pollInterval = 30000) {
     setMeetings((prev) => prev.filter((m) => m.id !== id));
     setTotal((count) => Math.max(0, count - 1));
     knownIdsRef.current.delete(id);
+    changePendingCount(-1, 'optimistic');
 
     try {
       const res = await api.dismissMeeting(id);
+      changePendingCount(0, 'settled');
       showToast(res.message || `Dismissed: ${meeting?.title || ''}`, 'info');
     } catch (err: any) {
       // Revert if failed
@@ -148,6 +157,7 @@ export function useInbox(pollInterval = 30000) {
         setTotal((count) => count + 1);
         knownIdsRef.current.add(id);
       }
+      changePendingCount(1, 'settled');
       showToast(err.message || 'Failed to dismiss meeting', 'error');
     } finally {
       setActionLoadingIds((prev) => prev.filter((item) => item !== id));
@@ -160,8 +170,10 @@ export function useInbox(pollInterval = 30000) {
     setMeetings((prev) => prev.filter((m) => m.id !== id));
     setTotal((count) => Math.max(0, count - 1));
     knownIdsRef.current.delete(id);
+    changePendingCount(-1, 'optimistic');
     try {
       const res = await api.mergeMeeting(id);
+      changePendingCount(0, 'settled');
       showToast(res.message || 'Duplicate sources merged.', 'success');
     } catch (err: any) {
       if (meeting) {
@@ -169,6 +181,7 @@ export function useInbox(pollInterval = 30000) {
         setTotal((count) => count + 1);
         knownIdsRef.current.add(id);
       }
+      changePendingCount(1, 'settled');
       showToast(err.message || 'Failed to merge duplicate', 'error');
     } finally {
       setActionLoadingIds((prev) => prev.filter((item) => item !== id));

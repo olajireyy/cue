@@ -1,6 +1,6 @@
 import { PermissionPrompt } from './components/PermissionPrompt';
 import { pollWhileVisible } from './services/polling';
-import React, { lazy, Suspense, useState, useEffect } from 'react';
+import React, { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
 import { Sidebar, MobileNavigation, MobileMoreSheet } from './components/Sidebar';
 import { Topbar } from './components/Topbar';
@@ -35,6 +35,8 @@ const AppLayout: React.FC = () => {
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(() => localStorage.getItem('cue:desktop-sidebar') !== 'closed');
   const [pendingCount, setPendingCount] = useState(0);
   const [reviewCount, setReviewCount] = useState(0);
+  const countMutations = useRef(0);
+  const countRevision = useRef(0);
   const [connected, setConnected] = useState(true);
   const [backOnline, setBackOnline] = useState(false);
   useEffect(() => {
@@ -105,9 +107,12 @@ const AppLayout: React.FC = () => {
   // Load pending count periodically
   useEffect(() => {
     const updateInboxCount = () => {
+      if (countMutations.current) return;
+      const revision = ++countRevision.current;
       api
         .getInboxCount()
         .then((res) => {
+          if (revision !== countRevision.current || countMutations.current) return;
           setPendingCount(res.pending_count);
           setReviewCount(res.needs_review_count);
 
@@ -121,10 +126,21 @@ const AppLayout: React.FC = () => {
 
     updateInboxCount();
     const stopPolling = pollWhileVisible(updateInboxCount, 60000);
-    window.addEventListener('cue:counts-changed', updateInboxCount);
+    const onCountsChanged = (event: Event) => {
+      const change = (event as CustomEvent<{ pendingDelta?: number; reviewDelta?: number; phase?: 'optimistic' | 'settled' }>).detail;
+      if (change?.phase === 'optimistic') countMutations.current += 1;
+      if (change?.phase === 'settled') countMutations.current = Math.max(0, countMutations.current - 1);
+      if (change && (change.pendingDelta || change.reviewDelta)) {
+        countRevision.current += 1;
+        if (change.pendingDelta) setPendingCount((count) => Math.max(0, count + change.pendingDelta!));
+        if (change.reviewDelta) setReviewCount((count) => Math.max(0, count + change.reviewDelta!));
+      }
+      if (!change || change.phase === 'settled' || (!change.pendingDelta && !change.reviewDelta)) updateInboxCount();
+    };
+    window.addEventListener('cue:counts-changed', onCountsChanged);
     return () => {
       stopPolling();
-      window.removeEventListener('cue:counts-changed', updateInboxCount);
+      window.removeEventListener('cue:counts-changed', onCountsChanged);
     };
   }, []);
 

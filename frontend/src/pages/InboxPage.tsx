@@ -83,6 +83,9 @@ export const InboxPage: React.FC<{ pendingCount?: number; reviewCount?: number }
 
   const handleConflictAction = async (meetingId: number, action: 'confirm' | 'dismiss') => {
     setConflictBusy(true);
+    const target = selectedDetailsMeeting?.id === meetingId
+      ? selectedDetailsMeeting : selectedDetailsMeeting?.related_meeting?.id === meetingId
+        ? selectedDetailsMeeting.related_meeting : null;
     try {
       const result = action === 'confirm' ? await api.confirmMeeting(meetingId) : await api.dismissMeeting(meetingId);
       setSelectedDetailsMeeting((current) => {
@@ -95,7 +98,7 @@ export const InboxPage: React.FC<{ pendingCount?: number; reviewCount?: number }
             : current;
       });
       await refetchMeetings();
-      window.dispatchEvent(new Event('cue:counts-changed'));
+      window.dispatchEvent(new CustomEvent('cue:counts-changed', { detail: { pendingDelta: target?.status === 'pending' ? -1 : 0, phase: 'settled' } }));
       showToast(result.message || (action === 'confirm' ? 'Meeting scheduled.' : 'Meeting dismissed.'), action === 'confirm' ? 'success' : 'info');
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Could not update meeting.', 'error');
@@ -161,14 +164,19 @@ export const InboxPage: React.FC<{ pendingCount?: number; reviewCount?: number }
 
   const handleDismissReview = async (id: number) => {
     setDismissingReviewId(id);
+    const dismissedMessage = reviewMessages.find((message) => message.id === id);
+    setReviewMessages((current) => current.filter((message) => message.id !== id));
+    setReviewTotal((count) => Math.max(0, count - 1));
+    window.dispatchEvent(new CustomEvent('cue:counts-changed', { detail: { reviewDelta: -1, phase: 'optimistic' } }));
     try {
       await api.dismissReviewMessage(id);
-      setReviewMessages((current) => current.filter((message) => message.id !== id));
-      setReviewTotal((count) => Math.max(0, count - 1));
       if (selectedReviewMessage?.id === id) setSelectedReviewMessage(null);
-      window.dispatchEvent(new Event('cue:counts-changed'));
+      window.dispatchEvent(new CustomEvent('cue:counts-changed', { detail: { phase: 'settled' } }));
       showToast('Message dismissed from review. It remains in Scan Logs.', 'info');
     } catch (error) {
+      if (dismissedMessage) setReviewMessages((current) => [dismissedMessage, ...current.filter((message) => message.id !== id)]);
+      setReviewTotal((count) => count + 1);
+      window.dispatchEvent(new CustomEvent('cue:counts-changed', { detail: { reviewDelta: 1, phase: 'settled' } }));
       showToast(error instanceof Error ? error.message : 'Could not dismiss message.', 'error');
     } finally {
       setDismissingReviewId(null);
@@ -502,7 +510,8 @@ export const InboxPage: React.FC<{ pendingCount?: number; reviewCount?: number }
           setSelectedReviewMessage(null);
           fetchReview();
           refetchMeetings();
-          window.dispatchEvent(new Event('cue:counts-changed'));
+          // Reviewing creates a pending meeting; the combined badge stays the same.
+          window.dispatchEvent(new CustomEvent('cue:counts-changed', { detail: { reviewDelta: -1, pendingDelta: 1, phase: 'settled' } }));
           setSearchParams({});
           showToast(message, 'success');
         }}
