@@ -5,7 +5,7 @@ from django.contrib.auth.models import User
 from django.test import Client, TestCase
 from django.utils import timezone
 
-from dashboard.models import Alarm, Meeting
+from dashboard.models import Alarm, Meeting, MeetingNotification
 
 
 class NativeAlarmActionTests(TestCase):
@@ -113,3 +113,26 @@ class NativeAlarmActionTests(TestCase):
         self.assertEqual(self.client.get(f'/api/upcoming/?meeting_id={foreign.pk}').json()['meetings'], [])
         self.client.logout()
         self.assertEqual(self.client.get('/api/native/alarm-state/').status_code, 401)
+
+    def test_snapshot_carries_bounded_message_context_for_offline_details(self):
+        self.meeting.original_message = 'Please meet in the laboratory. ' * 50
+        self.meeting.location = 'Science building'
+        self.meeting.save(update_fields=['original_message', 'location'])
+        row = self.client.get('/api/native/alarm-state/').json()['alarms'][0]
+        self.assertEqual(row['location'], 'Science building')
+        self.assertTrue(row['details'].startswith('Please meet in the laboratory.'))
+        self.assertTrue(row['details'].endswith('…'))
+        self.assertLessEqual(len(row['details']), 421)
+        self.assertNotEqual(row['body'], row['details'])
+
+    def test_snapshot_previews_new_actionable_item_without_full_message(self):
+        pending = Meeting.objects.create(user=self.user, title='Interview with Ayo', status='pending',
+                                         starts_at=timezone.now() + timedelta(days=1),
+                                         original_message='Interview details: please bring your portfolio. ' * 10)
+        notice = MeetingNotification.objects.create(meeting=pending, kind='detected')
+        state = self.client.get('/api/native/alarm-state/').json()
+        self.assertIn(notice.pk, state['active_notifications'])
+        preview = state['notification_previews'][0]
+        self.assertEqual(preview['title'], 'Interview with Ayo')
+        self.assertTrue(preview['body'].startswith('Interview details:'))
+        self.assertLessEqual(len(preview['body']), 181)

@@ -8,8 +8,11 @@ internal sealed class AlarmEntry
     [JsonPropertyName("kind")] public string Kind { get; set; } = "alarm";
     [JsonPropertyName("at")] public long At { get; set; }
     [JsonPropertyName("event_at")] public long EventAt { get; set; }
+    [JsonPropertyName("meeting")] public long Meeting { get; set; }
     [JsonPropertyName("title")] public string Title { get; set; } = "Cue alarm";
     [JsonPropertyName("body")] public string Body { get; set; } = "";
+    [JsonPropertyName("location")] public string Location { get; set; } = "";
+    [JsonPropertyName("details")] public string Details { get; set; } = "";
     [JsonPropertyName("sound")] public string Sound { get; set; } = "cue";
     [JsonPropertyName("snooze")] public int Snooze { get; set; } = 5;
     [JsonPropertyName("immersive")] public bool Immersive { get; set; } = true;
@@ -25,6 +28,15 @@ internal sealed class AlarmSnapshot
     [JsonPropertyName("owner")] public long Owner { get; set; }
     [JsonPropertyName("alarms")] public List<AlarmEntry> Alarms { get; set; } = [];
     [JsonPropertyName("active_notifications")] public List<long> ActiveNotifications { get; set; } = [];
+    [JsonPropertyName("notification_previews")] public List<NotificationPreview> NotificationPreviews { get; set; } = [];
+}
+
+internal sealed class NotificationPreview
+{
+    [JsonPropertyName("id")] public long Id { get; set; }
+    [JsonPropertyName("title")] public string Title { get; set; } = "";
+    [JsonPropertyName("body")] public string Body { get; set; } = "";
+    [JsonPropertyName("kind")] public string Kind { get; set; } = "";
 }
 
 internal sealed class PendingAction
@@ -32,6 +44,7 @@ internal sealed class PendingAction
     public long AlarmId { get; set; }
     public long ExpectedAt { get; set; }
     public long TargetAt { get; set; }
+    public long MeetingId { get; set; }
     public string Action { get; set; } = "dismiss";
 }
 

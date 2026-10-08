@@ -8,7 +8,8 @@ self.addEventListener('push', (event) => {
   } catch {
     payload = { body: event.data ? event.data.text() : 'A Cue reminder is due.' };
   }
-  const isAlarm = payload.notification_type === 'alarm' || (!payload.notification_type && Boolean(payload.alarm_id));
+  // An alarm ID alone does not identify its kind: cadence reminders have IDs too.
+  const isAlarm = payload.notification_type === 'alarm';
   const actions = isAlarm ? [
     { action: 'snooze', title: `Snooze ${payload.snooze_minutes || 5}m` },
     { action: 'dismiss', title: 'Dismiss' },

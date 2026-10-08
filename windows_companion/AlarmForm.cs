@@ -15,7 +15,8 @@ internal sealed class AlarmForm : Form
     private readonly Label date = new();
     private readonly Label eventTitle = new();
     private readonly Label eventTime = new();
-    private readonly Label detailText = new();
+    private readonly Label location = new();
+    private readonly TextBox detailText = new();
     private readonly Button detailButton = new();
     private readonly Panel card = new();
     private readonly Panel actions = new();
@@ -31,15 +32,15 @@ internal sealed class AlarmForm : Form
         this.customSound = customSound;
         bool headsUp = alarm.Kind == "heads_up";
         Text = headsUp ? "Cue · Event soon" : "Cue · Alarm";
-        BackColor = Color.FromArgb(12, 27, 31);
+        BackColor = Color.FromArgb(226, 245, 240);
         ForeColor = Color.White;
         Font = new Font("Segoe UI", 11);
         DoubleBuffered = true;
         TopMost = true;
         ShowInTaskbar = true;
         StartPosition = FormStartPosition.Manual;
-        MinimumSize = new Size(560, 600);
-        Size = new Size(700, 720);
+        MinimumSize = new Size(560, 590);
+        Size = new Size(760, 730);
         var area = Screen.FromPoint(Cursor.Position).WorkingArea;
         Location = new Point(area.Left + (area.Width - Width) / 2, area.Top + (area.Height - Height) / 2);
         if (alarm.Immersive)
@@ -48,16 +49,16 @@ internal sealed class AlarmForm : Form
             Bounds = Screen.FromPoint(Cursor.Position).Bounds;
         }
 
-        var brand = MakeLabel("CUE", 16, FontStyle.Bold, Color.FromArgb(149, 242, 216));
-        var status = MakeLabel(headsUp ? "EVENT SOON" : "ALARM · NOW", 11, FontStyle.Bold, Color.FromArgb(149, 242, 216));
-        clock.Font = new Font("Segoe UI Light", 64, FontStyle.Regular);
-        clock.ForeColor = Color.White;
+        var brand = MakeLabel("CUE", 13, FontStyle.Bold, Color.FromArgb(12, 123, 112));
+        var status = MakeLabel(headsUp ? EventCountdown(alarm.EventAt) : "Alarm now", 15, FontStyle.Bold, Color.FromArgb(14, 88, 83));
+        clock.Font = new Font("Segoe UI", 35, FontStyle.Regular);
+        clock.ForeColor = Color.FromArgb(21, 58, 61);
         clock.TextAlign = ContentAlignment.MiddleCenter;
         date.Font = new Font("Segoe UI", 12);
-        date.ForeColor = Color.FromArgb(175, 202, 204);
+        date.ForeColor = Color.FromArgb(78, 113, 111);
         date.TextAlign = ContentAlignment.MiddleCenter;
 
-        card.BackColor = Color.FromArgb(24, 54, 57);
+        card.BackColor = Color.FromArgb(250, 253, 252);
         card.Paint += (_, e) =>
         {
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -72,20 +73,25 @@ internal sealed class AlarmForm : Form
             e.Graphics.DrawPath(outline, path);
         };
         eventTitle.Font = new Font("Segoe UI", 22, FontStyle.Bold);
-        eventTitle.ForeColor = Color.White;
+        eventTitle.ForeColor = Color.FromArgb(18, 55, 58);
         eventTitle.Text = string.IsNullOrWhiteSpace(alarm.Title) ? "Cue alarm" : alarm.Title;
         eventTitle.TextAlign = ContentAlignment.MiddleCenter;
         eventTitle.AutoEllipsis = true;
         eventTime.Font = new Font("Segoe UI", 11);
-        eventTime.ForeColor = Color.FromArgb(180, 214, 210);
+        eventTime.ForeColor = Color.FromArgb(69, 102, 103);
         eventTime.TextAlign = ContentAlignment.MiddleCenter;
         long eventAt = alarm.EventAt > 0 ? alarm.EventAt : alarm.At;
         eventTime.Text = DateTimeOffset.FromUnixTimeMilliseconds(eventAt).ToLocalTime().ToString("ddd, d MMM · h:mm tt");
+        location.Text = string.IsNullOrWhiteSpace(alarm.Location) ? "" : alarm.Location;
+        location.Font = new Font("Segoe UI", 10);
+        location.ForeColor = Color.FromArgb(69, 102, 103);
+        location.TextAlign = ContentAlignment.MiddleCenter;
+        location.AutoEllipsis = true;
         detailButton.Text = "Details  ⌄";
         detailButton.FlatStyle = FlatStyle.Flat;
         detailButton.FlatAppearance.BorderSize = 0;
         detailButton.BackColor = Color.Transparent;
-        detailButton.ForeColor = Color.FromArgb(149, 242, 216);
+        detailButton.ForeColor = Color.FromArgb(8, 136, 123);
         detailButton.Font = new Font("Segoe UI", 11, FontStyle.Bold);
         detailButton.Cursor = Cursors.Hand;
         detailButton.Click += (_, _) =>
@@ -95,20 +101,30 @@ internal sealed class AlarmForm : Form
             detailButton.Text = detailsOpen ? "Hide details  ⌃" : "Details  ⌄";
             LayoutContent();
         };
-        detailText.Text = string.IsNullOrWhiteSpace(alarm.Body) ? "No additional details." : alarm.Body;
+        detailButton.Visible = !string.IsNullOrWhiteSpace(alarm.Details);
+        detailText.Text = alarm.Details;
         detailText.Font = new Font("Segoe UI", 11);
-        detailText.ForeColor = Color.FromArgb(219, 237, 234);
-        detailText.TextAlign = ContentAlignment.TopCenter;
+        detailText.ForeColor = Color.FromArgb(35, 70, 72);
+        detailText.BackColor = Color.FromArgb(239, 249, 246);
+        detailText.BorderStyle = BorderStyle.None;
+        detailText.Multiline = true;
+        detailText.ReadOnly = true;
+        detailText.ScrollBars = ScrollBars.Vertical;
+        detailText.TabStop = false;
         detailText.Visible = false;
-        card.Controls.AddRange([eventTitle, eventTime, detailButton, detailText]);
+        card.Controls.AddRange([eventTitle, eventTime, location, detailButton, detailText]);
 
         actions.BackColor = Color.Transparent;
         if (headsUp)
         {
             var gotIt = MakeAction("Got it", "Got it", false);
-            gotIt.Width = 190;
+            gotIt.Width = 160;
             gotIt.Click += (_, _) => Finish("dismiss");
-            actions.Controls.Add(gotIt);
+            var cancel = MakeAction("Cancel alarm", "Cancel remaining alarm and reminders", false);
+            cancel.Width = 145;
+            cancel.Font = new Font("Segoe UI", 11, FontStyle.Bold);
+            cancel.Click += (_, _) => Finish("cancel_alarm");
+            actions.Controls.AddRange([gotIt, cancel]);
         }
         else
         {
@@ -141,7 +157,7 @@ internal sealed class AlarmForm : Form
     protected override void OnPaintBackground(PaintEventArgs e)
     {
         using var background = new LinearGradientBrush(ClientRectangle,
-            Color.FromArgb(22, 65, 61), Color.FromArgb(9, 22, 29), 90f);
+            Color.FromArgb(226, 245, 240), Color.FromArgb(210, 234, 229), 90f);
         e.Graphics.FillRectangle(background, ClientRectangle);
     }
 
@@ -155,8 +171,8 @@ internal sealed class AlarmForm : Form
         {
             Text = text, AccessibleName = accessibleName, Width = 110, Height = 62,
             FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand,
-            BackColor = primary ? Color.FromArgb(149, 242, 216) : Color.FromArgb(31, 79, 76),
-            ForeColor = primary ? Color.FromArgb(13, 44, 46) : Color.White,
+            BackColor = primary ? Color.FromArgb(12, 151, 137) : Color.FromArgb(226, 245, 240),
+            ForeColor = primary ? Color.White : Color.FromArgb(9, 98, 90),
             Font = new Font("Segoe UI", primary ? 23 : 17, FontStyle.Bold)
         };
         button.FlatAppearance.BorderSize = 0;
@@ -171,29 +187,44 @@ internal sealed class AlarmForm : Form
         date.Text = now.ToString("dddd, d MMMM");
     }
 
+    private static string EventCountdown(long eventAt)
+    {
+        if (eventAt <= 0) return "Event soon";
+        var remaining = DateTimeOffset.FromUnixTimeMilliseconds(eventAt) - DateTimeOffset.Now;
+        if (remaining <= TimeSpan.Zero) return "Event now";
+        int minutes = (int)Math.Ceiling(remaining.TotalMinutes);
+        if (minutes >= 60) return $"Event in {minutes / 60} hour{(minutes / 60 == 1 ? "" : "s")}";
+        return $"Event in {minutes} minute{(minutes == 1 ? "" : "s")}";
+    }
+
     private void LayoutContent()
     {
         if (IsDisposed || Controls.Count == 0) return;
-        int width = Math.Min(560, Math.Max(400, ClientSize.Width - 64));
+        int width = Math.Min(650, Math.Max(400, ClientSize.Width - 48));
         int left = (ClientSize.Width - width) / 2;
-        int top = Math.Max(32, (ClientSize.Height - (detailsOpen ? 650 : 570)) / 2);
-        Controls["brand"]?.SetBounds(left, top, width, 32);
-        Controls["status"]?.SetBounds(left, top + 46, width, 28);
-        clock.SetBounds(left, top + 80, width, 116);
-        date.SetBounds(left, top + 188, width, 34);
-        int cardHeight = detailsOpen ? 226 : 165;
-        card.SetBounds(left, top + 240, width, cardHeight);
-        eventTitle.SetBounds(24, 18, width - 48, 62);
-        eventTime.SetBounds(24, 80, width - 48, 28);
-        detailButton.SetBounds((width - 150) / 2, 116, 150, 36);
-        detailText.SetBounds(28, 160, width - 56, 54);
-        actions.SetBounds(left, card.Bottom + 32, width, 76);
+        int detailHeight = Math.Clamp(ClientSize.Height - 500, 90, 230);
+        int cardHeight = detailsOpen ? 196 + detailHeight : 196;
+        int totalHeight = 154 + cardHeight + 100;
+        int top = Math.Max(16, (ClientSize.Height - totalHeight) / 2);
+        Controls["brand"]?.SetBounds(left, top, width, 24);
+        Controls["status"]?.SetBounds(left, top + 32, width, 28);
+        clock.SetBounds(left, top + 63, width, 58);
+        date.SetBounds(left, top + 119, width, 25);
+        card.SetBounds(left, top + 154, width, cardHeight);
+        eventTitle.SetBounds(28, 20, width - 56, 66);
+        eventTime.SetBounds(28, 88, width - 56, 25);
+        location.SetBounds(28, 118, width - 56, 23);
+        detailButton.SetBounds((width - 150) / 2, 150, 150, 36);
+        detailText.SetBounds(32, 194, width - 64, detailHeight - 10);
+        actions.SetBounds(left, card.Bottom + 20, width, 76);
         if (actions.Controls.Count == 1)
             actions.Controls[0].Location = new Point((width - actions.Controls[0].Width) / 2, 5);
         else
         {
-            actions.Controls[0].Location = new Point(width / 2 - 126, 5);
-            actions.Controls[1].Location = new Point(width / 2 + 16, 5);
+            int total = actions.Controls[0].Width + actions.Controls[1].Width + 24;
+            int firstLeft = (width - total) / 2;
+            actions.Controls[0].Location = new Point(firstLeft, 5);
+            actions.Controls[1].Location = new Point(firstLeft + actions.Controls[0].Width + 24, 5);
         }
     }
 

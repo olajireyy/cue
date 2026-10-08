@@ -104,11 +104,34 @@ export function useAlarms(pollInterval = 10000) {
       permission = await Notification.requestPermission();
     }
     if (permission === 'granted') {
-      new Notification(`${alarm.kind && alarm.kind !== 'alarm' ? eventCountdown(alarm.event_at) : 'Alarm now'} · ${alarm.title}`, {
-        silent: alarm.alarm_options?.sound_enabled === false || (alarm.kind === 'reminder' && alarm.alarm_options?.notification_duration_seconds === 0),
-        body: `${alarm.starts_at_display}${alarm.location ? ` · ${alarm.location}` : ''}. ${alarm.kind === 'reminder' ? 'Tap for details.' : alarm.kind === 'heads_up' ? 'Got it acknowledges this alert; your alarm stays set.' : 'Open to snooze or dismiss.'}`,
+      const kind = alarm.kind || 'alarm';
+      const title = `${kind !== 'alarm' ? eventCountdown(alarm.event_at) : 'Alarm now'} · ${alarm.title}`;
+      const options = {
+        silent: alarm.alarm_options?.sound_enabled === false || (kind === 'reminder' && alarm.alarm_options?.notification_duration_seconds === 0),
+        body: `${alarm.starts_at_display}${alarm.location ? ` · ${alarm.location}` : ''}. ${kind === 'reminder' ? 'Open for details or cancel the remaining alarm.' : kind === 'heads_up' ? 'Got it acknowledges this alert; your alarm stays set.' : 'Open to snooze or dismiss.'}`,
         icon: '/icon-192.png',
-      });
+      };
+      try {
+        const registration = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration('/') : undefined;
+        if (registration?.active) {
+          const actions = kind === 'reminder'
+            ? [{ action: 'cancel-alarm', title: 'Cancel alarm' }, { action: 'open', title: 'Details' }]
+            : kind === 'heads_up'
+              ? [{ action: 'dismiss', title: 'Got it' }, { action: 'cancel-alarm', title: 'Cancel alarm' }, { action: 'open', title: 'Details' }]
+              : [{ action: 'snooze', title: 'Snooze' }, { action: 'dismiss', title: 'Dismiss' }];
+          const notificationOptions = {
+            ...options,
+            tag: `cue-alarm-${alarm.alarm_id}`,
+            data: { url: `/schedule?meeting=${alarm.meeting_id}`, alarmId: alarm.alarm_id,
+              meetingId: alarm.meeting_id, notificationType: kind },
+            actions,
+          };
+          await registration.showNotification(title, notificationOptions);
+          return permission;
+        }
+      } catch { /* Browsers without actionable local notifications can still show a basic notice. */ }
+      const notice = new Notification(title, options);
+      notice.onclick = () => { window.location.assign(`/schedule?meeting=${alarm.meeting_id}`); };
     }
     return permission;
   }, []);

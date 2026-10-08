@@ -13,6 +13,7 @@ internal sealed class CompanionContext : ApplicationContext
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 5000 };
     private readonly ToolStripMenuItem startupItem;
     private readonly List<AlarmForm> windows = [];
+    private readonly List<ReminderNoticeForm> reminderWindows = [];
     private DesktopNoticeForm? notice;
     private DateTime nextSync = DateTime.MinValue;
     private DateTime nextActionRetry = DateTime.MinValue;
@@ -39,6 +40,8 @@ internal sealed class CompanionContext : ApplicationContext
         menu.Items.Add("Sync now", null, async (_, _) => await SyncAsync(true));
         menu.Items.Add("Test notification window", null, (_, _) => ShowNotice("Cue test notice", "Windows alert windows are ready while Cue runs in the tray."));
         menu.Items.Add("Test alarm window", null, (_, _) => ShowTestAlarm());
+        menu.Items.Add("Test advance alert", null, (_, _) => ShowTestAdvance());
+        menu.Items.Add("Test reminder notice", null, (_, _) => ShowTestReminder());
         menu.Items.Add(startupItem);
         menu.Items.Add("Quit", null, (_, _) => ExitThread());
         tray = new NotifyIcon { Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath ?? "") ?? SystemIcons.Application,
@@ -142,6 +145,11 @@ internal sealed class CompanionContext : ApplicationContext
             // A delayed action must not restore an alarm that this PC already dismissed or snoozed.
             foreach (var pending in state.PendingActions)
             {
+                if (pending.Action == "cancel_alarm" && pending.MeetingId > 0)
+                {
+                    state.Alarms.RemoveAll(item => item.Meeting == pending.MeetingId);
+                    continue;
+                }
                 var alarm = state.Alarms.FirstOrDefault(item => item.Id == pending.AlarmId && item.At == pending.ExpectedAt);
                 if (alarm is null) continue;
                 if (pending.Action is "snooze" or "auto_snooze")
@@ -164,9 +172,26 @@ internal sealed class CompanionContext : ApplicationContext
             if (state.NotificationBaselineReady || state.SeenNotifications.Count > 0)
             {
                 newlyDetected = snapshot.ActiveNotifications.Count(id => !state.SeenNotifications.Contains(id));
-                if (newlyDetected > 0) ShowNotice(newlyDetected == 1 ? "New Cue item" : "New Cue items",
-                    newlyDetected == 1 ? "One item needs your attention. Open Cue to review it."
-                    : $"{newlyDetected} items need your attention. Open Cue to review them.");
+                if (newlyDetected > 0)
+                {
+                    var previews = snapshot.NotificationPreviews.Where(item => !state.SeenNotifications.Contains(item.Id)).Take(3).ToList();
+                    if (newlyDetected == 1 && previews.Count == 1)
+                    {
+                        var item = previews[0];
+                        ShowNotice(item.Kind == "needs_review" ? "Needs review" : "New Cue item",
+                            item.Title + (item.Body.Length > 0 ? "\n" + item.Body : ""), window.ShowInbox);
+                    }
+                    else if (previews.Count > 0)
+                    {
+                        string body = string.Join("\n", previews.Select(item => "• " +
+                            (item.Title.Length > 64 ? item.Title[..63] + "…" : item.Title)));
+                        if (newlyDetected > previews.Count) body += $"\n+{newlyDetected - previews.Count} more";
+                        ShowNotice($"{newlyDetected} new Cue items", body, window.ShowInbox);
+                    }
+                    else ShowNotice(newlyDetected == 1 ? "New Cue item" : $"{newlyDetected} new Cue items",
+                        newlyDetected == 1 ? "One item needs your attention. Open Cue to review it."
+                        : $"{newlyDetected} items need your attention. Open Cue to review them.", window.ShowInbox);
+                }
             }
             state.SeenNotifications = snapshot.ActiveNotifications.ToHashSet();
             state.NotificationBaselineReady = true;
@@ -198,25 +223,59 @@ internal sealed class CompanionContext : ApplicationContext
 
     private static string Revision(AlarmEntry alarm) => $"{alarm.Id}:{alarm.At}";
 
-    private void ShowNotice(string title, string body)
+    private void ShowNotice(string title, string body, Action? open = null)
     {
         notice?.Close();
-        notice = new DesktopNoticeForm(title, body, window.ShowCue);
+        notice = new DesktopNoticeForm(title, body, open ?? window.ShowCue);
         var current = notice;
         current.FormClosed += (_, _) => { if (notice == current) notice = null; };
         current.Show();
-        tray.ShowBalloonTip(5000, title, body, ToolTipIcon.Info);
     }
 
     private void ShowTestAlarm()
     {
-        var sample = new AlarmEntry { Title = "Cue test alarm", Body = "This is a local window and sound test.",
+        var sample = new AlarmEntry { Title = "Cue test alarm", Location = "Main hall",
+            Details = "This is the original message preview. The full-screen Details panel should show useful context here, including why the event was created. Long messages can be scrolled without opening Cue.",
             At = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), EventAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), Duration = 15, MaxRetries = 0, Repeat = false, Immersive = true };
         var test = new AlarmForm(sample, (_, _) => { });
         windows.Add(test);
         test.FormClosed += (_, _) => windows.Remove(test);
         test.Show();
         WindowsAttention.Show(test);
+    }
+
+    private void ShowTestAdvance()
+    {
+        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var sample = new AlarmEntry { Title = "Cue test advance alert", Location = "Main hall",
+            Details = "This is a preview of the message behind the event. It stays available in Details even when this PC is offline.",
+            Kind = "heads_up", At = now, EventAt = now + (long)TimeSpan.FromMinutes(15).TotalMilliseconds,
+            Duration = 15, MaxRetries = 0, Repeat = false, Immersive = true };
+        var test = new AlarmForm(sample, (_, _) => { });
+        windows.Add(test);
+        test.FormClosed += (_, _) => windows.Remove(test);
+        test.Show();
+        WindowsAttention.Show(test);
+    }
+
+    private void ShowTestReminder()
+    {
+        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var sample = new AlarmEntry { Title = "Cue test reminder", Location = "Test location",
+            Details = "This is the saved message preview for the reminder. Details should expand this notice without opening the main Cue window.",
+            At = now, EventAt = now + (long)TimeSpan.FromHours(2).TotalMilliseconds,
+            Sound = "cue", NotificationDuration = 3 };
+        ShowReminder(sample, false);
+    }
+
+    private void ShowReminder(AlarmEntry alarm, bool saveAction)
+    {
+        state.CachedSounds.TryGetValue(alarm.Sound, out byte[]? clip);
+        var reminder = new ReminderNoticeForm(alarm,
+            action => { if (saveAction) QueueAction(alarm, action); }, clip);
+        reminderWindows.Add(reminder);
+        reminder.FormClosed += (_, _) => reminderWindows.Remove(reminder);
+        reminder.Show();
     }
 
     private void FireDue()
@@ -231,8 +290,7 @@ internal sealed class CompanionContext : ApplicationContext
             if (now - alarm.At > TimeSpan.FromMinutes(15).TotalMilliseconds) continue;
             if (alarm.Kind == "reminder")
             {
-                ShowNotice("Cue reminder", alarm.Title + " — " + alarm.Body);
-                QueueAction(alarm, "dismiss");
+                ShowReminder(alarm, true);
                 continue;
             }
             state.CachedSounds.TryGetValue(alarm.Sound, out byte[]? clip);
@@ -254,8 +312,11 @@ internal sealed class CompanionContext : ApplicationContext
             alarm.At = target;
             if (action == "auto_snooze") alarm.Retries++;
         }
+        else if (action == "cancel_alarm" && alarm.Meeting > 0)
+            state.Alarms.RemoveAll(item => item.Meeting == alarm.Meeting);
         else state.Alarms.RemoveAll(item => item.Id == alarm.Id);
-        state.PendingActions.Add(new PendingAction { AlarmId = alarm.Id, ExpectedAt = expected, TargetAt = target, Action = action });
+        state.PendingActions.Add(new PendingAction { AlarmId = alarm.Id, ExpectedAt = expected, TargetAt = target,
+            MeetingId = alarm.Meeting, Action = action });
         SecureStore.Save(state);
         nextActionRetry = DateTime.MinValue;
         nextSync = DateTime.MinValue;
@@ -308,6 +369,7 @@ internal sealed class CompanionContext : ApplicationContext
         NetworkChange.NetworkAvailabilityChanged -= OnNetworkChanged;
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         foreach (var window in windows.ToArray()) window.StopWithoutAction();
+        foreach (var reminder in reminderWindows.ToArray()) reminder.StopWithoutAction();
         notice?.Close();
         window.Quit();
         tray.Visible = false; tray.Dispose(); api.Dispose();

@@ -348,6 +348,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
               <div className="text-sm font-bold text-slate-900">
                 Auto-confirm
               </div>
+              <p className="text-xs text-slate-500">Possible duplicates and clashes still need review.</p>
             </div>
 
             <label className="relative inline-flex items-center cursor-pointer flex-shrink-0">

@@ -409,13 +409,13 @@ export const InboxPage: React.FC<{ pendingCount?: number; reviewCount?: number }
                         {meeting.related_meeting && meeting.match_status === 'possible_duplicate' && (
                           <div className="border-l-2 border-amber-500 bg-amber-50/50 py-2 pl-3 text-xs text-amber-950">
                             <p className="font-semibold">Possible duplicate: “{meeting.related_meeting.title}”</p>
-                            <p className="mt-1 hidden text-amber-800 sm:block">{meeting.related_meeting.starts_at_display}. Merge it or keep it separate.</p>
+                            <p className="mt-1 text-amber-800">Auto-confirm paused for this item. Merge it or keep it separate.</p>
                           </div>
                         )}
                         {meeting.related_meeting && meeting.match_status === 'conflict' && (
                           <div className="border-l-2 border-rose-500 bg-rose-50/50 py-2 pl-3 text-xs text-rose-950">
                             <p className="font-semibold">Clashes with “{meeting.related_meeting.title}”</p>
-                            <p className="mt-1 hidden text-rose-700 sm:block">Open details to compare them.</p>
+                            <p className="mt-1 text-rose-700">Auto-confirm paused for this item. Open details to compare them.</p>
                           </div>
                         )}
                       </div>

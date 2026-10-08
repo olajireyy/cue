@@ -159,6 +159,12 @@ internal sealed class CueWindow : Form
         Activate();
     }
 
+    public void ShowInbox()
+    {
+        ShowCue();
+        browser.CoreWebView2?.Navigate(Origin + "inbox?tab=review");
+    }
+
     public static void OpenInBrowser() => System.Diagnostics.Process.Start(
         new System.Diagnostics.ProcessStartInfo(Origin) { UseShellExecute = true });
 

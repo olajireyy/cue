@@ -28,7 +28,7 @@ export function HelpPage() {
     </nav>
     <Section id="reminders" title="Reminders and alarms">
       <p><Clock3 className="mr-2 inline h-4 w-4 text-teal-700" />The reminder pattern sends earlier heads-ups. Advance alert is one additional alert up to 30 minutes before the event. The event-time alarm is separate and can be turned off for an event.</p>
-      <p>Auto-confirm schedules detected events without inbox review. If it is off, you approve or dismiss detections first. An event can override your default sounds, snooze, ringing length and reminder choices.</p>
+      <p>Auto-confirm schedules clear future events without inbox review. Possible duplicates, time clashes and events whose time has passed still need review, even while Auto-confirm is on. If it is off, you approve or dismiss all detections first. An event can override your default sounds, snooze, ringing length and reminder choices.</p>
       <p>Repeat review and approval notices stops after you act. Automatic repeats more often as a known event time approaches. Missed alarm retries applies to an unanswered event-time alarm.</p>
     </Section>
     <Section id="sounds" title="Sounds and timing">
@@ -37,7 +37,7 @@ export function HelpPage() {
       <p>Browsers and iPhone background notifications use sounds and presentation controlled by the browser or operating system. Cue’s selected clips cannot override those system sounds.</p>
     </Section>
     <Section id="devices" title="What each device can do">
-      <p><Laptop2 className="mr-2 inline h-4 w-4 text-teal-700" /><strong>Windows app:</strong> Keep Cue running in the tray. It checks new items about every five minutes. Alarm edits inside the app request a local schedule refresh right away; changes from another device wait for sync. Saved alarms can ring and be snoozed or dismissed while offline. For faster alerts, enable push in an ordinary browser; Web Push is unavailable inside the app.</p>
+      <p><Laptop2 className="mr-2 inline h-4 w-4 text-teal-700" /><strong>Windows app:</strong> Keep Cue running in the tray. It checks new items about every five minutes. A due reminder shows a small Cue notice with time left, Details, Cancel alarm and Got it; only the actual alarm has Snooze. The notice does not open Cue's main window. Saved alarms can ring offline, and alarm edits inside the app request a local refresh. For faster new-item alerts, enable push in an ordinary browser; Web Push is unavailable inside the app.</p>
       <p><strong>Android app:</strong> Saved alarms can use native scheduling and a device alarm screen, subject to notification, precise-timing and full-screen permissions. New remote detections still need network delivery.</p>
       <p><strong>Browser:</strong> Web Push can notify you while Cue’s page is closed, subject to browser and system settings. It does not provide Cue’s native offline alarm screen. You may use browser push alongside the Windows app for faster new-item notices.</p>
       <p><strong>iPhone Home Screen app:</strong> Supported push follows iPhone notification rules. The current PWA cannot schedule Cue’s native offline alarm screen or select a separate background push sound.</p>
