@@ -44,6 +44,7 @@ internal sealed class CompanionState
     public List<PendingAction> PendingActions { get; set; } = [];
     public HashSet<string> FiredRevisions { get; set; } = [];
     public HashSet<long> SeenNotifications { get; set; } = [];
+    public bool NotificationBaselineReady { get; set; }
     public Dictionary<string, byte[]> CachedSounds { get; set; } = [];
     public bool StartAtLogin { get; set; }
     public bool BrowserProfileInitialized { get; set; }

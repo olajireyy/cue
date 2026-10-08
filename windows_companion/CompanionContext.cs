@@ -26,6 +26,7 @@ internal sealed class CompanionContext : ApplicationContext
         api.Restore(state);
         window = new CueWindow(state);
         window.SessionChanged += OnBrowserSessionChangedAsync;
+        window.SyncRequested += () => { nextSync = DateTime.MinValue; _ = SyncAsync(); };
         startupItem = new ToolStripMenuItem("Start when I sign in to Windows") { CheckOnClick = true, Checked = IsStartupEnabled() };
         startupItem.CheckedChanged += (_, _) => { if (!revertingStartup) SetStartup(startupItem.Checked); };
         var menu = new ContextMenuStrip();
@@ -86,6 +87,7 @@ internal sealed class CompanionContext : ApplicationContext
         foreach (var window in windows.ToArray()) window.StopWithoutAction();
         state.Alarms.Clear(); state.PendingActions.Clear();
         state.FiredRevisions.Clear(); state.SeenNotifications.Clear();
+        state.NotificationBaselineReady = false;
         state.CachedSounds.Clear();
     }
 
@@ -123,12 +125,13 @@ internal sealed class CompanionContext : ApplicationContext
             state.CachedSounds = state.CachedSounds.Where(item => state.Alarms.Any(alarm => alarm.Sound == item.Key))
                 .ToDictionary(item => item.Key, item => item.Value);
             state.FiredRevisions.IntersectWith(state.Alarms.Select(Revision));
-            if (state.SeenNotifications.Count > 0)
+            if (state.NotificationBaselineReady || state.SeenNotifications.Count > 0)
             {
                 int newlyDetected = snapshot.ActiveNotifications.Count(id => !state.SeenNotifications.Contains(id));
                 if (newlyDetected > 0) tray.ShowBalloonTip(5000, "New Cue items", $"{newlyDetected} item(s) need attention. Open Cue for actions.", ToolTipIcon.Info);
             }
             state.SeenNotifications = snapshot.ActiveNotifications.ToHashSet();
+            state.NotificationBaselineReady = true;
             api.SaveCookies(state);
             SecureStore.Save(state);
             sessionWarningShown = false;

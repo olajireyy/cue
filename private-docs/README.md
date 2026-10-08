@@ -12,7 +12,7 @@ Open `private-docs/current/` from the repository root.
 | `current/documentation/` | Current private maintenance manual, notification setup guide and project defense guide, with editable Markdown sources |
 | `current/evidence/` | Evidence checklist, blank register, and dated update notes; pending evidence is not a passed test |
 | `current/FILE_REGISTER.json` | Local file hashes and sizes for checking the current package |
-| `history/2026-10-06/` and dated `history/2026-10-07-*` / `history/2026-10-08-*` | Previous reports, guides, packages and source records preserved with manifests |
+| `history/2026-10-06/` and dated `history/2026-10-07-*` / `history/2026-10-08-*` | Previous reports, guides, packages and source records preserved with manifests, including the pre-Windows-notification report revision |
 | `qa/` | Local rendering and validation outputs, not submission files |
 | `tools/` | Current local document builder and inventory tools |
 
@@ -23,7 +23,7 @@ The current report names are:
 - `CSC396_Office_Practical_Report_With_Screenshots.docx`
 - `CSC398_SIWES_Report_With_Screenshots.docx`
 
-The 8 October ZIP contains the four current reports and evidence checklist/register. It does not contain the private guides or full dated change notes. Use the loose current documents when working on documentation; use the report ZIP when transferring that report revision. Check the evidence checklist before submission.
+The 8 October ZIP contains the four current reports and evidence checklist/register. The CSC392 report now describes Windows tray sync and browser push separately. The ZIP does not contain the private guides or full dated change notes. Use the loose current documents when working on documentation; use the report ZIP when transferring that report revision. Check the evidence checklist before submission.
 
 Older files labelled final, corrected or updated inside `history/` are historical versions, not the current submission set. Historical scripts may contain old absolute paths; inspect and adapt them before use. Do not run them against `current/` without a backup.
 

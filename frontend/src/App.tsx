@@ -25,6 +25,7 @@ const HistoryPage = lazy(() => import('./pages/HistoryPage').then((module) => ({
 const RulesPage = lazy(() => import('./pages/RulesPage').then((module) => ({ default: module.RulesPage })));
 const IntegrationsPage = lazy(() => import('./pages/IntegrationsPage').then((module) => ({ default: module.IntegrationsPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((module) => ({ default: module.SettingsPage })));
+const HelpPage = lazy(() => import('./pages/HelpPage').then((module) => ({ default: module.HelpPage })));
 const SetupPage = lazy(() => import('./pages/SetupPage').then((module) => ({ default: module.SetupPage })));
 const ScanPage = lazy(() => import('./pages/ScanPage').then((module) => ({ default: module.ScanPage })));
 
@@ -68,12 +69,12 @@ const AppLayout: React.FC = () => {
 
   const { user, logout } = useAuth();
   const needsSetup = user?.onboarding_completed === false;
-  const setupRouteAllowed = ['/setup', '/integrations', '/rules'].includes(pathname);
+  const setupRouteAllowed = ['/setup', '/integrations', '/rules', '/help'].includes(pathname);
   // Global Alarms hook & listener
   const { activeDueAlarm, alarmOptions, dismissDueAlarm, cancelUpcomingAlarm, snoozeDueAlarm, previewAlarm } = useAlarms();
   // Global WhatsApp status hook for Topbar badge
   const { status: waStatus } = useWhatsAppStatus();
-  const usesCompactPageGutter = ['/rules', '/integrations', '/settings'].includes(pathname);
+  const usesCompactPageGutter = ['/rules', '/integrations', '/settings', '/help'].includes(pathname);
 
   useEffect(() => {
     localStorage.setItem('cue:desktop-sidebar', desktopSidebarOpen ? 'open' : 'closed');
@@ -188,6 +189,7 @@ const AppLayout: React.FC = () => {
             <Route path="/rules" element={<RulesPage />} />
             <Route path="/integrations" element={<IntegrationsPage />} />
             <Route path="/settings" element={<SettingsPage onPreviewAlarm={previewAlarm} />} />
+            <Route path="/help" element={<HelpPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
           </Suspense>}

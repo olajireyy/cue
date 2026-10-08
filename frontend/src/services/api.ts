@@ -94,6 +94,12 @@ async function request<T>(url: string, options: RequestInit = {}, attempt = 0): 
   backendRetryAt = 0;
   reportConnection(true);
   if (method === 'GET') saveResponse(url, data);
+  else if (navigator.userAgent.includes('CueDesktop/') &&
+    /^\/(?:api\/(?:inbox\/(?:confirm|dismiss|merge)\/|meeting\/(?:edit|delete|location)\/|alarms\/(?:toggle|cancel-event|dismiss|snooze)\/|history\/\d+\/approve-meeting\/|rules\/|settings\/reset-all\/)|scan\/message\/)/.test(url)) {
+    // Refresh the companion only when an edit could change local alarms.
+    const desktop = window as Window & { chrome?: { webview?: { postMessage: (message: unknown) => void } } };
+    desktop.chrome?.webview?.postMessage({ type: 'cue:sync' });
+  }
   return data as T;
 }
 

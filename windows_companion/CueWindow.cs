@@ -18,6 +18,7 @@ internal sealed class CueWindow : Form
     private bool checkingSession;
 
     public event Func<string, string, Task<bool>>? SessionChanged;
+    public event Action? SyncRequested;
 
     public CueWindow(CompanionState savedState)
     {
@@ -76,6 +77,18 @@ internal sealed class CueWindow : Form
             await browser.EnsureCoreWebView2Async(environment);
             var core = browser.CoreWebView2 ?? throw new InvalidOperationException("The Windows web view did not initialize.");
             core.Settings.UserAgent += " CueDesktop/1";
+            core.WebMessageReceived += (_, args) =>
+            {
+                if (!Uri.TryCreate(args.Source, UriKind.Absolute, out var source) ||
+                    !string.Equals(source.GetLeftPart(UriPartial.Authority), Origin.TrimEnd('/'), StringComparison.OrdinalIgnoreCase)) return;
+                try
+                {
+                    using var message = System.Text.Json.JsonDocument.Parse(args.WebMessageAsJson);
+                    if (message.RootElement.TryGetProperty("type", out var type) && type.GetString() == "cue:sync")
+                        SyncRequested?.Invoke();
+                }
+                catch (System.Text.Json.JsonException) { /* Ignore unrelated web messages. */ }
+            };
             var manager = core.CookieManager;
             var existing = await manager.GetCookiesAsync(Origin);
             if (!savedState.BrowserProfileInitialized && !existing.Any(cookie => cookie.Name == "sessionid") && savedState.SessionId.Length > 0)

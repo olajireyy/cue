@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Inbox, Calendar, Sparkles, Link2, Settings, LogOut, X, FileText, MoreHorizontal, PanelLeftClose, PanelLeftOpen, ChevronRight, ClipboardPaste } from 'lucide-react';
+import { LayoutDashboard, Inbox, Calendar, Sparkles, Link2, Settings, LogOut, X, FileText, MoreHorizontal, PanelLeftClose, PanelLeftOpen, ChevronRight, ClipboardPaste, CircleHelp } from 'lucide-react';
 import { UserProfile } from '../types';
 import { CueLogo } from './CueLogo';
 
@@ -21,6 +21,7 @@ const navItems = [
   { to: '/rules', label: 'Rules', icon: Sparkles },
   { to: '/integrations', label: 'Integrations', icon: Link2 },
   { to: '/settings', label: 'Settings', icon: Settings },
+  { to: '/help', label: 'Help', icon: CircleHelp },
 ];
 
 export const Sidebar: React.FC<SidebarProps> = ({ pendingCount = 0, user, desktopOpen, onToggleDesktop, onLogout }) => (
@@ -78,7 +79,7 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({ pendingCount
     { to: '/inbox', label: 'Inbox', icon: Inbox },
     { to: '/schedule', label: 'Schedule', icon: Calendar },
   ];
-  const moreActive = moreOpen || ['/scan', '/setup', '/logs', '/rules', '/integrations', '/settings'].some((path) => location.pathname.startsWith(path));
+  const moreActive = moreOpen || ['/scan', '/setup', '/logs', '/rules', '/integrations', '/settings', '/help'].some((path) => location.pathname.startsWith(path));
   return (
     <nav aria-label="Mobile navigation" className="cue-mobile-nav fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 bg-[#fbfcfa]/95 px-2 pt-1.5 shadow-[0_-10px_35px_rgba(15,23,42,0.07)] backdrop-blur-xl md:hidden">
       {items.map(({ to, label, icon: Icon }) => (
@@ -108,6 +109,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({ open, onClose,
       { to: '/rules', label: 'Detection rules', description: 'Choose what Cue looks for', icon: Sparkles },
       { to: '/integrations', label: 'Integrations', description: 'Connect your accounts', icon: Link2 },
       { to: '/settings', label: 'Settings', description: 'Preferences and account', icon: Settings },
+      { to: '/help', label: 'Help', description: 'How Cue works', icon: CircleHelp },
     ] },
   ];
   return (
