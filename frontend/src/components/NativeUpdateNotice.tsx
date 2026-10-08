@@ -22,7 +22,12 @@ export function NativeUpdateNotice() {
     const desktopVersion = /CueDesktop\/([\d.]+)/.exec(navigator.userAgent)?.[1];
     if (!isAndroidNativeApp && !desktopVersion) return;
     let active = true;
-    void (async () => {
+    let checking = false;
+    let lastCheckedAt = 0;
+    const check = async () => {
+      if (checking || Date.now() - lastCheckedAt < 6 * 60 * 60 * 1000) return;
+      checking = true;
+      lastCheckedAt = Date.now();
       try {
         const links = await api.getDownloadLinks();
         let available: AvailableUpdate | null = null;
@@ -40,8 +45,17 @@ export function NativeUpdateNotice() {
         }
         if (active && available && sessionStorage.getItem(`cue:update-dismissed:${available.platform}:${available.version}`) !== '1') setUpdate(available);
       } catch { /* Update checks must not interrupt alarms or normal use. */ }
-    })();
-    return () => { active = false; };
+      finally { checking = false; }
+    };
+    const onReturn = () => { if (!document.hidden) void check(); };
+    void check();
+    window.addEventListener('focus', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', onReturn);
+      document.removeEventListener('visibilitychange', onReturn);
+    };
   }, []);
   if (!update) return null;
   return <aside role="status" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-200 bg-white px-4 py-3 shadow-sm">
