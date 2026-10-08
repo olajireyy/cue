@@ -1,6 +1,6 @@
 # Reports and private documentation
 
-This directory is the entry point for the owner's local reports and private documentation. Only this index is published on GitHub. The documents, evidence, archives and private source material remain local and ignored by Git; cloning the repository does not download them.
+This directory is the entry point for the owner's reports and private documentation. A curated set of current Word reports, Word guides, and blank/current evidence notes is backed up in the **private** Cue GitHub repository. Dated history, editable guide sources, completed evidence, QA and local state remain only on the owner's computer. Keep the repository private before cloning or sharing it.
 
 ## Current files on the owner's computer
 
@@ -23,7 +23,7 @@ The current report names are:
 - `CSC396_Office_Practical_Report_With_Screenshots.docx`
 - `CSC398_SIWES_Report_With_Screenshots.docx`
 
-The 8 October ZIP contains the four current reports and evidence checklist/register. Its CSC392 report includes Windows tray sync, browser push, and optional contact import as future work. The ZIP does not contain the private guides or full dated change notes. Use the loose current documents when editing; use the ZIP when transferring this report set. Check the evidence checklist before submission.
+The 8 October ZIP is an older local package and is not the current GitHub backup. Use the loose current Word reports and guides. The current CSC392 and CSC394 reports contain dated implementation updates; historical September measurements, Office practical work and SIWES placement activities are preserved. Check the evidence checklist before submission.
 
 Older files labelled final, corrected or updated inside `history/` are historical versions, not the current submission set. They are kept for rollback and for tracing how report claims changed; they are not needed to run Cue or to submit the current report set. Start at `current/README.md` and ignore `history/` unless you need an earlier version. Historical scripts may contain old absolute paths; inspect and adapt them before use. Do not run them against `current/` without a backup.
 
@@ -43,6 +43,6 @@ The cleanup consolidated documentation, not runtime data. No dependencies, datab
 
 ## Keeping this directory current
 
-Follow the root `AGENTS.md`: update affected documentation with relevant application changes, date evidence accurately, preserve originals before editing reports, and refresh the local file register after document changes. Keep private contents out of Git even when this index changes. This is a maintenance workflow, not a background synchronization service or cloud backup.
+Follow the root `AGENTS.md`: update affected documentation with relevant application changes, date evidence accurately, preserve originals before editing reports, and refresh the local file register after document changes. Only the explicit current-document allowlist is backed up to the private GitHub repository. The local history and file register still need separate backups; Git does not automatically synchronize future edits.
 
 For public technical instructions, read [the project README](../README.md) and [the handover guide](../README_HANDOVER.md).

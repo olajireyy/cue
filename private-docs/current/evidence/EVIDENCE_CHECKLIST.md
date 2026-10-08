@@ -1,0 +1,72 @@
+# Evidence needed for the course reports
+
+Updated 8 October 2026 for the current report package and defense guide. The reports retain historical results and identify checks still pending. This checklist is a collection plan, not evidence that the checks have passed. If a test cannot be performed, retain the limitation rather than inventing a result. Confirm any compulsory submission format with the assessor.
+
+## CSC392 Software project
+
+### Current implementation and automated checks
+
+Save the commit ID, execution date, environment, exact command and complete output for a fresh backend test run, WhatsApp Node tests, frontend production build, Django system checks and migration drift check. Keep failures and reruns, explaining any environmental restriction. Screenshots of a final green line alone are weaker than the complete log. The report's September totals must stay dated until new evidence replaces them.
+
+### Genuine current application screenshots
+
+Capture Rules showing only detection and ignore words; Settings showing reminder patterns, custom intervals, Auto-confirm and sound; a successful save and reload; WhatsApp linking/connected status and the disconnected recovery action where available. Do not intentionally damage the live session to create an error screenshot; reproduce failure paths with test fixtures or a separate test account.
+
+For the core workflow, use an identifiable fictional message containing a future date and time. Capture its input, extracted fields, approval and saved schedule. Record the expected and actual date/time, timezone, source and outcome. Test a duplicate, a reschedule and a missing-time example as separate cases. A UI preview does not prove an actual alarm fired.
+
+Place new redacted screenshots under `current/evidence/screenshots/`, then replace the existing image in the loose CSC392 Word file at these figure slots: 4.1 setup; 4.2 manual scan; 4.3 extracted details; 4.4 Gmail; 4.5 WhatsApp; 4.6 schedule; 4.7 Windows alarm; 4.8 Android alarm; 5.1 clash. The figure numbers and in-text references already exist. Figures 4.7 and 4.8 are illustrative until actual device captures replace them. Refresh architecture Figure 3.1 and workflow Figure 3.2 only if their paths have changed. In CSC394, Figure 3.1 is the model diagram and needs a refresh only after a schema change. CSC396/CSC398 figures record earlier Office and placement work and should not be replaced by October Cue screens. After replacement, inspect pagination and rebuild the dated report ZIP. The defense guide gives the full procedure.
+
+### Cron and live integration
+
+Retain a redacted scheduler execution showing the new host, POST endpoint, time and response. Pair it with a completion log and an observable result, such as the corresponding email being ingested or the expected reminder arriving. A 202 response establishes queue acceptance only. Never capture Authorization values, QR codes, pairing codes, cookies or provider tokens.
+
+### Physical notification delivery
+
+For each platform actually claimed as tested, record device model, OS version, app version/commit, permissions, timezone, scheduled time and actual receipt time. Use screenshots or a short recording of real delivery. Include foreground, background/locked screen, offline/reconnect and relevant battery/Focus/reboot cases. Record snooze and dismiss behavior. If Android or iOS is unavailable, leave that platform unverified rather than presenting a web preview as proof.
+
+### Bandwidth claims
+
+Capture Render's HTTP-response versus service-initiated totals and Neon usage at known start/end times over comparable workloads. Record duration, connected sessions, approximate message volume, deployment commit and any resets. Report the change over the interval, not cumulative totals alone. Use sanitized logs for full/delta writes as supporting evidence, not a substitute for provider billing metrics. A short low-traffic period cannot establish that limits will never be reached.
+
+### Extraction accuracy
+
+Only needed for a numerical accuracy claim: prepare an anonymized labelled set with expected meeting/non-meeting decisions and expected fields. Save predictions, counts and precision/recall calculations; record sample size and selection method. Keep illustrative examples separate from measured results.
+
+
+### New October acceptance evidence
+
+Record the deployed commit and migration output before claiming the revised reports describe production. On a rebuilt Android installation, capture an advance alert and the event-time alarm separately, Got it preserving the alarm, a tier reminder that does not dismiss the alarm, custom sound playback, and offline snooze/cancel followed by reconnect. Include device, OS, app commit, scheduled and observed times. Test a real Gmail consent return and back-to-back live WhatsApp messages; save counts and timestamps, including any missed items. Keep local automated results separate from those live outcomes. For CSC394, retain an isolated PostgreSQL migration/restore and ownership check for CustomSound and GoogleLinkAttempt. An ERD or SQLite test is not proof of a production restore.
+
+For the two-phone WhatsApp notification test, record sender one/two-tick time, primary-phone WhatsApp receipt, Cue inbox detection and second-phone Cue notification separately. Test with Cue closed after its first launch, sign-in and notification permission grant; repeat after a fresh install and record native registration and cron status. A Connected socket indicator or provider acceptance alone is not evidence that a particular phone displayed a timely notification.
+
+For the contact-name issue, save the same test contact on the linked WhatsApp account's main phone and the second phone. Send a new eligible message, record the main phone's saved label, WhatsApp profile name, Cue sender display, and time. A passing Node unit test does not prove that WhatsApp delivered the saved label to its linked client. Old stored detections are not retroactively renamed.
+
+After rebuilding Android with migration 0033, record a three-second and a ten-second selected notification tone, a short and a long alarm ring, and a short source clip repeated only at the longer notification setting. Confirm advance alerts are Off–30 minutes in Settings and event editing, and that an older over-30-minute advance becomes an ordinary reminder plus the new 30-minute alert where still future. Browser system and iOS notification audio remain platform controlled.
+
+## CSC394 Database project
+
+- Capture migration status through 0032 and a sanitized schema listing showing whatsapp_socket_records, dashboard_googlelinkattempt, dashboard_customsound, alarm kind and repeat-notice fields, plus their ownership and uniqueness rules. A schema-only view is sufficient; do not expose credential rows.
+- Save test logs for baseline-plus-delta restoration, key deletion, retry handling and user/session isolation. Record database engine/version. SQLite success does not establish PostgreSQL locking behavior.
+- For production recovery claims, restore a backup into an isolated database with the appropriate separately protected encryption key. Record backup time, restore steps, elapsed time, integrity checks and recovery point. Do not experiment with rollback on the live database.
+- Keep the Appendix C synthetic SQL commands and real execution output together. Label the engine, version and execution date. It remains a teaching exercise, not a production migration test.
+- If claiming concurrent PostgreSQL behavior, retain a controlled test that exercises simultaneous writes and checks the final state and constraints.
+
+## CSC396 Office practical
+
+The existing workplace screenshots demonstrate related skills. They do not complete the separate Cue exercises described in the report.
+
+1. **Word:** retain the actual Cue maintenance DOCX and matching PDF with heading styles, automatic contents, page numbers, a captioned figure and a five-record test table. Keep a review copy or screenshots showing the requested Track Changes edit and comment before accepting/resolving them. Check the final export.
+2. **Excel:** retain the actual XLSX with the sample register, live formulas, validation, conditional formatting, chart, defect sheet and PivotTable. Capture the formulas and results. Verify 65 planned, 60 executed, 53 passed, 7 failed, 88.33% pass rate and 92.31% coverage. Demonstrate range expansion with the temporary sixth sample module. These figures remain synthetic.
+3. **PowerPoint:** retain the actual twelve-slide Cue PPTX and PDF backup, with diagram, sanitized screenshot, labelled sample-data chart and speaker notes. Record a rehearsal duration and check fonts, links and media on the presentation computer. The existing eleven-slide Bitrow screenshot is a different presentation.
+
+## CSC398 SIWES
+
+Retain the placement logbook, genuine March–August work evidence you are permitted to submit, and signed certification where required. A task/ticket, permitted source excerpt, test record or supervisor confirmation should identify your contribution rather than merely showing an application's interface. The report already qualifies the later social-music screenshot; retain that qualification. Do not add October Cue work as placement experience or manufacture signatures.
+
+## How to label every evidence item
+
+Use a simple register: evidence ID, report section, claim/test, date, app commit or file version, environment, expected result, actual result, pass/fail/not tested, and evidence filename. Keep a sanitized submission copy and preserve the original privately. The included CSV is a blank template.
+
+## Package changes
+
+CSC392 and CSC394 gained a dated 8 October implementation note; all four reports had bibliography sections and screenshot source labels removed at the owner's request. Previous report files and the 7 October ZIP are in dated history. September test totals and the March–August SIWES placement remain historical. No new live-test success or training activity has been invented.

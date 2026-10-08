@@ -59,3 +59,24 @@ windows_companion/installer-output/
 windows_companion/installer/WebView2Setup.exe
 windows_companion/tools/
 *.csproj.user
+
+# Curated current-document backup in the private Cue repository only.
+!/private-docs/current/
+/private-docs/current/*
+!/private-docs/current/README.md
+!/private-docs/current/reports/
+/private-docs/current/reports/*
+!/private-docs/current/reports/CSC392_Cue_Software_Project_Report.docx
+!/private-docs/current/reports/CSC394_Cue_Database_Project_Report.docx
+!/private-docs/current/reports/CSC396_Office_Practical_Report_With_Screenshots.docx
+!/private-docs/current/reports/CSC398_SIWES_Report_With_Screenshots.docx
+!/private-docs/current/documentation/
+/private-docs/current/documentation/*
+!/private-docs/current/documentation/Cue_Private_Maintenance_Manual.docx
+!/private-docs/current/documentation/Cue_Notification_Setup_Guide.docx
+!/private-docs/current/documentation/Cue_Project_Defense_Guide.docx
+!/private-docs/current/evidence/
+/private-docs/current/evidence/*
+!/private-docs/current/evidence/EVIDENCE_CHECKLIST.md
+!/private-docs/current/evidence/CHANGE_NOTES.md
+!/private-docs/current/evidence/EVIDENCE_REGISTER_TEMPLATE.csv

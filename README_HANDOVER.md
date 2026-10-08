@@ -6,7 +6,7 @@ This guide explains the code and operations needed to maintain Cue. The initial 
 
 Start with [README.md](README.md), then read `dashboard/models.py`, `dashboard/services.py`, `cue/extractor/meeting_parser.py`, `dashboard/urls.py`, and `frontend/src/services/api.ts`. For a bug, use the troubleshooting section and follow the relevant data path before editing shared code.
 
-For a project defense or later owner review, also read the local `private-docs/current/documentation/Cue_Project_Defense_Guide.docx`. It combines the academic explanation, likely questions, a demo route and exact screenshot replacement slots. Its editable Markdown source and the four current course reports stay local under `private-docs/current/` and are not committed.
+For a project defense or later owner review, read `private-docs/current/documentation/Cue_Project_Defense_Guide.docx`. It combines the academic explanation, likely questions, a demo route and screenshot replacement slots. The four current Word reports and three Word guides are backed up in this private GitHub repository. Editable guide sources, dated history and completed evidence remain local.
 
 ## Architecture and execution
 
@@ -333,7 +333,7 @@ The recipient should clone the repository, run it locally, execute tests, deploy
 
 Private development history and academic reports belong to the project owner and are intentionally outside the tracked code. Old planning documents are historical evidence, not current operating instructions.
 
-The [private documentation index](private-docs/README.md) identifies the current local reports, guides, evidence and historical archive. Only that index is tracked. Follow `AGENTS.md` to update relevant public and available local private documentation alongside future changes.
+The [private documentation index](private-docs/README.md) identifies the current reports, guides, evidence and historical archive. A narrow current-document allowlist is tracked in this private repository; dated history, editable guide sources and completed evidence remain local. Follow `AGENTS.md` when updating them.
 
 For a whole-repository inventory, use the root README's “Finding files without confusing old copies” table. Source, migrations and workflows are tracked; ignored dependencies and build products are reproducible, whereas local WhatsApp profiles, credentials, backups and database files may preserve unique state. `private-docs/history/` also contains dated report snapshots and older Windows EXEs for rollback; none is the current report set or a second source tree. `private-docs/qa/` is render verification, not handover material. Do not bulk-delete ignored folders when cleaning documentation.
 
