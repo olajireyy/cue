@@ -9,10 +9,10 @@ class DownloadLinksTests(SimpleTestCase):
             response = self.client.get('/api/downloads/')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {
-            'android': 'https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/9f2ad85d87e8a03c9de49e4b9b5ecdaf4cf1a277/Cue-Android.apk',
-            'windows': 'https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/9f2ad85d87e8a03c9de49e4b9b5ecdaf4cf1a277/CueSetup.exe',
-            'android_version_code': 13,
-            'windows_version': '0.1.0',
+            'android': 'https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/2dfd539bb9e5430acb2dc79ab963c4294edbfc54/Cue-Android-e247005.apk?inline=false',
+            'windows': 'https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/2dfd539bb9e5430acb2dc79ab963c4294edbfc54/CueSetup-e247005.exe?inline=false',
+            'android_version_code': 15,
+            'windows_version': '0.2.0',
         })
 
     def test_public_links_are_available_without_sign_in(self):

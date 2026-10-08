@@ -60,8 +60,8 @@ def api_auth_csrf(request):
 def api_downloads(request):
     """Small public link list; large installers are hosted outside Render."""
     verified_defaults = {
-        'CUE_ANDROID_DOWNLOAD_URL': 'https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/9f2ad85d87e8a03c9de49e4b9b5ecdaf4cf1a277/Cue-Android.apk',
-        'CUE_WINDOWS_DOWNLOAD_URL': 'https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/9f2ad85d87e8a03c9de49e4b9b5ecdaf4cf1a277/CueSetup.exe',
+        'CUE_ANDROID_DOWNLOAD_URL': 'https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/2dfd539bb9e5430acb2dc79ab963c4294edbfc54/Cue-Android-e247005.apk?inline=false',
+        'CUE_WINDOWS_DOWNLOAD_URL': 'https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/2dfd539bb9e5430acb2dc79ab963c4294edbfc54/CueSetup-e247005.exe?inline=false',
     }
 
     def public_url(name):
@@ -78,8 +78,8 @@ def api_downloads(request):
     windows = public_url('CUE_WINDOWS_DOWNLOAD_URL')
     # An overridden link is not necessarily the verified build. Suppress update
     # prompts until its matching version is configured as well.
-    android_code = 13 if android == verified_defaults['CUE_ANDROID_DOWNLOAD_URL'] else 0
-    windows_version = '0.1.0' if windows == verified_defaults['CUE_WINDOWS_DOWNLOAD_URL'] else ''
+    android_code = 15 if android == verified_defaults['CUE_ANDROID_DOWNLOAD_URL'] else 0
+    windows_version = '0.2.0' if windows == verified_defaults['CUE_WINDOWS_DOWNLOAD_URL'] else ''
     if android and not android_code:
         try:
             android_code = max(0, int(os.environ.get('CUE_ANDROID_VERSION_CODE', '0')))
