@@ -1,9 +1,9 @@
 # Current owner files
 
-Start here. Reviewed 8 October 2026.
+Start here. Reviewed 9 October 2026.
 
 - Current Word reports: [CSC392 Cue software project](reports/CSC392_Cue_Software_Project_Report.docx), [CSC394 database project](reports/CSC394_Cue_Database_Project_Report.docx), [CSC396 Office practical](reports/CSC396_Office_Practical_Report_With_Screenshots.docx), and [CSC398 SIWES](reports/CSC398_SIWES_Report_With_Screenshots.docx).
-- [Current private maintenance manual](documentation/Cue_Private_Maintenance_Manual.docx) — owner operations, reviewed 8 October.
+- [Current private maintenance manual](documentation/Cue_Private_Maintenance_Manual.docx) — owner operations and the step-by-step native release checklist, reviewed 9 October.
 - [Project defense guide](documentation/Cue_Project_Defense_Guide.docx) — architecture, likely questions, demo route and screenshot replacement map.
 - [Current notification setup guide](documentation/Cue_Notification_Setup_Guide.docx) — reviewed 8 October; includes the Android APK signing transition.
 - [Evidence still needed](evidence/EVIDENCE_CHECKLIST.md) and [changes since the reports](evidence/CHANGE_NOTES.md).
