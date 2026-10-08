@@ -1,4 +1,39 @@
 """Discovery prompts and optional repeats, separate from alarm retries."""
+from html import unescape
+
+from django.utils.html import strip_tags
+
+
+def _short(value, limit):
+    clean = ' '.join(unescape(strip_tags(str(value or ''))).split())
+    if len(clean) <= limit:
+        return clean
+    return clean[:limit - 1].rstrip() + '…'
+
+
+def review_notice(message):
+    """A useful, bounded glimpse of the same evidence shown in Review."""
+    sender = _short(message.sender or 'Unknown sender', 55)
+    group = _short(message.group_name, 45)
+    title = _short(f'Review · {sender}' + (f' in {group}' if group else ''), 75)
+    details = message.review_details or {}
+    reason = _short(details.get('reason') or 'This may be about an event.', 125)
+    blocker = str(details.get('blocker') or '').lower()
+    if 'no time of day' in blocker:
+        missing = 'Time needed.'
+    elif 'no date' in blocker and 'no clear date or time' not in blocker:
+        missing = 'Date needed.'
+    elif 'no clear date or time' in blocker:
+        missing = 'Date and time needed.'
+    elif 'could not be sure' in blocker:
+        missing = 'Check the event wording.'
+    else:
+        missing = 'Check the details.'
+    excerpt = _short(' '.join(part for part in (message.subject, message.body) if part), 85)
+    body = f'{reason} {missing}' + (f' · “{excerpt}”' if excerpt else '')
+    return title, _short(body, 280)
+
+
 def owner(update):
     return update.meeting.user if update.meeting_id else update.message.user
 
@@ -14,8 +49,8 @@ def actionable(update, now):
 
 def content(update):
     if update.message_id:
-        return ('Needs review', 'A detected message needs a date, time or other details. Review it in Cue.',
-                f'/inbox?tab=review&message={update.message_id}')
+        title, body = review_notice(update.message)
+        return title, body, f'/inbox?tab=review&message={update.message_id}'
     meeting = update.meeting
     if update.kind == 'alarm_set':
         return (f'Alarm set · {meeting.display_title}', f'{meeting.source_caption + " · " if meeting.source_caption else ""}{meeting.starts_at_display}.', f'/schedule?meeting={meeting.pk}')

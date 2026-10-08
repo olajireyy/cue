@@ -175,7 +175,7 @@ internal sealed class CompanionContext : ApplicationContext
                 newlyDetected = snapshot.ActiveNotifications.Count(id => !state.SeenNotifications.Contains(id));
                 if (newlyDetected > 0)
                 {
-                    var previews = snapshot.NotificationPreviews.Where(item => !state.SeenNotifications.Contains(item.Id)).Take(3).ToList();
+                    var previews = snapshot.NotificationPreviews.Where(item => !state.SeenNotifications.Contains(item.Id)).Take(2).ToList();
                     if (newlyDetected == 1 && previews.Count == 1)
                     {
                         var item = previews[0];
@@ -184,8 +184,14 @@ internal sealed class CompanionContext : ApplicationContext
                     }
                     else if (previews.Count > 0)
                     {
-                        string body = string.Join("\n", previews.Select(item => "• " +
-                            (item.Title.Length > 64 ? item.Title[..63] + "…" : item.Title)));
+                        string body = string.Join("\n", previews.Select(item =>
+                        {
+                            string summary = item.Kind == "needs_review"
+                                ? item.Body.Split('·')[0].Trim()
+                                : "";
+                            string line = item.Title + (summary.Length > 0 ? ": " + summary : "");
+                            return "• " + (line.Length > 140 ? line[..139] + "…" : line);
+                        }));
                         if (newlyDetected > previews.Count) body += $"\n+{newlyDetected - previews.Count} more";
                         ShowNotice($"{newlyDetected} new Cue items", body, window.ShowInbox);
                     }

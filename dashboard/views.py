@@ -1475,10 +1475,13 @@ def native_alarm_state_api(request):
     pref = _get_or_create_user_prefs(request.user)
     rows = Alarm.objects.filter(meeting__user=request.user, meeting__status='confirmed',
                                 triggered=False, remind_at__gte=timezone.now()-timedelta(minutes=15)).select_related('meeting', 'meeting__source_message').order_by('remind_at')[:60]
-    from dashboard.discovery_notifications import actionable
+    from dashboard.discovery_notifications import actionable, review_notice
     active_updates = [u for u in MeetingNotification.objects.filter(Q(meeting__user=request.user) | Q(message__user=request.user)).select_related('meeting', 'message').prefetch_related('message__extracted_meetings', 'message__meeting_evidence').order_by('-id')[:200] if actionable(u, datetime.now())]
     def notice_preview(update):
         meeting, message = update.meeting, update.message
+        if message:
+            title, body = review_notice(message)
+            return {'id': update.pk, 'title': title, 'kind': update.kind, 'body': body}
         title = (meeting.title if meeting else (message.subject or '' if message else '')) or 'Message needs review'
         raw = ((message.body if message else '') or (meeting.original_message if meeting else '') or '')
         cleaned = ' '.join(raw.split())

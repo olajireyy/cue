@@ -9,6 +9,7 @@ from django.utils import timezone
 from dashboard.models import Alarm, Meeting, MeetingNotification, Message, NativePushDevice, PushSubscription
 from dashboard.native_push import dispatch_meeting_native_pushes
 from dashboard.push_notifications import dispatch_meeting_pushes
+from dashboard.discovery_notifications import content
 from dashboard.services import IngestionResult, local_now
 from dashboard.whatsapp_socket_api import _queue_new_notices
 
@@ -43,6 +44,53 @@ class MeetingNotificationDeliveryTests(TestCase):
         self.assertEqual(payloads[0]['notification_type'], 'detected')
         self.assertEqual(payloads[0]['meeting_id'], self.meeting.pk)
         self.assertIn('/inbox?meeting=', payloads[0]['url'])
+
+    def test_review_notice_shows_sender_context_missing_detail_and_excerpt(self):
+        message = Message.objects.create(
+            user=self.user, source='WhatsApp @ Project Team', sender='Ada',
+            body='Let us discuss the project report on Thursday in the main hall.',
+            received_at=timezone.now(),
+            review_details={
+                'reason': 'This may be about a discussion on Thursday.',
+                'blocker': 'Cue found the date, but the message gives no time of day.',
+            },
+        )
+        update = MeetingNotification.objects.create(message=message, kind='needs_review')
+        title, body, url = content(update)
+        self.assertEqual(title, 'Review · Ada in Project Team')
+        self.assertIn('This may be about a discussion on Thursday.', body)
+        self.assertIn('Time needed.', body)
+        self.assertIn('Let us discuss the project report', body)
+        self.assertLessEqual(len(body), 280)
+        self.assertEqual(url, f'/inbox?tab=review&message={message.pk}')
+
+        from dashboard.push_notifications import _meeting_payload
+        browser = json.loads(_meeting_payload(update))
+        self.assertEqual((browser['title'], browser['body']), (title, body))
+        from dashboard.native_push import send_native_meeting_push
+        device = NativePushDevice.objects.create(user=self.user, platform='android', token='review-device')
+        with patch('dashboard.native_push._firebase_app'), patch('firebase_admin.messaging.send') as send:
+            self.assertTrue(send_native_meeting_push(device, update))
+            android = send.call_args.args[0].data
+        self.assertEqual((android['title'], android['body']), (title, body))
+        self.client.force_login(self.user)
+        desktop = self.client.get('/api/native/alarm-state/').json()['notification_previews'][0]
+        self.assertEqual((desktop['title'], desktop['body']), (title, body))
+
+    def test_review_notice_handles_missing_date_and_older_explanation(self):
+        message = Message.objects.create(user=self.user, source='email', sender='Bola',
+                                         body='Design review at 3pm', received_at=timezone.now(),
+                                         review_details={'reason': 'This may be about a design review at 3 PM.',
+                                                         'blocker': 'Cue found the time, but the message gives no date.'})
+        update = MeetingNotification.objects.create(message=message, kind='needs_review')
+        self.assertIn('Date needed.', content(update)[1])
+        message.review_details = {}
+        message.save(update_fields=['review_details'])
+        update = MeetingNotification.objects.get(pk=update.pk)
+        title, body, _ = content(update)
+        self.assertEqual(title, 'Review · Bola')
+        self.assertIn('Design review at 3pm', body)
+        self.assertIn('Check the details.', body)
 
     def test_auto_alarm_update_is_delivered_to_native_device(self):
         self.meeting.status = 'confirmed'
