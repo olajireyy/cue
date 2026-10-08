@@ -13,12 +13,16 @@ internal sealed class CompanionContext : ApplicationContext
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 5000 };
     private readonly ToolStripMenuItem startupItem;
     private readonly List<AlarmForm> windows = [];
+    private DesktopNoticeForm? notice;
     private DateTime nextSync = DateTime.MinValue;
+    private DateTime nextActionRetry = DateTime.MinValue;
+    private int actionFailureCount;
     private bool syncing;
     private bool sessionWarningShown;
     private bool browserSessionPending;
     private volatile bool wakeSync;
     private bool revertingStartup;
+    private bool actionWarningShown;
 
     public CompanionContext()
     {
@@ -33,6 +37,8 @@ internal sealed class CompanionContext : ApplicationContext
         menu.Items.Add("Open Cue", null, (_, _) => window.ShowCue());
         menu.Items.Add("Open in browser", null, (_, _) => CueWindow.OpenInBrowser());
         menu.Items.Add("Sync now", null, async (_, _) => await SyncAsync(true));
+        menu.Items.Add("Test notification window", null, (_, _) => ShowNotice("Cue test notice", "Windows alert windows are ready while Cue runs in the tray."));
+        menu.Items.Add("Test alarm window", null, (_, _) => ShowTestAlarm());
         menu.Items.Add(startupItem);
         menu.Items.Add("Quit", null, (_, _) => ExitThread());
         tray = new NotifyIcon { Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath ?? "") ?? SystemIcons.Application,
@@ -89,6 +95,9 @@ internal sealed class CompanionContext : ApplicationContext
         state.FiredRevisions.Clear(); state.SeenNotifications.Clear();
         state.NotificationBaselineReady = false;
         state.CachedSounds.Clear();
+        nextActionRetry = DateTime.MinValue;
+        actionFailureCount = 0;
+        actionWarningShown = false;
     }
 
     private void SignOutLocal()
@@ -107,15 +116,41 @@ internal sealed class CompanionContext : ApplicationContext
         nextSync = DateTime.UtcNow.AddMinutes(5);
         try
         {
-            while (state.PendingActions.Count > 0)
+            Exception? actionError = null;
+            while (state.PendingActions.Count > 0 && DateTime.UtcNow >= nextActionRetry)
             {
-                await api.SendActionAsync(state.PendingActions[0]);
-                state.PendingActions.RemoveAt(0);
-                SecureStore.Save(state);
+                try
+                {
+                    await api.SendActionAsync(state.PendingActions[0]);
+                    state.PendingActions.RemoveAt(0);
+                    SecureStore.Save(state);
+                }
+                catch (Exception error)
+                {
+                    actionError = error;
+                    int delay = Math.Min(30, 1 << Math.Min(actionFailureCount, 5));
+                    actionFailureCount++;
+                    nextActionRetry = DateTime.UtcNow.AddMinutes(delay);
+                    if (nextActionRetry < nextSync) nextSync = nextActionRetry;
+                    break;
+                }
             }
+            if (state.PendingActions.Count == 0) { actionFailureCount = 0; nextActionRetry = DateTime.MinValue; }
             AlarmSnapshot snapshot = await api.GetAlarmsAsync();
             if (snapshot.Owner != state.Owner) throw new InvalidOperationException("The server account differs from the saved Cue account. Sign out before switching users.");
             state.Alarms = snapshot.Alarms;
+            // A delayed action must not restore an alarm that this PC already dismissed or snoozed.
+            foreach (var pending in state.PendingActions)
+            {
+                var alarm = state.Alarms.FirstOrDefault(item => item.Id == pending.AlarmId && item.At == pending.ExpectedAt);
+                if (alarm is null) continue;
+                if (pending.Action is "snooze" or "auto_snooze")
+                {
+                    alarm.At = pending.TargetAt;
+                    if (pending.Action == "auto_snooze") alarm.Retries++;
+                }
+                else state.Alarms.Remove(alarm);
+            }
             foreach (string sound in state.Alarms.Select(alarm => alarm.Sound).Where(sound => sound.StartsWith("custom_", StringComparison.Ordinal)).Distinct())
             {
                 if (!state.CachedSounds.ContainsKey(sound))
@@ -125,31 +160,64 @@ internal sealed class CompanionContext : ApplicationContext
             state.CachedSounds = state.CachedSounds.Where(item => state.Alarms.Any(alarm => alarm.Sound == item.Key))
                 .ToDictionary(item => item.Key, item => item.Value);
             state.FiredRevisions.IntersectWith(state.Alarms.Select(Revision));
+            int newlyDetected = 0;
             if (state.NotificationBaselineReady || state.SeenNotifications.Count > 0)
             {
-                int newlyDetected = snapshot.ActiveNotifications.Count(id => !state.SeenNotifications.Contains(id));
-                if (newlyDetected > 0) tray.ShowBalloonTip(5000, "New Cue items", $"{newlyDetected} item(s) need attention. Open Cue for actions.", ToolTipIcon.Info);
+                newlyDetected = snapshot.ActiveNotifications.Count(id => !state.SeenNotifications.Contains(id));
+                if (newlyDetected > 0) ShowNotice(newlyDetected == 1 ? "New Cue item" : "New Cue items",
+                    newlyDetected == 1 ? "One item needs your attention. Open Cue to review it."
+                    : $"{newlyDetected} items need your attention. Open Cue to review them.");
             }
             state.SeenNotifications = snapshot.ActiveNotifications.ToHashSet();
             state.NotificationBaselineReady = true;
             api.SaveCookies(state);
             SecureStore.Save(state);
             sessionWarningShown = false;
-            if (showResult) tray.ShowBalloonTip(3000, "Cue synchronized", $"{state.Alarms.Count} upcoming alert(s) saved on this PC.", ToolTipIcon.Info);
+            if (actionError is not null)
+            {
+                if (showResult || !actionWarningShown) ShowNotice("Cue is still syncing", $"{state.PendingActions.Count} alarm action(s) are waiting to be saved. Cue will retry.");
+                actionWarningShown = true;
+            }
+            else if (state.PendingActions.Count == 0) actionWarningShown = false;
+            if (showResult && actionError is null && newlyDetected == 0)
+                ShowNotice(state.PendingActions.Count == 0 ? "Cue synchronized" : "Cue schedule updated",
+                    state.PendingActions.Count == 0 ? $"{state.Alarms.Count} upcoming alert(s) saved on this PC."
+                    : $"{state.Alarms.Count} upcoming alert(s) saved; {state.PendingActions.Count} action(s) still waiting to send.");
         }
         catch (Exception error)
         {
             nextSync = DateTime.UtcNow.AddMinutes(1);
             if (showResult || (error is UnauthorizedAccessException && !sessionWarningShown))
-                tray.ShowBalloonTip(6000, "Cue sync delayed", error is UnauthorizedAccessException
+                ShowNotice("Cue sync delayed", error is UnauthorizedAccessException
                     ? "Sign in to Cue again to sync. Saved alarms can still ring offline."
-                    : "Check your connection and retry. Saved alarms can still ring offline.", ToolTipIcon.Warning);
+                    : "Check your connection and retry. Saved alarms can still ring offline.");
             if (error is UnauthorizedAccessException) sessionWarningShown = true;
         }
         finally { syncing = false; }
     }
 
     private static string Revision(AlarmEntry alarm) => $"{alarm.Id}:{alarm.At}";
+
+    private void ShowNotice(string title, string body)
+    {
+        notice?.Close();
+        notice = new DesktopNoticeForm(title, body, window.ShowCue);
+        var current = notice;
+        current.FormClosed += (_, _) => { if (notice == current) notice = null; };
+        current.Show();
+        tray.ShowBalloonTip(5000, title, body, ToolTipIcon.Info);
+    }
+
+    private void ShowTestAlarm()
+    {
+        var sample = new AlarmEntry { Title = "Cue test alarm", Body = "This is a local window and sound test.",
+            At = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), EventAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), Duration = 15, MaxRetries = 0, Repeat = false, Immersive = true };
+        var test = new AlarmForm(sample, (_, _) => { });
+        windows.Add(test);
+        test.FormClosed += (_, _) => windows.Remove(test);
+        test.Show();
+        WindowsAttention.Show(test);
+    }
 
     private void FireDue()
     {
@@ -163,7 +231,7 @@ internal sealed class CompanionContext : ApplicationContext
             if (now - alarm.At > TimeSpan.FromMinutes(15).TotalMilliseconds) continue;
             if (alarm.Kind == "reminder")
             {
-                tray.ShowBalloonTip(6000, "Cue reminder", alarm.Title + " — " + alarm.Body, ToolTipIcon.Info);
+                ShowNotice("Cue reminder", alarm.Title + " — " + alarm.Body);
                 QueueAction(alarm, "dismiss");
                 continue;
             }
@@ -172,6 +240,7 @@ internal sealed class CompanionContext : ApplicationContext
             windows.Add(window);
             window.FormClosed += (_, _) => windows.Remove(window);
             window.Show();
+            WindowsAttention.Show(window);
         }
     }
 
@@ -188,6 +257,8 @@ internal sealed class CompanionContext : ApplicationContext
         else state.Alarms.RemoveAll(item => item.Id == alarm.Id);
         state.PendingActions.Add(new PendingAction { AlarmId = alarm.Id, ExpectedAt = expected, TargetAt = target, Action = action });
         SecureStore.Save(state);
+        nextActionRetry = DateTime.MinValue;
+        nextSync = DateTime.MinValue;
         _ = SyncAsync();
     }
 
@@ -237,6 +308,7 @@ internal sealed class CompanionContext : ApplicationContext
         NetworkChange.NetworkAvailabilityChanged -= OnNetworkChanged;
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         foreach (var window in windows.ToArray()) window.StopWithoutAction();
+        notice?.Close();
         window.Quit();
         tray.Visible = false; tray.Dispose(); api.Dispose();
         base.ExitThreadCore();

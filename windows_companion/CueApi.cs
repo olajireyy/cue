@@ -78,6 +78,8 @@ internal sealed class CueApi : IDisposable
             }),
         };
         request.Headers.Add("X-CSRFToken", csrf);
+        request.Headers.Referrer = origin;
+        request.Headers.TryAddWithoutValidation("Origin", origin.GetLeftPart(UriPartial.Authority));
         using var response = await client.SendAsync(request);
         if (response.StatusCode == HttpStatusCode.Unauthorized) throw new UnauthorizedAccessException("Sign in again to synchronize Cue.");
         response.EnsureSuccessStatusCode();
