@@ -8,6 +8,7 @@ export function createAuth(serialized, persist, persistChanges = null) {
   const creds = saved.creds || initAuthCreds();
   const records = saved.keys || {};
   const contactNames = records['cue-contact-names'] ||= {};
+  const contactLinks = records['cue-contact-links'] ||= {};
   let pending = Promise.resolve();
   const encode = () => JSON.stringify({ creds, keys: records }, BufferJSON.replacer);
   const digest = value => createHash('sha256').update(value).digest('hex');
@@ -48,16 +49,44 @@ export function createAuth(serialized, persist, persistChanges = null) {
   return {
     save,
     contactNames,
-    async rememberContacts(contacts) {
+    contactLinks,
+    async rememberContacts(contacts, mappings = []) {
       let changed = false;
+      const relatedIds = values => {
+        const ids = new Set(values.filter(id => typeof id === 'string' && id.length > 0 && id.length <= 255));
+        const pending = [...ids];
+        while (pending.length && ids.size < 12) {
+          for (const linked of contactLinks[pending.shift()] || []) {
+            if (typeof linked === 'string' && linked.length <= 255 && !ids.has(linked)) {
+              ids.add(linked); pending.push(linked);
+            }
+          }
+        }
+        return [...ids];
+      };
+      const link = values => {
+        const ids = relatedIds(values);
+        for (const id of ids) {
+          const old = contactLinks[id] || [];
+          const next = [...new Set([...old, ...ids.filter(other => other !== id)])];
+          if (next.length !== old.length) { contactLinks[id] = next; changed = true; }
+        }
+        const savedName = ids.map(id => contactNames[id]).find(Boolean);
+        if (savedName) for (const id of ids) {
+          if (contactNames[id] !== savedName) { contactNames[id] = savedName; changed = true; }
+        }
+        return ids;
+      };
+      for (const mapping of mappings || []) link([mapping?.lid, mapping?.pn]);
       for (const contact of contacts || []) {
-        const id = typeof contact?.id === 'string' ? contact.id : '';
         // `name` is the linked account's saved contact label. `notify` is the
         // sender's own profile name and is already available on each message.
         const name = typeof contact?.name === 'string' ? contact.name.trim().slice(0, 255) : '';
-        if (!id || !name || contactNames[id] === name) continue;
-        contactNames[id] = name;
-        changed = true;
+        const ids = link([contact?.id, contact?.lid, contact?.phoneNumber]);
+        if (!name) continue;
+        for (const id of ids) {
+          if (contactNames[id] !== name) { contactNames[id] = name; changed = true; }
+        }
       }
       if (changed) await save();
     },
@@ -86,7 +115,7 @@ export function createAuth(serialized, persist, persistChanges = null) {
   };
 }
 
-export function incomingMessage(message, groupName = '', contactNames = {}) {
+export function incomingMessage(message, groupName = '', contactNames = {}, contactLinks = {}) {
   const jid = message.key?.remoteJid || '';
   if (message.key?.fromMe || !message.key?.id || !jid || jid.endsWith('@broadcast') || jid.endsWith('@newsletter')) return null;
   const content = normalizeMessageContent(message.message);
@@ -96,19 +125,24 @@ export function incomingMessage(message, groupName = '', contactNames = {}) {
   const senderId = message.key.participantAlt || message.key.participant || message.key.remoteJidAlt || jid;
   const savedName = [message.key.participantAlt, message.key.participant, message.key.remoteJidAlt, jid]
     .map(id => id && contactNames[id]).find(Boolean);
-  const profileName = typeof message.pushName === 'string' && message.pushName.trim() !== '~'
-    ? message.pushName.trim() : '';
+  const contactIds = [message.key.participantAlt, message.key.participant, message.key.remoteJidAlt, jid]
+    .filter(id => typeof id === 'string');
+  const phoneJid = [...contactIds, ...contactIds.flatMap(id => contactLinks[id] || [])]
+    .find(id => /^\d+@s\.whatsapp\.net$/.test(id));
+  const phone = phoneJid ? `+${phoneJid.split('@')[0]}` : '';
+  const profileName = typeof message.pushName === 'string'
+    ? message.pushName.trim().replace(/^~\s*/, '').trim() : '';
   const timestamp = Number(message.messageTimestamp);
   if (!Number.isFinite(timestamp) || timestamp <= 0) return null;
   return {
     text: text.slice(0, 65536),
-    sender: (savedName || profileName || senderId.split('@')[0]).slice(0, 255),
+    sender: (savedName || (profileName && phone ? `${profileName} (${phone})` : profileName || phone || senderId.split('@')[0])).slice(0, 255),
     group: jid.endsWith('@g.us') ? (groupName || jid).slice(0, 255) : '',
     id: `${jid}:${message.key.id}`.slice(0, 255), timestamp,
   };
 }
 
-export function incomingBatch(messages,type,since,contactNames = {}) {
+export function incomingBatch(messages,type,since,contactNames = {}, contactLinks = {}) {
   if(!['notify','append'].includes(type))return [];
-  return messages.map(message=>incomingMessage(message, '', contactNames)).filter(payload=>payload && (type==='notify' || payload.timestamp>=since));
+  return messages.map(message=>incomingMessage(message, '', contactNames, contactLinks)).filter(payload=>payload && (type==='notify' || payload.timestamp>=since));
 }

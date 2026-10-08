@@ -64,7 +64,7 @@ const message = {
 };
 test('incoming text retains actual message ID, sender, group, timestamp and full body', () => {
   assert.deepEqual(incomingMessage(message, 'Team'), {
-    text: message.message.conversation, sender: 'Ada', group: 'Team',
+    text: message.message.conversation, sender: 'Ada (+2348012345678)', group: 'Team',
     id: 'group@g.us:test-message', timestamp: 1790553600,
   });
 });
@@ -75,7 +75,23 @@ test('saved linked-account contact name beats profile name and survives session 
   assert.equal(incomingMessage(message, 'Team', initial.contactNames).sender, 'My Interviewer');
   const restored = createAuth(snapshot, async () => {});
   assert.equal(incomingMessage(message, 'Team', restored.contactNames).sender, 'My Interviewer');
-  assert.equal(incomingMessage({ ...message, pushName: '~' }, 'Team').sender, '2348012345678');
+  assert.equal(incomingMessage({ ...message, pushName: '~' }, 'Team').sender, '+2348012345678');
+  assert.equal(incomingMessage({ ...message, pushName: '~ Ada' }, 'Team').sender, 'Ada (+2348012345678)');
+});
+test('a saved contact name follows WhatsApp phone and linked IDs in either event order', async () => {
+  let snapshot;
+  const auth = createAuth(null, async value => { snapshot = value; });
+  const lid = '12345@lid', pn = '2348012345678@s.whatsapp.net';
+  await auth.rememberContacts([{ id: pn, name: 'My Interviewer' }]);
+  await auth.rememberContacts([], [{ lid, pn }]);
+  const linkedMessage = { ...message, key: { ...message.key, participant: lid, participantAlt: undefined } };
+  assert.equal(incomingMessage(linkedMessage, 'Team', auth.contactNames).sender, 'My Interviewer');
+  const restored = createAuth(snapshot, async () => {});
+  await restored.rememberContacts([{ id: lid, name: 'Updated Interviewer' }]);
+  assert.equal(incomingMessage(message, 'Team', restored.contactNames).sender, 'Updated Interviewer');
+  assert.equal(incomingMessage(linkedMessage, 'Team', restored.contactNames).sender, 'Updated Interviewer');
+  assert.equal(incomingMessage(linkedMessage, 'Team', {}, restored.contactLinks).sender, 'Ada (+2348012345678)');
+  assert.equal(incomingMessage(linkedMessage, 'Team').sender, 'Ada');
 });
 test('outgoing, broadcast, newsletter and non-text messages are ignored', () => {
   assert.equal(incomingMessage({ ...message, key: { ...message.key, fromMe: true } }), null);

@@ -185,7 +185,7 @@ async function open() {
   });
   activeSocket.ev.on('messages.upsert', ({ messages, type }) => {
     if (stopping || current !== generation) return;
-    for (const payload of incomingBatch(messages,type,scanSince,auth.contactNames)) {
+    for (const payload of incomingBatch(messages,type,scanSince,auth.contactNames,auth.contactLinks)) {
       try { inbox.enqueue([payload]); }
       catch { finish('Pending WhatsApp inbox is full or could not be saved. Existing queued messages are retained.',true);break; }
     }
@@ -196,8 +196,11 @@ async function open() {
   activeSocket.ev.on('contacts.update', contacts => {
     if (!stopping && current === generation) void auth.rememberContacts(contacts).catch(() => status('scan_delayed', 'Cue could not save updated contact names. It will keep using available names.'));
   });
-  activeSocket.ev.on('messaging-history.set', ({ contacts }) => {
-    if (!stopping && current === generation) void auth.rememberContacts(contacts).catch(() => status('scan_delayed', 'Cue could not save updated contact names. It will keep using available names.'));
+  activeSocket.ev.on('messaging-history.set', ({ contacts, lidPnMappings }) => {
+    if (!stopping && current === generation) void auth.rememberContacts(contacts, lidPnMappings).catch(() => status('scan_delayed', 'Cue could not save updated contact names. It will keep using available names.'));
+  });
+  activeSocket.ev.on('lid-mapping.update', mapping => {
+    if (!stopping && current === generation) void auth.rememberContacts([], [mapping]).catch(() => status('scan_delayed', 'Cue could not save updated contact names. It will keep using available names.'));
   });
 }
 

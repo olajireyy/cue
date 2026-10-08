@@ -117,7 +117,7 @@ Browser push distinguishes cadence reminders from actual alarms using the alert 
 
 Hosted cron ticks now use a PostgreSQL advisory lock across processes; the local SQLite path retains the process lock. This prevents overlapping dispatch by multiple hosted workers, but the tick itself is still an in-memory thread and can be interrupted by a redeploy. WhatsApp's encrypted pending inbox remains on the service filesystem and can be lost when Render replaces the instance. Neither change establishes end-to-end durable processing or a bandwidth guarantee.
 
-When WhatsApp supplies the linked account's saved contact label, the worker uses that label for new detections and stores it in the encrypted incremental session state. Otherwise it falls back to the sender's profile name or number. A name saved on a phone is not guaranteed to reach an unofficial linked-device client; live contact-sync evidence is still needed.
+When WhatsApp supplies the linked account's saved contact label, the worker uses it for new detections and stores it in encrypted incremental session state. Phone-number and linked-ID mappings now carry that label across both WhatsApp identifiers, even when their events arrive in different orders. If WhatsApp supplies no saved label, Cue shows the sender's profile name (without a leading `~`) beside a phone number when a phone-number ID is available; otherwise it shows the available profile name or identifier. A name saved on a phone is not guaranteed to reach an unofficial linked-device client; this does not rename existing messages or events. Live contact-sync evidence is still needed.
 
 
 ### Alarm states and offline viewing
