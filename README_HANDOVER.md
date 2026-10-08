@@ -335,6 +335,8 @@ Private development history and academic reports belong to the project owner and
 
 The [private documentation index](private-docs/README.md) identifies the current local reports, guides, evidence and historical archive. Only that index is tracked. Follow `AGENTS.md` to update relevant public and available local private documentation alongside future changes.
 
+For a whole-repository inventory, use the root README's “Finding files without confusing old copies” table. Source, migrations and workflows are tracked; ignored dependencies and build products are reproducible, whereas local WhatsApp profiles, credentials, backups and database files may preserve unique state. `private-docs/history/` also contains dated report snapshots and older Windows EXEs for rollback; none is the current report set or a second source tree. `private-docs/qa/` is render verification, not handover material. Do not bulk-delete ignored folders when cleaning documentation.
+
 
 ### Alarm states and offline viewing
 

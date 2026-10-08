@@ -97,6 +97,21 @@ windows_companion/        Windows desktop app and installer source
 
 Academic reports and private guides are organized locally under `private-docs/current/`. See the [reports and private documentation index](private-docs/README.md) for the current files, archive, and explanation of ignored folders. Only that index is published; private contents, screenshots, databases, credentials, and generated builds are excluded from source control. The two root READMEs are the public project documentation. Dependencies, tests, migrations, native source projects, and deployment files remain necessary even when they are excluded from the server image.
 
+### Finding files without confusing old copies
+
+| Location | Use |
+| --- | --- |
+| `dashboard/`, `cue/`, `cue_web/` | Django application, extraction logic, migrations and tests; active source |
+| `frontend/src/`, `frontend/public/`, `frontend/android/`, `frontend/ios/` | Web and native client source; iOS source is retained for later work even though a signed iPhone build is not currently available |
+| `whatsapp_bridge/`, `windows_companion/` | WhatsApp worker and Windows app source; active source |
+| `.github/workflows/`, `Dockerfile.render`, `render.yaml`, `start_render.sh`, `requirements*`, `run_app*` | Build, deployment and local startup instructions; keep with source |
+| `private-docs/current/` | Owner's **current local** reports, guides and evidence checklist; start at `private-docs/current/README.md` |
+| `private-docs/history/`, `private-docs/qa/` | Dated rollback copies and document-render checks; not current submissions or application source |
+| `venv/`, `*/node_modules/`, `frontend/dist/`, `staticfiles/`, native `bin/`, `obj/`, `build/`, `publish/`, `installer-output/`, `.test_tmp/`, `__pycache__/` | Local dependencies, caches or generated builds; reproducible from source/tools but needed until rebuilt or reinstalled |
+| `.cue-secrets/`, `.cue-backups/`, `cue.db`, `email_accounts.json`, `whatsapp_session*/`, local locks and diagnostic images | Local credentials, backups, database or session state; keep private and do not treat as spare copies |
+
+The repository currently has no loose untracked source files. Ignored files are intentionally absent from GitHub. The Windows installer in `windows_companion/installer-output/` and older EXEs in `private-docs/history/` are local build artifacts, not separate source versions; use the build workflow for a new release. Do not remove a session, credential, database or backup during documentation cleanup.
+
 ## Current boundaries
 
 The common approval and Auto-confirm path expands the selected tier cadence and schedules an event-time alarm. The default application timezone is `Africa/Lagos`. Hosting interruptions, provider changes, phone settings, and connectivity can delay reminders. Production runtime health, capacity, and physical Android/iOS acceptance must be checked at handover.

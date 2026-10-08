@@ -37,6 +37,8 @@ Older files labelled final, corrected or updated inside `history/` are historica
 | `wa_debug_login.png` | Private login diagnostic image; excluded from publication |
 | `private-docs/history/` | Recovery and provenance for previous report revisions; not required to run Cue |
 
+The dated history also holds several large Windows EXE snapshots and earlier report ZIPs. They are rollback material rather than current installers or submissions; the current source for the Windows app is `windows_companion/`, and new installers come from its build workflow. `qa/` contains generated page renders used to check documents, not another report set. Keep `current/` as the only day-to-day document entry point. See the root README for the map of all application folders and ignored local state.
+
 The cleanup consolidated documentation, not runtime data. No dependencies, databases, sessions or secrets were deleted. Source code, migrations, tests, native projects and deployment configuration remain in their normal locations.
 
 ## Keeping this directory current
