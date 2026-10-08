@@ -122,6 +122,8 @@ export interface Message {
 }
 
 export interface Alarm {
+  source_caption?: string;
+  source_excerpt?: string;
   kind?: "alarm" | "reminder" | "heads_up";
   event_at?: number;
   event_countdown?: string;
@@ -147,6 +149,8 @@ export interface Alarm {
 }
 
 export interface DueAlarm {
+  source_caption?: string;
+  source_excerpt?: string;
   kind?: "alarm" | "reminder" | "heads_up";
   event_at?: number;
   event_countdown?: string;

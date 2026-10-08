@@ -15,8 +15,6 @@ import {
   Download,
   Search,
   Sparkles,
-  User,
-  Users,
   Edit3,
   Trash2,
   Eye,
@@ -476,25 +474,13 @@ export const SchedulePage: React.FC = () => {
                             </span>
                           )}
 
-                          {meeting.sender && (
-                            <span className="hidden items-center gap-1 text-xs font-normal text-slate-500 sm:inline-flex">
-                              <User className="w-3 h-3 text-slate-500" />
-                              {meeting.sender}
-                            </span>
-                          )}
-
-                          {meeting.group && (
-                            <span className="hidden items-center gap-1 text-xs font-normal text-slate-500 sm:inline-flex">
-                              <Users className="w-3 h-3 text-indigo-500" />
-                              {meeting.group}
-                            </span>
-                          )}
                         </div>
 
                         {/* Title */}
                         <h3 className="text-[15px] font-semibold leading-snug text-slate-900 sm:text-base sm:font-bold">
                           {meeting.title}
                         </h3>
+                        {(meeting.sender || meeting.group) && <p className="mt-1 text-xs text-slate-500">{meeting.sender ? `From ${meeting.sender}` : ''}{meeting.group ? `${meeting.sender ? ' in ' : 'In '}${meeting.group}` : ''}</p>}
 
                         {/* Date, Location Row */}
                         <div className="flex flex-col items-start gap-1.5 text-xs text-slate-600 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">

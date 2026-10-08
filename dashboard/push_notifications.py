@@ -64,8 +64,8 @@ def _payload(alarm):
     return json.dumps({
         'alarm_id': alarm.pk,
         'notification_type': alarm.kind,
-        'title': f"{event_countdown(meeting.starts_at) if alarm.kind != 'alarm' else 'Alarm now'} · {meeting.title}",
-        'body': meeting.starts_at_display + (f' · {meeting.location}' if meeting.location else '') + ('. Tap for details.' if alarm.kind == 'reminder' else '. Got it.' if alarm.kind == 'heads_up' else '. Open to snooze or dismiss.'),
+        'title': f"{event_countdown(meeting.starts_at) if alarm.kind != 'alarm' else 'Alarm now'} · {meeting.display_title}",
+        'body': (meeting.source_caption + ' · ' if meeting.source_caption else '') + meeting.starts_at_display + (f' · {meeting.location}' if meeting.location else ''),
         'url': f'/schedule?meeting={meeting.pk}',
         'tag': f'cue-alarm-{alarm.pk}',
         'minutes_before': minutes,

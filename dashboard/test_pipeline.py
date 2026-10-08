@@ -351,8 +351,37 @@ class PipelineTests(TestCase):
         self.assertEqual(result.message.sender, '')
         self.assertEqual(result.message.group_name, 'Olajireyy')
         self.assertEqual(len(result.meetings), 1)
-        self.assertEqual(result.meetings[0].title, 'Stand-up (from Olajireyy)')
+        self.assertEqual(result.meetings[0].title, 'Stand-up')
+        self.assertEqual(result.meetings[0].group_display, 'Olajireyy')
+        self.assertEqual(result.meetings[0].source_caption, 'In Olajireyy')
         self.assertEqual(result.meetings[0].starts_at_dt, datetime(2026, 9, 15, 10, 30))
+
+    def test_alarm_title_keeps_event_phrase_and_shows_sender_separately(self):
+        self.pref.trigger_keywords = 'project review'
+        self.pref.save()
+        result = ingest_whatsapp_message(
+            self.user.pk, 'Ada', 'Project review with the team tomorrow at 8:30pm',
+            sent_at=datetime.now(), external_id='project-review-title',
+        )
+        self.assertEqual(len(result.meetings), 1)
+        meeting = result.meetings[0]
+        self.assertEqual(meeting.title, 'Project review with the team')
+        self.assertEqual(meeting.source_caption, 'From Ada')
+        self.client.force_login(self.user)
+        alarms = self.client.get('/api/alarms/').json()['alarms']
+        self.assertTrue(any(row['title'] == meeting.title and row['source_caption'] == 'From Ada' for row in alarms))
+        Alarm.objects.filter(meeting=meeting, kind='alarm').update(remind_at=datetime.now(dt_timezone.utc))
+        due = self.client.get('/api/alarms/due/').json()['due_alarms']
+        self.assertTrue(any(row['source_excerpt'] == 'Project review with the team tomorrow at 8:30pm' for row in due))
+
+    def test_alarm_source_caption_includes_group_and_sender(self):
+        self.pref.trigger_keywords = 'project review'
+        self.pref.save()
+        result = ingest_whatsapp_message(
+            self.user.pk, 'Ada', 'Project review with the team tomorrow at 8:30pm',
+            group_name='Project Team', sent_at=datetime.now(), external_id='project-review-group',
+        )
+        self.assertEqual(result.meetings[0].source_caption, 'From Ada in Project Team')
 
     def test_whatsapp_replay_is_deduplicated_but_other_group_is_preserved(self):
         self.pref.trigger_keywords = 'meeting'

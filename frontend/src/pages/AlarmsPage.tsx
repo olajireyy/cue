@@ -67,6 +67,7 @@ export const AlarmsPage: React.FC = () => {
                   <h3 className="font-extrabold text-base text-slate-900 truncate">
                     {alarm.title}
                   </h3>
+                  {alarm.source_caption && <p className="truncate text-xs text-slate-500">{alarm.source_caption}</p>}
                   <div className="flex items-center gap-1.5 text-xs text-teal-700 font-semibold">
                     <Clock className="w-3.5 h-3.5" />
                     <span>{alarm.starts_at_display}</span>

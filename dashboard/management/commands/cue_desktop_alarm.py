@@ -63,7 +63,7 @@ class Command(BaseCommand):
         frame = tk.Frame(root, bg=navy)
         frame.place(relx=.5, rely=.5, anchor='center')
         tk.Label(frame, text=event_countdown(alarm.meeting.starts_at) if reminder or heads_up else 'ALARM NOW', bg=navy, fg=mint, font=('Segoe UI', 12, 'bold')).pack(pady=(0, 18))
-        tk.Label(frame, text=alarm.meeting.title, bg=navy, fg='white', font=('Segoe UI', 30, 'bold'), wraplength=760, justify='center').pack(pady=(0, 16))
+        tk.Label(frame, text=alarm.meeting.display_title, bg=navy, fg='white', font=('Segoe UI', 30, 'bold'), wraplength=760, justify='center').pack(pady=(0, 16))
         tk.Label(frame, text=alarm.meeting.starts_at_display, bg=navy, fg='white', font=('Segoe UI', 17, 'bold')).pack()
         if alarm.meeting.location:
             tk.Label(frame, text=alarm.meeting.location, bg=navy, fg=muted, font=('Segoe UI', 12), wraplength=650).pack(pady=(8, 0))
@@ -138,7 +138,7 @@ class Command(BaseCommand):
             alarm.triggered=True;alarm.acknowledged_at=None;alarm.save(update_fields=['triggered','acknowledged_at'])
             _notify_alarm_change(alarm.meeting.user_id);stop_and_close()
         # Avoid a second OS tone over the selected, duration-bounded audio.
-        send_notification(f'{event_countdown(alarm.meeting.starts_at) if reminder or heads_up else "Alarm now"}: {alarm.meeting.title}', alarm.meeting.starts_at_display, False)
+        send_notification(f'{event_countdown(alarm.meeting.starts_at) if reminder or heads_up else "Alarm now"}: {alarm.meeting.display_title}', alarm.meeting.starts_at_display, False)
         root.after(max(1,duration)*1000,timeout)
         chime()
         root.after(2000, check_state)

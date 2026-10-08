@@ -448,7 +448,7 @@ class Meeting(models.Model):
         group = ""
         try:
             if self.source_message_id:
-                sm = Message.objects.filter(id=self.source_message_id).first()
+                sm = self.source_message
                 if sm:
                     sender = sm.sender or ""
                     if sm.is_group:
@@ -483,7 +483,7 @@ class Meeting(models.Model):
             if not group or s_cand.lower() != group.lower():
                 sender = s_cand
 
-        if not sender and self.original_message:
+        if not sender and self.original_message and not self.source_message_id:
             raw_msg = re.sub(r'[\u202a\u202c\u200e\u200f\ufeff\xa0\u00a0]', ' ', self.original_message).strip()
             m_lead = re.match(r'^(?:~?\s*([A-Za-z0-9_\-\. ]{2,30})[\s\n]*:[\s\n]*)+', raw_msg)
             if m_lead:
@@ -518,6 +518,28 @@ class Meeting(models.Model):
     @property
     def sender_display(self):
         return self.parsed_title_info.get("sender", "")
+
+    @property
+    def display_title(self):
+        """Keep legacy auto-generated attribution out of the event heading."""
+        if self.is_edited:
+            return self.title
+        return re.sub(r'\s*\(from\s+.+\)\s*$', '', self.title or '', flags=re.I).strip() or self.title
+
+    @property
+    def source_caption(self):
+        info = self.parsed_title_info
+        sender = info.get('sender', '').strip()
+        group = info.get('group', '').strip()
+        if sender.casefold() in {'direct ingest', 'unknown sender', 'unknown'}:
+            sender = ''
+        if sender and group:
+            return f'From {sender} in {group}'
+        if sender:
+            return f'From {sender}'
+        if group:
+            return f'In {group}'
+        return ''
 
     @property
     def group_display(self):

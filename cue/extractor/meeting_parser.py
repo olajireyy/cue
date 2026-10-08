@@ -367,7 +367,7 @@ def extract_title(message: str, prefs: Optional[UserPreferences] = None) -> str:
                     return "1-on-1 Call"
                 if cleaned.lower() == "scheduled":
                     return "Schedule"
-                return cleaned
+                return _with_event_context(cleaned, masked_text)
 
     # 2. Check prioritized standard keywords
     standard_keywords = [
@@ -388,9 +388,31 @@ def extract_title(message: str, prefs: Optional[UserPreferences] = None) -> str:
                 return "1-on-1 Call"
             if cleaned == "Scheduled":
                 return "Schedule"
-            return cleaned
+            return _with_event_context(cleaned, masked_text)
 
     return "Meeting"
+
+
+def _with_event_context(title: str, message: str) -> str:
+    """Keep a short, explicit event phrase without absorbing date/time wording."""
+    match = re.search(rf'(?<!\w){re.escape(title)}(?!\w)', message, flags=re.I)
+    if not match:
+        return title
+    tail = message[match.end():]
+    context = re.match(r'^\s+(with|for|about)\s+([A-Za-z][A-Za-z\s\'\-]{0,90})', tail, flags=re.I)
+    if not context:
+        return title
+    words = context.group(2).split()
+    stop = {'today', 'tomorrow', 'tonight', 'next', 'at', 'by', 'on', 'in', 'from', 'before', 'after', 'starting'}
+    kept = []
+    for word in words[:7]:
+        if word.lower() in stop:
+            break
+        kept.append(word)
+    if not kept:
+        return title
+    matched_title = match.group(0).strip()
+    return f"{matched_title[:1].upper() + matched_title[1:]} {context.group(1).lower()} {' '.join(kept)}"
 
 
 def suggest_review_title(message: str, prefs: UserPreferences) -> str:
@@ -591,19 +613,11 @@ def extract_meetings(
         clean_group = None
 
     if clean_sender and clean_group:
-        attribution = f"{clean_sender} in {clean_group}"
         source = f"{source}:{clean_sender} @ {clean_group}"
     elif clean_sender:
-        attribution = clean_sender
         source = f"{source}:{clean_sender}"
     elif clean_group:
-        attribution = clean_group
         source = f"{source}:{clean_group}"
-    else:
-        attribution = None
-
-    if attribution and attribution.lower() not in title.lower():
-        title = f"{title} (from {attribution})"
 
     status = "confirmed" if prefs.auto_alarm else "pending"
 

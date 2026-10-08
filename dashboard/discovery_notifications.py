@@ -18,8 +18,8 @@ def content(update):
                 f'/inbox?tab=review&message={update.message_id}')
     meeting = update.meeting
     if update.kind == 'alarm_set':
-        return (f'Alarm set · {meeting.title}', f'Reminder ready for {meeting.starts_at_display}.', f'/schedule?meeting={meeting.pk}')
-    return (f'Detected · {meeting.title}', f'{meeting.starts_at_display}. Approve to set an alarm.', f'/inbox?meeting={meeting.pk}')
+        return (f'Alarm set · {meeting.display_title}', f'{meeting.source_caption + " · " if meeting.source_caption else ""}{meeting.starts_at_display}.', f'/schedule?meeting={meeting.pk}')
+    return (f'Detected · {meeting.display_title}', f'{meeting.source_caption + " · " if meeting.source_caption else ""}{meeting.starts_at_display}. Approve to set an alarm.', f'/inbox?meeting={meeting.pk}')
 
 
 REPEAT_CHOICES = ('off', 'auto', '30m', '1h', '6h', '12h', '1d', '7d')

@@ -48,7 +48,10 @@ public class CueMessagingService extends FirebaseMessagingService {
                         .put("kind",type).put("event_at",Long.parseLong(data.getOrDefault("cue_event_at","0"))).put("id",alarmId).put("at",remoteAt)
                         .put("meeting",Integer.parseInt(data.getOrDefault("cue_meeting_id","0")))
                         .put("retries",Integer.parseInt(data.getOrDefault("cue_retry_count","0")))
-                        .put("title",data.getOrDefault("cue_event_title",title)).put("body",body).put("sound",data.getOrDefault("sound","morning"))
+                        .put("title",data.getOrDefault("cue_event_title",title)).put("body",body)
+                        .put("location",data.getOrDefault("cue_event_location",""))
+                        .put("source_caption",data.getOrDefault("cue_event_source",""))
+                        .put("sound",data.getOrDefault("sound","morning"))
                         .put("snooze",Integer.parseInt(data.getOrDefault("snooze_minutes","5")))
                         .put("repeat",!"false".equals(data.get("repeat_chime"))).put("immersive",!"false".equals(data.get("immersive_alarm")));
                     CueSoundCache.prepare(this,new org.json.JSONArray().put(row),null);

@@ -10,6 +10,7 @@ internal sealed class AlarmEntry
     [JsonPropertyName("event_at")] public long EventAt { get; set; }
     [JsonPropertyName("meeting")] public long Meeting { get; set; }
     [JsonPropertyName("title")] public string Title { get; set; } = "Cue alarm";
+    [JsonPropertyName("source_caption")] public string SourceCaption { get; set; } = "";
     [JsonPropertyName("body")] public string Body { get; set; } = "";
     [JsonPropertyName("location")] public string Location { get; set; } = "";
     [JsonPropertyName("details")] public string Details { get; set; } = "";

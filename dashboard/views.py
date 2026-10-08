@@ -220,7 +220,7 @@ def _meeting_match_data(m):
         'source_evidence': evidence,
         'related_meeting': ({
             'id': related.id,
-            'title': related.title,
+            'title': related.display_title,
             'starts_at': iso_datetime(related.starts_at),
             'starts_at_display': related.starts_at_display,
             'status': related.status,
@@ -599,7 +599,7 @@ def dashboard_view(request):
         if len(today_timeline) < 6:
             today_timeline.append({
                 'id': m.id,
-                'title': m.title,
+                'title': m.display_title,
                 'time_str': time_str,
                 'location': m.location,
                 'category': category,
@@ -631,7 +631,7 @@ def dashboard_view(request):
         source_label = "WhatsApp" if "whatsapp" in m.source.lower() else "Email" if "email" in m.source.lower() else "Direct Ingest"
         recent_detections.append({
             'meeting': m,
-            'title': m.title,
+            'title': m.display_title,
             'keyword_display': m.keyword_display,
             'keyword_theme': m.keyword_theme,
             'sender_display': m.sender_display,
@@ -1019,7 +1019,7 @@ def quick_scan_message_view(request):
     result = ingest_message(user=request.user, source=source.strip() or 'direct',
                             sender=sender.strip(), body=text.strip())
     meetings = [{
-        'id': m.id, 'title': m.title, 'starts_at': iso_datetime(m.starts_at),
+        'id': m.id, 'title': m.display_title, 'starts_at': iso_datetime(m.starts_at),
         'starts_at_display': m.starts_at_display, 'location': m.location or '',
         'source': m.source, 'sender': m.sender_display, 'group': m.group_display,
         'channel': m.channel_display, 'status': m.status, 'keyword': m.keyword_display,
@@ -1277,7 +1277,7 @@ def alarms_due_api(request):
         meeting__status='confirmed',
         remind_at__lte=timezone.now(),
         triggered=0
-    ).select_related('meeting')
+    ).select_related('meeting', 'meeting__source_message')
 
     alarms_data = []
     stale_alarms = []
@@ -1289,6 +1289,8 @@ def alarms_due_api(request):
             stale_alarms.append(a)
             continue
 
+        source = m.source_message
+        source_text = ' '.join(((source.body if source and source.body else m.original_message) or '').split())
         alarms_data.append({
             'alarm_id': a.id,
             'kind': a.kind,
@@ -1297,7 +1299,9 @@ def alarms_due_api(request):
             'automatic_snooze_count': a.automatic_snooze_count,
             'alarm_options': effective_options(m, pref),
             'meeting_id': m.id,
-            'title': m.title,
+            'title': m.display_title,
+            'source_caption': m.source_caption,
+            'source_excerpt': source_text[:420].rstrip() + ('…' if len(source_text) > 420 else ''),
             'starts_at_display': m.starts_at_display,
             'location': m.location or '',
             'remind_at': iso_datetime(a.remind_at),
@@ -1486,7 +1490,8 @@ def native_alarm_state_api(request):
                          'active_notifications': [u.pk for u in active_updates],
                          'notification_previews': [notice_preview(u) for u in active_updates[:12]], 'alarms': [
         {'id': a.pk, 'kind': a.kind, 'event_at': int(a.meeting.starts_at.timestamp()*1000), 'at': int(a.remind_at.timestamp()*1000), 'meeting': a.meeting_id,
-         'title': a.meeting.title, 'body': a.meeting.starts_at_display, 'location': a.meeting.location or '',
+         'title': a.meeting.display_title, 'source_caption': a.meeting.source_caption,
+         'body': a.meeting.starts_at_display, 'location': a.meeting.location or '',
          'details': message_excerpt(a.meeting),
          'sound': effective_options(a.meeting, pref)['notification_sound' if a.kind == 'reminder' else 'alarm_sound'] if effective_options(a.meeting, pref)['sound_enabled'] else 'silent', 'snooze': effective_options(a.meeting, pref)['snooze_minutes'],
          'immersive': a.kind != 'reminder' and effective_options(a.meeting, pref)['immersive_alarm'],
@@ -1501,7 +1506,7 @@ def api_alarms_list(request):
     pref = _get_or_create_user_prefs(user) if user else None
     reminder_mins = pref.reminder_minutes_before if pref else 15
 
-    alarms = Alarm.objects.filter(meeting__in=Meeting.objects.filter(user_filter)).select_related('meeting').order_by('-id')
+    alarms = Alarm.objects.filter(meeting__in=Meeting.objects.filter(user_filter)).select_related('meeting', 'meeting__source_message').order_by('-id')
     data = []
     for a in alarms:
         m = a.meeting
@@ -1511,7 +1516,8 @@ def api_alarms_list(request):
             'event_at': int(m.starts_at.timestamp()*1000),
             'event_countdown': event_countdown(m.starts_at),
             'meeting_id': m.id if m else None,
-            'title': m.title if m else 'Meeting Reminder',
+            'title': m.display_title if m else 'Meeting Reminder',
+            'source_caption': m.source_caption if m else '',
             'starts_at': iso_datetime(m.starts_at) if m else '',
             'starts_at_display': m.starts_at_display if m else '',
             'location': (m.location or '') if m else '',
@@ -1761,7 +1767,7 @@ def dashboard_stats_api(request):
         if len(today_timeline) < 8:
             today_timeline.append({
                 'id': m.id,
-                'title': m.title,
+                'title': m.display_title,
                 'time_str': time_str,
                 'starts_at': iso_datetime(m.starts_at),
                 'starts_at_display': m.starts_at_display,
@@ -1809,7 +1815,7 @@ def dashboard_stats_api(request):
 
         recent_detections.append({
             'id': m.id,
-            'title': m.title,
+            'title': m.display_title,
             'keyword_display': m.keyword_display,
             'keyword_theme': m.keyword_theme,
             'sender_display': m.sender_display,
@@ -1926,7 +1932,7 @@ def inbox_list_api(request):
         body_text = m.source_message.body if m.source_message else (m.original_message or '')
         data.append({
             'id': m.id,
-            'title': m.title,
+            'title': m.display_title,
             'starts_at': iso_datetime(m.starts_at),
             'starts_at_display': m.starts_at_display,
             'location': m.location or '',
@@ -2013,7 +2019,7 @@ def upcoming_list_api(request):
         data.append({
             'id': m.id,
             'meeting_id': m.id,
-            'title': m.title,
+            'title': m.display_title,
             'starts_at': iso_datetime(m.starts_at),
             'starts_at_display': m.starts_at_display,
             'location': m.location or '',
@@ -2155,7 +2161,7 @@ def api_meeting_edit(request, meeting_id):
     return JsonResponse({
         'success': True,
         'meeting_id': meeting.id,
-        'title': meeting.title,
+        'title': meeting.display_title,
         'starts_at': iso_datetime(meeting.starts_at),
         'starts_at_display': meeting.starts_at_display,
         'location': meeting.location,
@@ -2549,7 +2555,7 @@ def api_global_search(request):
         alarm = _display_alarm(m)
         meetings_data.append({
             'id': m.id,
-            'title': m.title,
+            'title': m.display_title,
             'starts_at': iso_datetime(m.starts_at),
             'starts_at_display': m.starts_at_display,
             'location': m.location or '',
@@ -2575,7 +2581,7 @@ def api_global_search(request):
     for m in inbox_qs:
         inbox_data.append({
             'id': m.id,
-            'title': m.title,
+            'title': m.display_title,
             'starts_at_display': m.starts_at_display,
             'location': m.location or '',
             'channel': m.channel_display,

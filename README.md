@@ -116,6 +116,10 @@ The repository currently has no loose untracked source files. Ignored files are 
 
 The common approval and Auto-confirm path expands the selected tier cadence and schedules an event-time alarm. The default application timezone is `Africa/Lagos`. Hosting interruptions, provider changes, phone settings, and connectivity can delay reminders. Production runtime health, capacity, and physical Android/iOS acceptance must be checked at handover.
 
+Alarm presentation now puts the event title first and keeps its sender and WhatsApp group on a separate source line when known. Newly extracted titles can retain a short subject phrase such as “Project review with the team”; old generated “(from …)” suffixes are hidden in display titles. The web and native Android alarm screens show live device time alongside the scheduled event time. Web Details expands a bounded saved-message excerpt and location when available. Mobile Snooze and Dismiss remain round icon controls, spaced apart with Details above them. A rebuilt Android APK and Windows installer are required for those installed surfaces; source builds and a browser preview do not establish device acceptance.
+
+For local layout review, run the frontend development server and open `/alarm-preview.html`. This page uses fictional event data and is not part of the production build.
+
 No license grant is included in this repository; agree on ownership and redistribution rights with the project owner before reuse.
 
 ## Device alarm capability and Windows desktop app

@@ -55,8 +55,8 @@ def _apns_jwt():
 def send_native_push(device, alarm, pref):
     """Return True only when the provider accepted this alert."""
     reminder = alarm.kind == 'reminder'
-    title = f"{event_countdown(alarm.meeting.starts_at) if alarm.kind != 'alarm' else 'Alarm now'} · {alarm.meeting.title}"
-    body = alarm.meeting.starts_at_display + (f' · {alarm.meeting.location}' if alarm.meeting.location else '') + ('. Tap for details.' if reminder else '. Got it.' if alarm.kind == 'heads_up' else '. Tap to snooze or dismiss.')
+    title = f"{event_countdown(alarm.meeting.starts_at) if alarm.kind != 'alarm' else 'Alarm now'} · {alarm.meeting.display_title}"
+    body = (alarm.meeting.source_caption + ' · ' if alarm.meeting.source_caption else '') + alarm.meeting.starts_at_display + (f' · {alarm.meeting.location}' if alarm.meeting.location else '')
     options = effective_options(alarm.meeting, pref)
     sound_key = options['notification_sound' if reminder else 'alarm_sound']
     sound = (f'cue_{sound_key}.wav' if sound_key in SOUNDS else 'default') if options['sound_enabled'] and (not reminder or options['notification_duration_seconds']>0) else None
@@ -69,7 +69,9 @@ def send_native_push(device, alarm, pref):
                 'title': title, 'body': body,
                 'cue_notification_type': alarm.kind,
                 'cue_alarm_id': str(alarm.pk),
-                'cue_event_title': alarm.meeting.title,
+                'cue_event_title': alarm.meeting.display_title,
+                'cue_event_source': alarm.meeting.source_caption[:180],
+                'cue_event_location': (alarm.meeting.location or '')[:200],
                 'cue_meeting_id': str(alarm.meeting_id),
                 'cue_retry_count': str(alarm.automatic_snooze_count),
                 'cue_alarm_at': str(int(alarm.remind_at.timestamp() * 1000)),
