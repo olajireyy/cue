@@ -70,3 +70,9 @@ Use a simple register: evidence ID, report section, claim/test, date, app commit
 ## Package changes
 
 CSC392 and CSC394 gained a dated 8 October implementation note; all four reports had bibliography sections and screenshot source labels removed at the owner's request. Previous report files and the 7 October ZIP are in dated history. September test totals and the March–August SIWES placement remain historical. No new live-test success or training activity has been invented.
+
+## Current download and update acceptance
+
+- Open the public `/download` page without signing in on desktop, Android and iPhone; record the displayed choice and whether each direct link downloads the intended verified binary without routing its bytes through Render.
+- Confirm the install banner appears in an ordinary browser but stays hidden in installed Android, Windows and standalone PWA views.
+- Publish a higher-version signed Android APK and Windows installer only after checking hashes and update compatibility. Then record installed version before/after, signing identity, update notice, installer result and a due alarm after the update. Close the Windows tray app before upgrade. The present linked files are Android code 13 and Windows 0.1.0; Windows 0.2.0 is source only until released.

@@ -74,9 +74,25 @@ def api_downloads(request):
             return ''
         return value if parsed.scheme == 'https' and parsed.hostname and not parsed.username and not parsed.password else ''
 
+    android = public_url('CUE_ANDROID_DOWNLOAD_URL')
+    windows = public_url('CUE_WINDOWS_DOWNLOAD_URL')
+    # An overridden link is not necessarily the verified build. Suppress update
+    # prompts until its matching version is configured as well.
+    android_code = 13 if android == verified_defaults['CUE_ANDROID_DOWNLOAD_URL'] else 0
+    windows_version = '0.1.0' if windows == verified_defaults['CUE_WINDOWS_DOWNLOAD_URL'] else ''
+    if android and not android_code:
+        try:
+            android_code = max(0, int(os.environ.get('CUE_ANDROID_VERSION_CODE', '0')))
+        except ValueError:
+            android_code = 0
+    if windows and not windows_version:
+        candidate = os.environ.get('CUE_WINDOWS_VERSION', '').strip()
+        windows_version = candidate if re.fullmatch(r'\d+\.\d+\.\d+', candidate) else ''
     response = JsonResponse({
-        'android': public_url('CUE_ANDROID_DOWNLOAD_URL'),
-        'windows': public_url('CUE_WINDOWS_DOWNLOAD_URL'),
+        'android': android,
+        'windows': windows,
+        'android_version_code': android_code,
+        'windows_version': windows_version,
     })
     response['Cache-Control'] = 'public, max-age=300'
     return response

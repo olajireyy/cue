@@ -11,6 +11,8 @@ class DownloadLinksTests(SimpleTestCase):
         self.assertEqual(response.json(), {
             'android': 'https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/9f2ad85d87e8a03c9de49e4b9b5ecdaf4cf1a277/Cue-Android.apk',
             'windows': 'https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/9f2ad85d87e8a03c9de49e4b9b5ecdaf4cf1a277/CueSetup.exe',
+            'android_version_code': 13,
+            'windows_version': '0.1.0',
         })
 
     def test_public_links_are_available_without_sign_in(self):
@@ -22,6 +24,8 @@ class DownloadLinksTests(SimpleTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['android'], 'https://files.example.test/Cue.apk')
         self.assertEqual(response.json()['windows'], 'https://files.example.test/CueSetup.exe')
+        self.assertEqual(response.json()['android_version_code'], 0)
+        self.assertEqual(response.json()['windows_version'], '')
 
     def test_non_https_downloads_are_not_published(self):
         with patch.dict('os.environ', {
@@ -29,4 +33,15 @@ class DownloadLinksTests(SimpleTestCase):
             'CUE_WINDOWS_DOWNLOAD_URL': 'https://user:password@files.example.test/CueSetup.exe',
         }):
             response = self.client.get('/api/downloads/')
-        self.assertEqual(response.json(), {'android': '', 'windows': ''})
+        self.assertEqual(response.json(), {'android': '', 'windows': '', 'android_version_code': 0, 'windows_version': ''})
+
+    def test_replacement_files_need_explicit_matching_versions(self):
+        with patch.dict('os.environ', {
+            'CUE_ANDROID_DOWNLOAD_URL': 'https://files.example.test/new.apk',
+            'CUE_WINDOWS_DOWNLOAD_URL': 'https://files.example.test/new.exe',
+            'CUE_ANDROID_VERSION_CODE': '14',
+            'CUE_WINDOWS_VERSION': '0.2.0',
+        }):
+            response = self.client.get('/api/downloads/')
+        self.assertEqual(response.json()['android_version_code'], 14)
+        self.assertEqual(response.json()['windows_version'], '0.2.0')

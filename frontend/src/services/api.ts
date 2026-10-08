@@ -104,7 +104,7 @@ async function request<T>(url: string, options: RequestInit = {}, attempt = 0): 
 }
 
 export const api = {
-  async getDownloadLinks(): Promise<{ android: string; windows: string }> {
+  async getDownloadLinks(): Promise<{ android: string; windows: string; android_version_code?: number; windows_version?: string }> {
     return request('/api/downloads/');
   },
   retryNow(): void {

@@ -5,12 +5,18 @@ import { usePwaInstall } from '../hooks/usePwaInstall';
 
 type Links = { android: string; windows: string };
 let linksRequest: Promise<Links> | null = null;
-const downloadLinks = () => linksRequest ??= api.getDownloadLinks().catch(() => ({ android: '', windows: '' }));
+const downloadLinks = (retry = false) => {
+  if (retry) linksRequest = null;
+  return linksRequest ??= api.getDownloadLinks().catch(() => {
+    linksRequest = null;
+    return { android: '', windows: '' };
+  });
+};
 
-export function InstallChoices({ compact = false }: { compact?: boolean }) {
+export function InstallChoices({ compact = false, showAll = false }: { compact?: boolean; showAll?: boolean }) {
   const pwa = usePwaInstall();
   const [links, setLinks] = useState<Links>({ android: '', windows: '' });
-  const [otherDevices, setOtherDevices] = useState(false);
+  const [otherDevices, setOtherDevices] = useState(showAll);
   const [message, setMessage] = useState('');
   useEffect(() => { void downloadLinks().then(setLinks); }, []);
 
@@ -36,9 +42,10 @@ export function InstallChoices({ compact = false }: { compact?: boolean }) {
       {iphone && <span className="text-xs text-slate-700">On iPhone: Share → Add to Home Screen.</span>}
       {!iphone && nativeKind && !pwa.canInstall && !pwa.installed && <span className="text-xs text-slate-600">For the web app, use your browser’s install menu if available.</span>}
       {!iphone && !nativeKind && !pwa.canInstall && !pwa.installed && <span className="text-xs text-slate-600">Use your browser menu to install the web app, if supported.</span>}
-      {nativeKind && (links.android || links.windows) && <button type="button" onClick={() => setOtherDevices(open => !open)} className="text-xs font-semibold text-teal-800 underline underline-offset-2" aria-expanded={otherDevices}>Other devices</button>}
+      {!showAll && nativeKind && (links.android || links.windows) && <button type="button" onClick={() => setOtherDevices(open => !open)} className="text-xs font-semibold text-teal-800 underline underline-offset-2" aria-expanded={otherDevices}>Other devices</button>}
     </div>
     {otherDevices && <div className="flex flex-wrap gap-2">{nativeKind !== 'android' && links.android && <a className={linkClass} href={links.android} download><Smartphone className="h-4 w-4" />Android APK</a>}{nativeKind !== 'windows' && links.windows && <a className={linkClass} href={links.windows} download><MonitorDown className="h-4 w-4" />Windows app</a>}</div>}
+    {!links.android && !links.windows && <button type="button" onClick={() => { void downloadLinks(true).then(setLinks); }} className="text-xs font-semibold text-teal-800 underline underline-offset-2">Check downloads again</button>}
     <p className="text-xs leading-5 text-slate-600">{iphone ? 'The iPhone web app uses iOS notifications; it cannot run Cue’s offline device alarm screen.' : android ? 'The APK supports saved device alarms. The web app uses browser notifications.' : windows ? 'The Windows app runs alarms while Cue is in the tray. The web app uses browser notifications.' : 'Web app reminders depend on browser and device support.'}</p>
     {message && <p role="status" className="text-xs text-teal-800">{message}</p>}
   </div>;

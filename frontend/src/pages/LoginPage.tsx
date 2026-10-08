@@ -66,6 +66,7 @@ export const LoginPage: React.FC = () => {
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-slate-400 sm:hidden">Your day, a little more organised.</p>
       </div>
+      <Link to="/download" className="relative z-10 mx-auto mt-4 text-sm font-semibold text-teal-200 underline underline-offset-4">Get Cue for your device</Link>
 
       {/* Login Card */}
       <motion.div
