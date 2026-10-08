@@ -88,11 +88,26 @@ def api_downloads(request):
     if windows and not windows_version:
         candidate = os.environ.get('CUE_WINDOWS_VERSION', '').strip()
         windows_version = candidate if re.fullmatch(r'\d+\.\d+\.\d+', candidate) else ''
+    # A minimum is opt-in and cannot exceed the verified downloadable build.
+    # Keep it at zero/empty until a client containing the required-update UI
+    # has been released and its upgrade path has been checked on devices.
+    try:
+        android_minimum = int(os.environ.get('CUE_ANDROID_MIN_SUPPORTED_VERSION_CODE', '0'))
+    except ValueError:
+        android_minimum = 0
+    if android_minimum < 0 or android_minimum > android_code:
+        android_minimum = 0
+    windows_minimum = os.environ.get('CUE_WINDOWS_MIN_SUPPORTED_VERSION', '').strip()
+    if (not re.fullmatch(r'\d+\.\d+\.\d+', windows_minimum) or not windows_version or
+            tuple(map(int, windows_minimum.split('.'))) > tuple(map(int, windows_version.split('.')))):
+        windows_minimum = ''
     response = JsonResponse({
         'android': android,
         'windows': windows,
         'android_version_code': android_code,
         'windows_version': windows_version,
+        'android_min_supported_version_code': android_minimum,
+        'windows_min_supported_version': windows_minimum,
     })
     response['Cache-Control'] = 'public, max-age=300'
     return response

@@ -1,5 +1,6 @@
 import { cachedResponse, saveResponse, reportConnection, clearOffline } from './offline';
 import { responseError } from './friendlyError';
+import type { DownloadLinks } from './nativeUpdatePolicy';
 import {
   DashboardStats,
   Meeting,
@@ -104,7 +105,7 @@ async function request<T>(url: string, options: RequestInit = {}, attempt = 0): 
 }
 
 export const api = {
-  async getDownloadLinks(): Promise<{ android: string; windows: string; android_version_code?: number; windows_version?: string }> {
+  async getDownloadLinks(): Promise<DownloadLinks> {
     return request('/api/downloads/');
   },
   retryNow(): void {
