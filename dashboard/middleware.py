@@ -4,7 +4,7 @@ from django.http import JsonResponse
 class DashboardAccessMiddleware:
     """Apply the same access rules to SPA endpoints and their legacy aliases."""
 
-    public_views = {'login_view', 'register_view', 'api_auth_me', 'google_email_callback_view'}
+    public_views = {'login_view', 'register_view', 'api_auth_me', 'api_auth_csrf', 'google_email_callback_view'}
     post_views = {
         'logout_view', 'confirm_view', 'dismiss_view', 'clear_history_view',
         'reset_all_data_view', 'delete_message_view', 'quick_scan_message_view',

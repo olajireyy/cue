@@ -73,11 +73,11 @@ Android device alarms now have a native implementation for local scheduling, a r
 
 `render.yaml` uses `Dockerfile.render` and `start_render.sh`. The startup script applies migrations, restores saved socket sessions, and starts Gunicorn. Configure a persistent PostgreSQL database, stable application/encryption keys, allowed hosts, and HTTPS origins. Render's liveness probe uses `/api/live/` without querying the database; `/api/health/` also checks database readiness.
 
-Configure an external scheduler to POST to `/api/internal/cron/tick/` every minute with `Authorization: Bearer <CUE_CRON_TOKEN>`. A `202 queued` response means work was accepted; logs report completion. The hosted startup does not launch the general email/push worker, so the scheduler is required.
+Configure an external scheduler to POST to `/api/internal/cron/tick/` every minute with `Authorization: Bearer <CUE_CRON_TOKEN>`. A `202 queued` response means the process accepted a tick; logs report whether it ran or skipped because another PostgreSQL-connected process held the cron lock. The hosted startup does not launch the general email/push worker, so the scheduler is required.
 
 When moving to a new Render service, follow the handover guide's migration checklist before linking accounts. Preserve the credential-encryption key when reusing the database, and update the scheduler, OAuth callback, and native app API origin. Bandwidth optimizations reduce usage but do not guarantee staying within provider quotas.
 
-See the handover README for the complete environment checklist, Gmail setup, push credentials, native build instructions, recovery, and operational limits. The configured Android workflow produces a debug APK for testing; it is not a signed store release. A separate manually triggered macOS workflow compiles an unsigned iOS Simulator app to check the existing Capacitor project. It does not produce an installable iPhone app, configure APNs, or use runner minutes on every push.
+See the handover README for the complete environment checklist, Gmail setup, push credentials, native build instructions, recovery, and operational limits. The configured Android workflow produces a debug APK for testing; it is not a signed store release.
 
 ## Repository layout
 
@@ -89,6 +89,7 @@ dashboard/migrations/     Versioned database schema
 cue_web/                  Django settings, top-level routing, WSGI
 frontend/                 React application and Android/iOS projects
 whatsapp_bridge/          Socket worker and persistence tests
+windows_companion/        Experimental Windows tray app source
 .github/workflows/        Android debug APK workflow
 ```
 
@@ -99,6 +100,14 @@ Academic reports and private guides are organized locally under `private-docs/cu
 The common approval and Auto-confirm path expands the selected tier cadence and schedules an event-time alarm. The default application timezone is `Africa/Lagos`. Hosting interruptions, provider changes, phone settings, and connectivity can delay reminders. Production runtime health, capacity, and physical Android/iOS acceptance must be checked at handover.
 
 No license grant is included in this repository; agree on ownership and redistribution rights with the project owner before reuse.
+
+## Device alarm capability and Windows companion
+
+Settings now explains which sound controls apply on each platform. Cue can preview selected sounds and ring while its web page is open. Background browser and iPhone Home Screen push use platform-controlled notification audio; the PWA does not schedule offline device alarms or display the native Android alarm screen. iPhone native alarm work is deferred. Keep observing the existing Android APK on real devices; its device alarm behavior remains subject to permissions and power settings.
+
+`windows_companion/` contains an experimental Windows tray application. The manual **Build Windows companion** workflow publishes a self-contained Windows EXE without requiring Python on the user's PC. Sign in with a Cue password, let it synchronize, and enable **Start when I sign in to Windows** in its tray menu. It stores a bounded upcoming schedule, clips, session and pending actions encrypted for the current Windows account; cached alarms can ring and be snoozed or dismissed while offline if Windows is running and the companion remains open. On reconnection it sends queued actions, then refreshes the schedule. New messages and changes made on other devices still require a connection. This source compiles locally, but the standalone EXE and actual Windows playback/startup have not yet been verified. Browser or Google-only sign-in, native Approve actions, and OS-level alarm guarantees are not included in this first companion.
+
+Hosted cron ticks now use a PostgreSQL advisory lock across processes; the local SQLite path retains the process lock. This prevents overlapping dispatch by multiple hosted workers, but the tick itself is still an in-memory thread and can be interrupted by a redeploy. WhatsApp's encrypted pending inbox remains on the service filesystem and can be lost when Render replaces the instance. Neither change establishes end-to-end durable processing or a bandwidth guarantee.
 
 
 ### Alarm states and offline viewing

@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from django.test import SimpleTestCase
 
-from dashboard.cron import CronRunner
+from dashboard.cron import CronRunner, _database_tick_lock
 
 
 class CronEndpointTests(SimpleTestCase):
@@ -32,6 +32,20 @@ class CronEndpointTests(SimpleTestCase):
 
 
 class CronRunnerTests(SimpleTestCase):
+    def test_postgres_lock_skips_another_process_and_releases_owned_lock(self):
+        from unittest.mock import MagicMock
+
+        db = MagicMock(vendor='postgresql')
+        cursor = db.cursor.return_value.__enter__.return_value
+        cursor.fetchone.side_effect = [(False,), (True,)]
+        with patch('dashboard.cron.connection', db):
+            with _database_tick_lock() as acquired:
+                self.assertFalse(acquired)
+            with _database_tick_lock() as acquired:
+                self.assertTrue(acquired)
+        self.assertEqual(cursor.execute.call_count, 3)
+        self.assertIn('pg_advisory_unlock', cursor.execute.call_args.args[0])
+
     def test_tick_delivers_each_minute_but_throttles_email_scans(self):
         ticks = iter((1000, 1060))
         runner = CronRunner(email_interval=300, clock=lambda: next(ticks))

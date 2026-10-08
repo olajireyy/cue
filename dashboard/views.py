@@ -20,7 +20,7 @@ from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.models import User
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 from django.views.decorators.csrf import csrf_exempt
 from django.db.models import Q, OuterRef, Subquery, Case, When, Value, IntegerField, DateTimeField, F
 from django.db.models.functions import Coalesce
@@ -46,6 +46,13 @@ def _get_request_json(request):
         except Exception:
             pass
     return request.POST
+
+
+@require_GET
+def api_auth_csrf(request):
+    """Bootstrap CSRF for native clients before signing in."""
+    from django.middleware.csrf import get_token
+    return JsonResponse({'csrf_token': get_token(request)})
 
 from dashboard.alarm_options import effective_options, validate_options, SOUNDS, event_countdown
 from dashboard.models import Meeting, MeetingNotification, MeetingEvidence, Alarm, Message, UserPreference, EmailAccount, PushSubscription, NativePushDevice, _to_aware_dt, _to_naive_dt, format_reminder_interval, iso_datetime

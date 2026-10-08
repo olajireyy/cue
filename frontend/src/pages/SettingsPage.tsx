@@ -193,6 +193,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
             </h2>
           </div>
 
+          <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs leading-5 text-sky-950">
+            <p className="font-bold">What this device can play</p>
+            {isAndroidNativeApp ? (
+              <p className="mt-1">The Android app uses separate sounds for saved device alarms and notifications. Device permissions and Android notification-channel settings can still affect delivery.</p>
+            ) : isNativeApp ? (
+              <p className="mt-1">This native app uses device notifications. Cue has no iPhone AlarmKit alarm screen yet, and iOS controls background notification sound and presentation.</p>
+            ) : pwa.isAppleMobile ? (
+              <p className="mt-1">On iPhone, selected sounds play in Cue while it is open. Home Screen push uses the iPhone’s notification sound. The PWA cannot schedule an offline device alarm or show Cue’s Android alarm screen.</p>
+            ) : (
+              <p className="mt-1">Selected sounds play in Cue while this page is open. Background browser push uses your browser or operating system’s notification sound. An installed PWA alone does not provide a local device alarm.</p>
+            )}
+          </div>
+
+
           {/* Default reminder profile selection */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
@@ -205,7 +219,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
               </div>
               <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 flex items-center gap-1">
                 <ShieldCheck className="w-3 h-3" />
-                30m alarm included
+                30m reminder included
               </span>
             </div>
 
@@ -366,7 +380,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
               <div className="text-sm font-bold text-slate-900">
                 Play sounds
               </div>
-              <div className="hidden text-xs text-slate-500 sm:block">Master sound switch for alarms and notifications.</div>
+              <div className="text-xs text-slate-500">Controls Cue playback; browser and iPhone system notification sounds follow device settings.</div>
             </div>
 
             <label className="relative inline-flex items-center cursor-pointer flex-shrink-0">
@@ -383,8 +397,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
 
           <SoundLibrary />
           <div className="grid gap-4 sm:grid-cols-2">
-          <div><DurationSlider label="Notification sound length" value={prefs.notification_duration_seconds ?? 3} max={10} unit="seconds" zeroLabel="Silent" onChange={value=>setPrefs({...prefs,notification_duration_seconds:value})}/><button type="button" className="mt-1 text-xs font-semibold text-teal-700 underline" onClick={()=>previewSound(prefs.notification_sound || 'cue',prefs.notification_duration_seconds ?? 3)}>Preview this length</button></div>
-          <div><DurationSlider label="Alarm ringing length" value={prefs.alarm_duration_seconds ?? 60} min={5} max={120} unit="seconds" onChange={value=>setPrefs({...prefs,alarm_duration_seconds:value})}/><p className="mt-1 text-xs text-slate-500">Rings up to this limit; Keep ringing repeats the selected sound.</p></div>
+          <div><DurationSlider label="Notification sound length" value={prefs.notification_duration_seconds ?? 3} max={10} unit="seconds" zeroLabel="Silent" onChange={value=>setPrefs({...prefs,notification_duration_seconds:value})}/><button type="button" className="mt-1 text-xs font-semibold text-teal-700 underline" onClick={()=>previewSound(prefs.notification_sound || 'cue',prefs.notification_duration_seconds ?? 3)}>Preview this length</button><p className="mt-1 text-xs text-slate-500">Applies to Cue playback and native Android; browser/iPhone push sound length is set by the device.</p></div>
+          <div><DurationSlider label="Alarm ringing length" value={prefs.alarm_duration_seconds ?? 60} min={5} max={120} unit="seconds" onChange={value=>setPrefs({...prefs,alarm_duration_seconds:value})}/><p className="mt-1 text-xs text-slate-500">Cue’s in-app and Android alarm audio stops at this limit; Keep ringing repeats the selected sound within it.</p></div>
           <label className="text-sm">Missed alarm retries<select aria-label="Missed alarm retries" value={prefs.missed_alarm_retries ?? 2} onChange={e=>setPrefs({...prefs,missed_alarm_retries:Number(e.target.value)})} className="ml-3 rounded-xl p-2"><option value="0">Off</option><option value="1">Once</option><option value="2">Twice</option></select></label>
           <label className="flex items-center gap-3 text-sm"><input type="checkbox" checked={prefs.vibration_enabled ?? true} onChange={e=>setPrefs({...prefs,vibration_enabled:e.target.checked})}/>Vibration</label>
           </div>
@@ -395,12 +409,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
           <label className="block text-sm font-bold">Notification sound
             <select aria-label="Notification sound" value={prefs.notification_sound || 'cue'} className="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-800" onChange={event => { const sound=event.target.value as NonNullable<UserPreferences['notification_sound']>; setPrefs({...prefs,notification_sound:sound}); previewSound(sound,prefs.notification_duration_seconds ?? 3); }}>
               {soundCatalog.map(sound => <option key={sound.id} value={sound.id}>{sound.label}</option>)}
-            </select><span className="mt-1 block text-xs font-normal text-slate-500">For detected messages and review alerts. Selecting a sound previews it.</span>
+            </select><span className="mt-1 block text-xs font-normal text-slate-500">For detected messages and review alerts in Cue and native Android. Selecting a sound previews it; background browser/iPhone push uses the device sound.</span>
           </label>
           <div className="grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2">
             <div>
               <label htmlFor="alarm-sound" className="block text-sm font-bold text-slate-900">Alarm sound</label>
-              <p className="mt-0.5 hidden text-xs text-slate-500 sm:block">Choose a sound.</p>
+              <p className="mt-0.5 text-xs text-slate-500">For Cue’s ringing screen and native Android alarms; background browser/iPhone push uses the device sound.</p>
               <select id="alarm-sound" value={prefs.alarm_sound || 'morning'} disabled={!prefs.sound_enabled} onChange={(event) => { const sound = event.target.value as NonNullable<UserPreferences['alarm_sound']>; setPrefs({ ...prefs, alarm_sound: sound }); previewSound(sound,Math.min(10,prefs.alarm_duration_seconds ?? 60)); }} className="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-800 disabled:opacity-50">
                 {soundCatalog.map(sound => <option key={sound.id} value={sound.id}>{sound.label}</option>)}
               </select>
@@ -416,7 +430,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
             <label className="relative inline-flex shrink-0 cursor-pointer items-center"><input type="checkbox" checked={prefs.repeat_chime ?? true} onChange={(event) => setPrefs({ ...prefs, repeat_chime: event.target.checked })} className="peer sr-only" /><div className="h-6 w-11 rounded-full bg-slate-200 after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:bg-teal-600 peer-checked:after:translate-x-full" /></label>
           </div>
           <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
-            <div><div className="text-sm font-bold text-slate-900">Full-screen alarm</div><div className="hidden text-xs text-slate-500 sm:block">Show over Cue when an alarm fires.</div></div>
+            <div><div className="text-sm font-bold text-slate-900">Full-screen alarm</div><div className="text-xs text-slate-500">Shows over Cue while open; Android can request a device alarm screen with permission. Browser and iPhone push cannot open one.</div></div>
             <label className="relative inline-flex shrink-0 cursor-pointer items-center"><input type="checkbox" checked={prefs.immersive_alarm ?? true} onChange={(event) => setPrefs({ ...prefs, immersive_alarm: event.target.checked })} className="peer sr-only" /><div className="h-6 w-11 rounded-full bg-slate-200 after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:bg-teal-600 peer-checked:after:translate-x-full" /></label>
           </div>
 
@@ -439,7 +453,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
 
             <div className="grid gap-2 sm:grid-cols-3">
               <div className="flex items-center gap-2 rounded-xl bg-teal-50 px-3 py-2.5 text-xs font-semibold text-teal-800">
-                <Monitor className="h-4 w-4" /> On-screen enabled
+                <Monitor className="h-4 w-4" /> In-Cue alert available
               </div>
               <div className={`flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold ${prefs.sound_enabled ? 'bg-teal-50 text-teal-800' : 'bg-slate-100 text-slate-500'}`}>
                 <Volume2 className="h-4 w-4" /> Sound {prefs.sound_enabled ? 'enabled' : 'disabled'}

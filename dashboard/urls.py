@@ -11,6 +11,7 @@ urlpatterns = [
     path('register/', views.register_view, name='register'),
     path('logout/', views.logout_view, name='logout'),
     path('api/auth/me/', views.api_auth_me, name='api_auth_me'),
+    path('api/auth/csrf/', views.api_auth_csrf, name='api_auth_csrf'),
     path('api/onboarding/', views.api_onboarding, name='api_onboarding'),
     path('api/auth/login/', views.login_view, name='api_auth_login'),
     path('api/auth/register/', views.register_view, name='api_auth_register'),

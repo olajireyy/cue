@@ -1,0 +1,20 @@
+namespace Cue.Companion;
+
+static class Program
+{
+    /// <summary>
+    ///  The main entry point for the application.
+    /// </summary>
+    [STAThread]
+    static void Main()
+    {
+        // To customize application configuration such as set high DPI settings or default font,
+        // see https://aka.ms/applicationconfiguration.
+        ApplicationConfiguration.Initialize();
+        try { Application.Run(new CompanionContext()); }
+        catch (Exception error)
+        {
+            MessageBox.Show(error.Message, "Cue Companion could not start", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }    
+}
