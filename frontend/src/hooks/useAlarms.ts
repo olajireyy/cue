@@ -1,3 +1,4 @@
+import { friendlyError } from '../services/friendlyError';
 import { soundAudio } from '../services/sounds';
 import { eventCountdown } from '../services/eventTime';
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -258,7 +259,7 @@ export function useAlarms(pollInterval = 10000) {
       );
       showToast(res.message, 'info');
     } catch (err: any) {
-      showToast(err.message || 'Failed to toggle alarm', 'error');
+      showToast(friendlyError(err, 'Failed to toggle alarm'), 'error');
     }
   };
 
@@ -277,7 +278,7 @@ export function useAlarms(pollInterval = 10000) {
       await fetchAlarms();
       window.dispatchEvent(new Event('cue:counts-changed'));
     } catch (err: any) {
-      showToast(err.message || 'Failed to dismiss alarm', 'error');
+      showToast(friendlyError(err, 'Failed to dismiss alarm'), 'error');
     }
   };
 
@@ -289,7 +290,7 @@ export function useAlarms(pollInterval = 10000) {
       showToast('Alarm and remaining reminders cancelled.', 'info');
       await fetchAlarms();
       window.dispatchEvent(new Event('cue:counts-changed'));
-    } catch (error: any) { showToast(error.message || 'Could not cancel alarm. Please retry.', 'error'); }
+    } catch (error: any) { showToast(friendlyError(error, 'Could not cancel alarm. Please retry.'), 'error'); }
   };
 
   const snoozeDueAlarm = async (minutes = alarmOptions.snooze_minutes || 5) => {
@@ -307,7 +308,7 @@ export function useAlarms(pollInterval = 10000) {
       await fetchAlarms();
       window.dispatchEvent(new Event('cue:counts-changed'));
     } catch (err: any) {
-      showToast(err.message || 'Failed to snooze alarm', 'error');
+      showToast(friendlyError(err, 'Failed to snooze alarm'), 'error');
     }
   };
 

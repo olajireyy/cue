@@ -1,3 +1,4 @@
+import { friendlyError } from '../services/friendlyError';
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -57,7 +58,7 @@ export const MessageDetailsModal: React.FC<MessageDetailsModalProps> = ({
       setLocation(proposal.location);
       setReviewOpen(true);
     } catch (error) {
-      setReviewError(error instanceof Error ? error.message : 'Could not load meeting details.');
+      setReviewError(friendlyError(error, 'Could not load meeting details.'));
     } finally {
       setLoadingProposal(false);
     }
@@ -75,7 +76,7 @@ export const MessageDetailsModal: React.FC<MessageDetailsModalProps> = ({
       onApproved?.(result.message);
       onClose();
     } catch (error) {
-      setReviewError(error instanceof Error ? error.message : 'Could not save this meeting.');
+      setReviewError(friendlyError(error, 'Could not save this meeting.'));
     } finally {
       setSaving(false);
     }

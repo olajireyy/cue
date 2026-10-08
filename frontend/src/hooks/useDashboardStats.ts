@@ -1,3 +1,4 @@
+import { friendlyError } from '../services/friendlyError';
 import { peekResponse } from '../services/offline';
 import { pollWhileVisible } from '../services/polling';
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -28,7 +29,7 @@ export function useDashboardStats(pollInterval = 60000) {
       if (isMounted.current && request.current === controller) {
         setError(controller.signal.aborted
           ? 'Your dashboard is taking longer than expected. Please try again.'
-          : err instanceof Error ? err.message : 'Unable to load your dashboard. Please try again.');
+          : friendlyError(err, 'Unable to load your dashboard. Please try again.'));
       }
     } finally {
       window.clearTimeout(timeout);

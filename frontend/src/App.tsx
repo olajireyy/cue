@@ -6,6 +6,7 @@ import { Sidebar, MobileNavigation, MobileMoreSheet } from './components/Sidebar
 import { Topbar } from './components/Topbar';
 import { ToastContainer } from './components/ToastContainer';
 import { AlarmModal } from './components/AlarmModal';
+import { DownloadBanner } from './components/DownloadBanner';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { DashboardSkeleton } from './components/DashboardSkeleton';
 import { ToastProvider } from './hooks/useToast';
@@ -171,6 +172,7 @@ const AppLayout: React.FC = () => {
         }`}>
           {(!connected || backOnline) && <div role="status" className={`fixed bottom-24 left-1/2 z-40 -translate-x-1/2 rounded-full px-4 py-2 text-xs font-bold shadow-lg md:bottom-6 ${connected ? 'bg-teal-800 text-white' : 'bg-slate-900 text-white'}`} title="Saved information remains available. New messages and scans need a connection.">{connected ? 'Back online' : navigator.onLine === false ? 'Offline · saved information' : 'Connection interrupted · saved information'}</div>}
           {!needsSetup && <PermissionPrompt />}
+          <DownloadBanner />
           {needsSetup && pathname !== '/setup' && setupRouteAllowed && <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-teal-50 px-4 py-3 text-sm text-teal-900"><span>Set up Cue · Choose a source and save your detection rules.</span><Link to="/setup" className="font-bold underline underline-offset-4">Back to setup</Link></div>}
           {needsSetup && !setupRouteAllowed ? <Navigate to="/setup" replace /> : <Suspense fallback={pathname === '/' ? <DashboardSkeleton /> : <PageLoader />}>
           <Routes>

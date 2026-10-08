@@ -1,3 +1,4 @@
+import { friendlyError } from '../services/friendlyError';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { useLocation } from 'react-router-dom';
 import React, { useState, useEffect, useRef } from 'react';
@@ -93,7 +94,7 @@ export const IntegrationsPage: React.FC = () => {
         const {authorization_url} = await api.getGoogleAuthorization();
         await registerPlugin<{openGoogleAuth:(data:{url:string})=>Promise<void>}>('CueBrowser').openGoogleAuth({url:authorization_url});
       } else window.location.assign(`${(import.meta.env.VITE_CUE_API_ORIGIN || '').replace(/\/$/,'')}/api/email/google/connect/`);
-    } catch(error) { showToast(error instanceof Error ? error.message : 'Google linking could not start. Please retry.', 'error'); }
+    } catch(error) { showToast(friendlyError(error, 'Google linking could not start. Please retry.'), 'error'); }
   };
 
   useEffect(() => {
@@ -184,7 +185,7 @@ export const IntegrationsPage: React.FC = () => {
       setEmailForm((prev) => ({ ...prev, password: '' }));
       fetchEmailAccounts();
     } catch (err: any) {
-      showToast(err.message || 'Email authentication failed', 'error');
+      showToast(friendlyError(err, 'Email authentication failed'), 'error');
     } finally {
       setEmailLoading(false);
     }
@@ -200,7 +201,7 @@ export const IntegrationsPage: React.FC = () => {
       );
       fetchEmailAccounts();
     } catch (err: any) {
-      showToast(err.message || 'Email scan failed', 'error');
+      showToast(friendlyError(err, 'Email scan failed'), 'error');
     } finally {
       setEmailScanning(false);
     }
@@ -213,7 +214,7 @@ export const IntegrationsPage: React.FC = () => {
       setEmailAccounts((prev) => prev.filter((a) => a.id !== id));
       showToast('Email account disconnected', 'info');
     } catch (err: any) {
-      showToast(err.message || 'Failed to remove email account', 'error');
+      showToast(friendlyError(err, 'Failed to remove email account'), 'error');
     }
   };
 
@@ -297,7 +298,7 @@ export const IntegrationsPage: React.FC = () => {
                   {waRestoring ? 'Restoring WhatsApp connection…' : waFinishingSetup ? 'Finishing WhatsApp setup…' : 'Starting WhatsApp…'}
                 </h3>
                 <p className="mt-2 max-w-sm text-sm text-slate-200">
-                  {waStatus.status_detail || 'WhatsApp is preparing your connection.'}
+                  {friendlyError(waStatus.status_detail, 'WhatsApp is preparing your connection.')}
                 </p>
                 <p className="mt-4 max-w-sm text-xs text-slate-400">This can take up to three minutes. Keep this page open.</p>
               </div>
@@ -319,7 +320,7 @@ export const IntegrationsPage: React.FC = () => {
                   <p className="text-sm text-slate-300">Scan from WhatsApp → Linked devices.</p>
                   <div className="mx-auto flex h-56 w-56 items-center justify-center rounded-2xl border border-white/10 bg-white p-3 text-slate-600" aria-live="polite">
                     {waPendingAction === 'qr' || waPendingAction === 'restart' ? (
-                      <div role="status" className="space-y-3 text-sm text-teal-700"><Loader2 className="mx-auto h-8 w-8 animate-spin" /><p>{waPendingAction === 'restart' ? 'Restoring saved WhatsApp session…' : 'Generating QR code…'}</p><p className="text-xs">{waStatus.status_detail || (waPendingAction === 'restart' ? 'No new scan is normally required.' : 'Waiting for WhatsApp to open.')}</p></div>
+                      <div role="status" className="space-y-3 text-sm text-teal-700"><Loader2 className="mx-auto h-8 w-8 animate-spin" /><p>{waPendingAction === 'restart' ? 'Restoring saved WhatsApp session…' : 'Generating QR code…'}</p><p className="text-xs">{friendlyError(waStatus.status_detail, waPendingAction === 'restart' ? 'No new scan is normally required.' : 'Waiting for WhatsApp to open.')}</p></div>
                     ) : waStatus.qr_image ? (
                       <img src={waStatus.qr_image} alt="WhatsApp QR code" className="h-full w-full object-contain" />
                     ) : <p className="text-sm text-slate-500">Generate a QR code to begin.</p>}

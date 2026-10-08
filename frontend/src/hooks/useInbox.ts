@@ -1,3 +1,4 @@
+import { friendlyError } from '../services/friendlyError';
 import { peekResponse } from '../services/offline';
 import { pollWhileVisible } from '../services/polling';
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -53,7 +54,7 @@ export function useInbox(pollInterval = 30000) {
       }
     } catch (err: any) {
       if (isMounted.current) {
-        setError(err instanceof Error ? err.message : 'Could not load the inbox.');
+        setError(friendlyError(err, 'Could not load the inbox.'));
         setLoading(false);
       }
     } finally {
@@ -75,7 +76,7 @@ export function useInbox(pollInterval = 30000) {
       setReachedEnd(!data.has_more);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load more inbox items.');
+      setError(friendlyError(err, 'Could not load more inbox items.'));
     } finally {
       setLoadingMore(false);
       fetchingRef.current = false;
@@ -118,7 +119,7 @@ export function useInbox(pollInterval = 30000) {
         knownIdsRef.current.add(id);
       }
       changePendingCount(1, 'settled');
-      showToast(err.message || 'Failed to confirm meeting', 'error');
+      showToast(friendlyError(err, 'Failed to confirm meeting'), 'error');
     } finally {
       setActionLoadingIds((prev) => prev.filter((item) => item !== id));
     }
@@ -132,7 +133,7 @@ export function useInbox(pollInterval = 30000) {
       );
       showToast(res.message || 'Location updated!', 'success');
     } catch (err: any) {
-      showToast(err.message || 'Failed to update location', 'error');
+      showToast(friendlyError(err, 'Failed to update location'), 'error');
     }
   };
 
@@ -158,7 +159,7 @@ export function useInbox(pollInterval = 30000) {
         knownIdsRef.current.add(id);
       }
       changePendingCount(1, 'settled');
-      showToast(err.message || 'Failed to dismiss meeting', 'error');
+      showToast(friendlyError(err, 'Failed to dismiss meeting'), 'error');
     } finally {
       setActionLoadingIds((prev) => prev.filter((item) => item !== id));
     }
@@ -182,7 +183,7 @@ export function useInbox(pollInterval = 30000) {
         knownIdsRef.current.add(id);
       }
       changePendingCount(1, 'settled');
-      showToast(err.message || 'Failed to merge duplicate', 'error');
+      showToast(friendlyError(err, 'Failed to merge duplicate'), 'error');
     } finally {
       setActionLoadingIds((prev) => prev.filter((item) => item !== id));
     }

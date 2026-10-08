@@ -11,6 +11,7 @@ import json
 import base64
 import subprocess
 import re
+from urllib.parse import urlsplit
 import httpx
 from datetime import datetime, timedelta, timezone as datetime_timezone
 
@@ -53,6 +54,27 @@ def api_auth_csrf(request):
     """Bootstrap CSRF for native clients before signing in."""
     from django.middleware.csrf import get_token
     return JsonResponse({'csrf_token': get_token(request)})
+
+
+@require_GET
+def api_downloads(request):
+    """Small public link list; large installers are hosted outside Render."""
+    def public_url(name):
+        value = os.environ.get(name, '').strip()
+        if not value or any(char.isspace() for char in value):
+            return ''
+        try:
+            parsed = urlsplit(value)
+        except ValueError:
+            return ''
+        return value if parsed.scheme == 'https' and parsed.hostname and not parsed.username and not parsed.password else ''
+
+    response = JsonResponse({
+        'android': public_url('CUE_ANDROID_DOWNLOAD_URL'),
+        'windows': public_url('CUE_WINDOWS_DOWNLOAD_URL'),
+    })
+    response['Cache-Control'] = 'public, max-age=300'
+    return response
 
 from dashboard.alarm_options import effective_options, validate_options, SOUNDS, event_countdown
 from dashboard.models import Meeting, MeetingNotification, MeetingEvidence, Alarm, Message, UserPreference, EmailAccount, PushSubscription, NativePushDevice, _to_aware_dt, _to_naive_dt, format_reminder_interval, iso_datetime

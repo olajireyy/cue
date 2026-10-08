@@ -1,3 +1,4 @@
+import { friendlyError } from '../services/friendlyError';
 import { peekResponse } from '../services/offline';
 import { pollWhileVisible } from '../services/polling';
 import { useSearchParams } from 'react-router-dom';
@@ -148,7 +149,7 @@ export const SchedulePage: React.FC = () => {
     let cancelled = false;
     void api.getMeetingDetails(detailId).then((meeting) => {
       if (!cancelled && meeting) setSelectedDetailsMeeting(meeting);
-    }).catch((error) => { if (!cancelled) showToast(error.message || 'Details are not saved on this device.', 'error'); });
+    }).catch((error) => { if (!cancelled) showToast(friendlyError(error, 'Details are not saved on this device.'), 'error'); });
     return () => { cancelled = true; };
   }, [detailId, loading, showToast]);
 
@@ -171,7 +172,7 @@ export const SchedulePage: React.FC = () => {
       })
       .catch((err) => {
         if (requestGeneration !== generation.current) return;
-        setError(err instanceof Error ? err.message : 'Could not load the schedule.');
+        setError(friendlyError(err, 'Could not load the schedule.'));
         if (isInitial) setLoading(false);
       })
       .finally(() => { if (requestGeneration === generation.current) fetchingRef.current = false; });
@@ -194,7 +195,7 @@ export const SchedulePage: React.FC = () => {
       setError(null);
     } catch (err) {
       if (requestGeneration !== generation.current) return;
-      setError(err instanceof Error ? err.message : 'Could not load more events.');
+      setError(friendlyError(err, 'Could not load more events.'));
     } finally {
       if (requestGeneration === generation.current) { setLoadingMore(false); fetchingRef.current = false; }
     }
@@ -268,7 +269,7 @@ export const SchedulePage: React.FC = () => {
       );
       showToast(res.message || 'Alarm updated', 'info');
     } catch (err: any) {
-      showToast(err.message || 'Failed to toggle alarm', 'error');
+      showToast(friendlyError(err, 'Failed to toggle alarm'), 'error');
     }
   };
 
@@ -278,7 +279,7 @@ export const SchedulePage: React.FC = () => {
       showToast(`Alarm snoozed by ${minutes} minutes`, 'success');
       loadSchedule(false);
     } catch (err: any) {
-      showToast(err.message || 'Failed to snooze alarm', 'error');
+      showToast(friendlyError(err, 'Failed to snooze alarm'), 'error');
     }
   };
 
@@ -301,7 +302,7 @@ export const SchedulePage: React.FC = () => {
       showToast(res.message || 'Meeting updated!', 'success');
       loadSchedule(false);
     } catch (err: any) {
-      showToast(err.message || 'Failed to update meeting', 'error');
+      showToast(friendlyError(err, 'Failed to update meeting'), 'error');
       throw err;
     }
   };
@@ -313,7 +314,7 @@ export const SchedulePage: React.FC = () => {
       setTotal((count) => Math.max(0, count - 1));
       showToast(res.message || 'Meeting deleted', 'info');
     } catch (err: any) {
-      showToast(err.message || 'Failed to delete meeting', 'error');
+      showToast(friendlyError(err, 'Failed to delete meeting'), 'error');
     }
   };
 

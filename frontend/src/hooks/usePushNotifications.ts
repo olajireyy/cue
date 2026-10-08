@@ -28,6 +28,7 @@ function matchesKey(subscription: PushSubscription, publicKey: string) {
 }
 
 export function usePushNotifications() {
+  const desktopApp = /CueDesktop\//.test(navigator.userAgent);
   const [status, setStatus] = useState<PushStatus>('loading');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -64,6 +65,13 @@ export function usePushNotifications() {
   useEffect(() => {
     let active = true;
     const inspect = async () => {
+      if (desktopApp) {
+        if (active) {
+          setStatus('unsupported');
+          setMessage('Cue for Windows uses its own tray alerts and saved alarms. Browser push is unavailable inside the desktop app. Open Cue in a browser to enable browser push there.');
+        }
+        return;
+      }
       if (!browserSupportsPush() || needsInstall) {
         if (active) {
           setStatus('unsupported');
@@ -76,7 +84,7 @@ export function usePushNotifications() {
       if (Notification.permission === 'denied') {
         if (active) {
           setStatus('denied');
-          setMessage(`Notifications are blocked. ${pushPermissionHelp()}`);
+          setMessage('Notifications are blocked for Cue. Allow them in your browser’s site settings, then try again.');
         }
         return;
       }
@@ -106,9 +114,15 @@ export function usePushNotifications() {
     };
     void inspect();
     return () => { active = false; };
-  }, [getRegistration, needsInstall]);
+  }, [desktopApp, getRegistration, needsInstall]);
 
   const enable = useCallback(async () => {
+    if (desktopApp) {
+      const message = 'Cue for Windows uses tray alerts and saved alarms. Open Cue in a browser to enable browser push there.';
+      setStatus('unsupported');
+      setMessage(message);
+      return { enabled: false, message };
+    }
     if (!browserSupportsPush() || needsInstall) {
       setStatus('unsupported');
       const message = !window.isSecureContext ? 'Open Cue using its HTTPS address to enable notifications.'
@@ -120,14 +134,14 @@ export function usePushNotifications() {
     setBusy(true);
     setMessage('');
     try {
-      setMessage(`Allow notifications in the browser prompt. ${pushPermissionHelp()}`);
+      setMessage('Allow notifications if your browser asks.');
       const permission = Notification.permission === 'default'
         ? await pushStep(Notification.requestPermission(), 'Waiting for notification permission', 30_000)
         : Notification.permission;
       if (permission !== 'granted') {
         setStatus(permission === 'denied' ? 'denied' : 'available');
         const message = permission === 'denied'
-          ? `Notifications are blocked. ${pushPermissionHelp()}`
+          ? 'Notifications are blocked for Cue. Allow them in your browser’s site settings, then try again.'
           : pushPermissionHelp();
         setMessage(message);
         return {
@@ -159,7 +173,7 @@ export function usePushNotifications() {
     } finally {
       setBusy(false);
     }
-  }, [getRegistration, subscribe, needsInstall]);
+  }, [desktopApp, getRegistration, subscribe, needsInstall]);
 
   const disable = useCallback(async () => {
     if (!browserSupportsPush()) return;
@@ -191,5 +205,5 @@ export function usePushNotifications() {
     }
   }, [getRegistration]);
 
-  return { status, busy, message, needsInstall, enable, disable, test };
+  return { status, busy, message, needsInstall, desktopApp, enable, disable, test };
 }

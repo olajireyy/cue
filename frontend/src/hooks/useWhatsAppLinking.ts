@@ -1,3 +1,4 @@
+import { friendlyError } from '../services/friendlyError';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { api } from '../services/api';
 import { WhatsAppStatus } from '../types';
@@ -49,7 +50,7 @@ export function useWhatsAppStatus(pollingInterval = 2000) {
       setStatus(data);
       if (data.connected) actionError.current = '';
       const failed = ['error', 'pairing_failed', 'unavailable'].includes(data.daemon_status || '');
-      setError(failed ? data.status_detail || 'WhatsApp linking failed. Please retry.' : actionError.current);
+      setError(failed ? friendlyError(data.status_detail, 'WhatsApp linking failed. Please retry.') : actionError.current);
       if (active) {
         const ready = data.connected ||
           (active.action === 'pair' && !!data.pairing_code) ||
@@ -70,7 +71,7 @@ export function useWhatsAppStatus(pollingInterval = 2000) {
     } catch (err) {
       if (mounted.current && version === revision.current) {
         setStatus({ ...emptyStatus(), daemon_status: 'error' });
-        setError(err instanceof Error ? err.message : 'Unable to reach Cue. Check the backend and retry.');
+        setError(friendlyError(err, 'Cue could not connect. Check your connection and retry.'));
         setPendingAction(null);
         operation.current = null;
       }
@@ -124,7 +125,7 @@ export function useWhatsAppStatus(pollingInterval = 2000) {
       successful = true;
     } catch (err) {
       if (mounted.current) {
-        actionError.current = err instanceof Error ? err.message : 'WhatsApp request failed. Please retry.';
+        actionError.current = friendlyError(err, 'WhatsApp request failed. Please retry.');
         setError(actionError.current);
         setPendingAction(null);
         operation.current = null;

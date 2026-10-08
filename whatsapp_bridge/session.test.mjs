@@ -68,6 +68,15 @@ test('incoming text retains actual message ID, sender, group, timestamp and full
     id: 'group@g.us:test-message', timestamp: 1790553600,
   });
 });
+test('saved linked-account contact name beats profile name and survives session restore', async () => {
+  let snapshot;
+  const initial = createAuth(null, async value => { snapshot = value; });
+  await initial.rememberContacts([{ id: '2348012345678@s.whatsapp.net', name: 'My Interviewer', notify: '~' }]);
+  assert.equal(incomingMessage(message, 'Team', initial.contactNames).sender, 'My Interviewer');
+  const restored = createAuth(snapshot, async () => {});
+  assert.equal(incomingMessage(message, 'Team', restored.contactNames).sender, 'My Interviewer');
+  assert.equal(incomingMessage({ ...message, pushName: '~' }, 'Team').sender, '2348012345678');
+});
 test('outgoing, broadcast, newsletter and non-text messages are ignored', () => {
   assert.equal(incomingMessage({ ...message, key: { ...message.key, fromMe: true } }), null);
   for (const remoteJid of ['status@broadcast', 'test@newsletter']) {

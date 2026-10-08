@@ -1,3 +1,4 @@
+import { friendlyError } from '../services/friendlyError';
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -53,7 +54,7 @@ export const RegisterPage: React.FC = () => {
       });
       navigate('/', { replace: true });
     } catch (err: any) {
-      setError(err.message || 'Registration failed. Please check your information.');
+      setError(friendlyError(err, 'Registration failed. Please check your information.'));
     } finally {
       setLoading(false);
     }

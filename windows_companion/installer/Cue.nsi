@@ -7,10 +7,16 @@ SetCompressor /SOLID lzma
 
 !include "MUI2.nsh"
 !define MUI_ABORTWARNING
+!define MUI_ICON "..\Cue.ico"
+!define MUI_UNICON "..\Cue.ico"
+!define MUI_WELCOMEPAGE_TITLE "Cue for Windows"
+!define MUI_WELCOMEPAGE_TEXT "Your schedule, reminders and alarms in one desktop app.$\r$\n$\r$\nCue installs for your Windows account. After signing in, it can keep scheduled alarms ready while the app runs in the notification area."
+!define MUI_FINISHPAGE_TITLE "Cue is ready"
+!define MUI_FINISHPAGE_TEXT "Open Cue, sign in and allow notifications. Cue can stay in the notification area so saved alarms can ring while your computer is on."
+!define MUI_FINISHPAGE_RUN_TEXT "Open Cue now"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Cue.exe"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_COMPONENTS
-!insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM

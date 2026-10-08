@@ -1,4 +1,5 @@
 import { cachedResponse, saveResponse, reportConnection, clearOffline } from './offline';
+import { responseError } from './friendlyError';
 import {
   DashboardStats,
   Meeting,
@@ -79,16 +80,16 @@ async function request<T>(url: string, options: RequestInit = {}, attempt = 0): 
   const contentType = response.headers.get('content-type') || '';
   if (!contentType.includes('application/json')) {
     if (!response.ok) {
-      throw new Error(`Server returned status ${response.status}`);
+      throw new Error(responseError(response.status, null));
     }
-    throw new Error('Expected a JSON response from Cue. Check the backend connection or sign in again.');
+    throw new Error('Cue could not load this information. Please try again.');
   }
 
   const data = await response.json();
   if (!response.ok) {
     if (response.status === 401) clearOffline();
     if (response.status === 503 && method === 'GET') backendRetryAt = Date.now() + 30_000;
-    throw new Error(data.message || data.error || `HTTP error ${response.status}`);
+    throw new Error(responseError(response.status, data.message || data.error));
   }
   backendRetryAt = 0;
   reportConnection(true);
@@ -97,6 +98,9 @@ async function request<T>(url: string, options: RequestInit = {}, attempt = 0): 
 }
 
 export const api = {
+  async getDownloadLinks(): Promise<{ android: string; windows: string }> {
+    return request('/api/downloads/');
+  },
   retryNow(): void {
     backendRetryAt = 0;
   },

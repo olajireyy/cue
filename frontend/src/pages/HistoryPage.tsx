@@ -1,3 +1,4 @@
+import { friendlyError } from '../services/friendlyError';
 import { peekResponse } from '../services/offline';
 import { pollWhileVisible } from '../services/polling';
 import React, { useState, useEffect, useRef } from 'react';
@@ -51,7 +52,7 @@ export const HistoryPage: React.FC = () => {
         setLoading(false);
       })
       .catch((err) => {
-        setError(err instanceof Error ? err.message : 'Could not load scan logs.');
+        setError(friendlyError(err, 'Could not load scan logs.'));
         setLoading(false);
       })
       .finally(() => { fetchingRef.current = false; });
@@ -71,7 +72,7 @@ export const HistoryPage: React.FC = () => {
       setReachedEnd(!res.has_more);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load more scan logs.');
+      setError(friendlyError(err, 'Could not load more scan logs.'));
     } finally {
       setLoadingMore(false);
       fetchingRef.current = false;
@@ -100,7 +101,7 @@ export const HistoryPage: React.FC = () => {
       window.dispatchEvent(new Event('cue:counts-changed'));
       showToast(res.message || 'Scan logs cleared', 'success');
     } catch (err: any) {
-      showToast(err.message || 'Failed to clear scan logs', 'error');
+      showToast(friendlyError(err, 'Failed to clear scan logs'), 'error');
     }
   };
 
@@ -112,7 +113,7 @@ export const HistoryPage: React.FC = () => {
       window.dispatchEvent(new Event('cue:counts-changed'));
       showToast('Log removed', 'info');
     } catch (err: any) {
-      showToast(err.message || 'Failed to delete log', 'error');
+      showToast(friendlyError(err, 'Failed to delete log'), 'error');
     }
   };
 

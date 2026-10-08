@@ -33,6 +33,6 @@ export async function prepareSound(file:File):Promise<string> {
     samples.forEach((sample,i)=>view.setInt16(44+i*2,Math.round(Math.max(-1,Math.min(1,sample))*32767),true));
     let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
     return btoa(binary);
-  } catch(error) {throw new Error(error instanceof Error ? `Could not read this audio: ${error.message}` : 'Choose an MP3, WAV or another supported audio file.');}
+  } catch {throw new Error('Cue could not read this audio. Choose an MP3, WAV or another supported audio file.');}
   finally {await context.close();}
 }

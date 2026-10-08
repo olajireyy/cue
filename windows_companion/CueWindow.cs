@@ -8,7 +8,7 @@ internal sealed class CueWindow : Form
     private const string Origin = "https://cue-nb8t.onrender.com/";
     private readonly WebView2 browser = new() { Dock = DockStyle.Fill };
     private readonly Label status = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
-        Text = "Opening Cue…", Font = new Font("Segoe UI", 13), ForeColor = Color.FromArgb(32, 64, 69) };
+        Text = "Opening Cue…", Font = new Font("Segoe UI", 13), ForeColor = Color.FromArgb(32, 64, 69), BackColor = Color.FromArgb(247, 251, 250) };
     private readonly System.Windows.Forms.Timer sessionTimer = new() { Interval = 5_000 };
     private readonly CompanionState savedState;
     private string observedSession = "";
@@ -28,10 +28,19 @@ internal sealed class CueWindow : Form
         Height = 800;
         MinimumSize = new Size(420, 480);
         StartPosition = FormStartPosition.CenterScreen;
-        var toolbar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 42, BackColor = Color.FromArgb(242, 248, 247), Padding = new Padding(8, 4, 8, 4) };
-        var back = new Button { Text = "←", Width = 42, Height = 30, AccessibleName = "Back" };
-        var reload = new Button { Text = "⟳", Width = 42, Height = 30, AccessibleName = "Reload" };
-        var external = new Button { Text = "Open in browser", AutoSize = true, Height = 30 };
+        var toolbar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 54, BackColor = Color.FromArgb(247, 251, 250), Padding = new Padding(10, 9, 10, 8) };
+        var back = new Button { Text = "←", Width = 38, Height = 34, AccessibleName = "Back" };
+        var reload = new Button { Text = "⟳", Width = 38, Height = 34, AccessibleName = "Reload" };
+        var external = new Button { Text = "Open in browser ↗", AutoSize = true, Height = 34, Padding = new Padding(10, 0, 10, 0) };
+        foreach (var button in new[] { back, reload, external })
+        {
+            button.FlatStyle = FlatStyle.Flat;
+            button.FlatAppearance.BorderSize = 0;
+            button.BackColor = Color.FromArgb(231, 245, 242);
+            button.ForeColor = Color.FromArgb(13, 94, 91);
+            button.Font = new Font("Segoe UI", 9, FontStyle.Bold);
+            button.Margin = new Padding(2, 0, 6, 0);
+        }
         back.Click += (_, _) => { if (browser.CanGoBack) browser.GoBack(); };
         reload.Click += (_, _) => { if (browser.CoreWebView2 is null) _ = InitializeAsync(); else browser.Reload(); };
         external.Click += (_, _) => OpenInBrowser();
@@ -95,9 +104,9 @@ internal sealed class CueWindow : Form
             browser.Source = new Uri(Origin);
             sessionTimer.Start();
         }
-        catch (Exception error)
+        catch (Exception)
         {
-            status.Text = "Cue could not open its Windows web view. " + error.Message + " You can still open Cue in a browser.";
+            status.Text = "Cue could not open here. Try restarting the app, or open Cue in your browser.";
             browser.Visible = false;
         }
     }

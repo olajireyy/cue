@@ -1,3 +1,4 @@
+import { friendlyError } from '../services/friendlyError';
 import { peekResponse } from '../services/offline';
 import { pollWhileVisible } from '../services/polling';
 import React, { useEffect, useState } from 'react';
@@ -101,7 +102,7 @@ export const InboxPage: React.FC<{ pendingCount?: number; reviewCount?: number }
       window.dispatchEvent(new CustomEvent('cue:counts-changed', { detail: { pendingDelta: target?.status === 'pending' ? -1 : 0, phase: 'settled' } }));
       showToast(result.message || (action === 'confirm' ? 'Meeting scheduled.' : 'Meeting dismissed.'), action === 'confirm' ? 'success' : 'info');
     } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Could not update meeting.', 'error');
+      showToast(friendlyError(error, 'Could not update meeting.'), 'error');
     } finally {
       setConflictBusy(false);
     }
@@ -119,7 +120,7 @@ export const InboxPage: React.FC<{ pendingCount?: number; reviewCount?: number }
       setReviewError(null);
       setReviewLoading(false);
     }).catch((err) => {
-      setReviewError(err instanceof Error ? err.message : 'Could not load review messages.');
+      setReviewError(friendlyError(err, 'Could not load review messages.'));
       setReviewLoading(false);
     });
   };
@@ -137,7 +138,7 @@ export const InboxPage: React.FC<{ pendingCount?: number; reviewCount?: number }
       setReviewReachedEnd(!result.has_more);
       setReviewError(null);
     } catch (err) {
-      setReviewError(err instanceof Error ? err.message : 'Could not load more review messages.');
+      setReviewError(friendlyError(err, 'Could not load more review messages.'));
     } finally {
       setReviewLoadingMore(false);
     }
@@ -177,7 +178,7 @@ export const InboxPage: React.FC<{ pendingCount?: number; reviewCount?: number }
       if (dismissedMessage) setReviewMessages((current) => [dismissedMessage, ...current.filter((message) => message.id !== id)]);
       setReviewTotal((count) => count + 1);
       window.dispatchEvent(new CustomEvent('cue:counts-changed', { detail: { reviewDelta: 1, phase: 'settled' } }));
-      showToast(error instanceof Error ? error.message : 'Could not dismiss message.', 'error');
+      showToast(friendlyError(error, 'Could not dismiss message.'), 'error');
     } finally {
       setDismissingReviewId(null);
     }

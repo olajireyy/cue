@@ -5,6 +5,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
 import { usePushNotifications } from '../hooks/usePushNotifications';
 import { isNativeApp, nativeAlarmStatus, enableNativeAlarms, requestExactNativeAlarms, requestFullScreenNativeAlarms } from '../services/nativeAlarms';
+import { friendlyError } from '../services/friendlyError';
 
 function Prompt({ step, title, body, enable }: {step: string; title: string; body: string; enable: () => Promise<unknown>}) {
   const { user } = useAuth(); const { showToast } = useToast();
@@ -19,7 +20,7 @@ function Prompt({ step, title, body, enable }: {step: string; title: string; bod
   if(hidden) return null;
   return <aside aria-label="Notification setup" className="mb-4 flex items-start gap-3 rounded-2xl border border-teal-100 bg-white p-4 shadow-sm">
     <Bell className="mt-1 h-5 w-5 shrink-0 text-teal-600" /><div className="min-w-0 flex-1"><p className="text-sm font-bold text-slate-900">{title}</p><p className="mt-1 text-xs leading-relaxed text-slate-600">{body}</p>
-    <button disabled={busy} onClick={async () => { setBusy(true); try { await enable(); } catch(e) { showToast(e instanceof Error ? e.message : 'Open Settings to finish setup.', 'info'); } finally { setBusy(false); } }} className="mt-3 rounded-xl bg-teal-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{busy ? 'Checking…' : 'Enable'}</button></div>
+    <button disabled={busy} onClick={async () => { setBusy(true); try { await enable(); } catch(e) { showToast(friendlyError(e, 'Open Settings to finish setup.'), 'info'); } finally { setBusy(false); } }} className="mt-3 rounded-xl bg-teal-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{busy ? 'Checking…' : 'Enable'}</button></div>
     <button aria-label="Remind me tomorrow" onClick={() => { localStorage.setItem(key,String(Date.now()+86400000)); setHidden(true); }} className="rounded-full p-2 text-slate-500"><X className="h-4 w-4" /></button>
   </aside>;
 }

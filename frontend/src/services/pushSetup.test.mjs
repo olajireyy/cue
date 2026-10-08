@@ -91,7 +91,7 @@ test('late permission after timeout cannot continue registration', async () => {
 test('provider failure names the optional push setting without assuming a browser', async () => {
   const h = setup({ navigator: { brave: {} }, subscribe: async () => { throw new Error('Registration failed - push service error'); } });
   const result = await h.hook.enable();
-  assert.match(result.message, /Use Google services for push messaging/);
+  assert.match(result.message, /push messaging setting/);
   assert.doesNotMatch(result.message, /Chrome|Edge|profile/);
   assert.equal(h.state[1], false);
 });
@@ -104,6 +104,14 @@ test('unsupported push offers in-app reminders without requesting permission', a
   assert.equal(h.state[1], false);
 });
 
+test('Cue desktop explains native tray alerts without requesting browser push', async () => {
+  const h = setup({ navigator: { userAgent: 'Mozilla/5.0 CueDesktop/1' }, permission: () => { throw new Error('Must not prompt'); } });
+  h.effects[0]();
+  assert.equal(h.state[0], 'unsupported');
+  assert.match(h.state[2], /tray alerts/);
+  assert.equal((await h.hook.enable()).enabled, false);
+});
+
 test('denied permission does not attempt registration', async () => {
   const h = setup({ permission: async () => 'denied', config: () => { throw new Error('Must not register'); } });
   assert.equal((await h.hook.enable()).enabled, false);
@@ -113,7 +121,7 @@ test('denied permission does not attempt registration', async () => {
 
 test('standard permission and capability errors have actionable messages', () => {
   const h = setup();
-  assert.match(h.helpers.pushFailureMessage(Object.assign(new Error('Denied'), { name: 'NotAllowedError' })), /permissions.*Notifications.*Allow/);
+  assert.match(h.helpers.pushFailureMessage(Object.assign(new Error('Denied'), { name: 'NotAllowedError' })), /Allow notifications/);
   assert.match(h.helpers.pushFailureMessage(Object.assign(new Error('Unavailable'), { name: 'NotSupportedError' })), /in-app reminders/);
 });
 
@@ -138,13 +146,13 @@ test('manually granting permission after denial can enable push without another 
 
 test('permission timeout explains manual site controls and retry', () => {
   const h = setup();
-  assert.match(h.helpers.pushFailureMessage(new Error('Waiting for notification permission timed out')), /permissions.*Notifications.*Allow.*Enable push/);
+  assert.match(h.helpers.pushFailureMessage(new Error('Waiting for notification permission timed out')), /No prompt appeared.*Allow notifications/);
 });
 
 test('push guidance is identical regardless of browser identity', () => {
   const h = setup();
   const message = h.helpers.pushFailureMessage(new Error('push service error'));
-  assert.match(message, /If your browser has/);
+  assert.match(message, /push messaging setting/);
   assert.doesNotMatch(message, /Brave|Chrome|Edge|Firefox|Safari/);
   for (const identity of [{ brave: {} }, { userAgent: 'Firefox/140' }, { userAgent: 'Version/18 Safari/605' }, { userAgent: '' }]) {
     const other = setup({ navigator: identity });

@@ -185,10 +185,19 @@ async function open() {
   });
   activeSocket.ev.on('messages.upsert', ({ messages, type }) => {
     if (stopping || current !== generation) return;
-    for (const payload of incomingBatch(messages,type,scanSince)) {
+    for (const payload of incomingBatch(messages,type,scanSince,auth.contactNames)) {
       try { inbox.enqueue([payload]); }
       catch { finish('Pending WhatsApp inbox is full or could not be saved. Existing queued messages are retained.',true);break; }
     }
+  });
+  activeSocket.ev.on('contacts.upsert', contacts => {
+    if (!stopping && current === generation) void auth.rememberContacts(contacts).catch(() => status('scan_delayed', 'Cue could not save updated contact names. It will keep using available names.'));
+  });
+  activeSocket.ev.on('contacts.update', contacts => {
+    if (!stopping && current === generation) void auth.rememberContacts(contacts).catch(() => status('scan_delayed', 'Cue could not save updated contact names. It will keep using available names.'));
+  });
+  activeSocket.ev.on('messaging-history.set', ({ contacts }) => {
+    if (!stopping && current === generation) void auth.rememberContacts(contacts).catch(() => status('scan_delayed', 'Cue could not save updated contact names. It will keep using available names.'));
   });
 }
 

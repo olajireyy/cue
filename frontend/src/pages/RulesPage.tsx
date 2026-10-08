@@ -1,3 +1,4 @@
+import { friendlyError } from '../services/friendlyError';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Sparkles, Save } from 'lucide-react';
@@ -33,7 +34,7 @@ export const RulesPage: React.FC = () => {
         });
         setLoading(false);
       })
-      .catch((err) => { setError(err.message || 'Could not load your rules.'); setLoading(false); });
+      .catch((err) => { setError(friendlyError(err, 'Could not load your rules.')); setLoading(false); });
   }, [loadAttempt]);
 
   const handleSave = async (e: React.FormEvent) => {
@@ -48,7 +49,7 @@ export const RulesPage: React.FC = () => {
         navigate('/setup');
       }
     } catch (err: any) {
-      showToast(err.message || 'Failed to save rules', 'error');
+      showToast(friendlyError(err, 'Failed to save rules'), 'error');
     } finally {
       setSaving(false);
     }

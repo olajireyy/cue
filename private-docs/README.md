@@ -8,8 +8,8 @@ Open `private-docs/current/` from the repository root.
 
 | Local location | Contents and status |
 | --- | --- |
-| `current/reports/` | Four corrected course reports and `Corrected_Course_Reports_Updated_2026-10-07.zip`; CSC392/CSC394 revised 7 October, CSC396/CSC398 retained from 5 October 2026 |
-| `current/documentation/` | Current private maintenance manual and notification setup guide, with editable Markdown sources; maintenance manual updated 8 October 2026 |
+| `current/reports/` | Four corrected course reports and `Corrected_Course_Reports_Updated_2026-10-08.zip`; earlier versions are in dated history |
+| `current/documentation/` | Current private maintenance manual, notification setup guide and project defense guide, with editable Markdown sources |
 | `current/evidence/` | Evidence checklist, blank register, and dated update notes; pending evidence is not a passed test |
 | `current/FILE_REGISTER.json` | Local file hashes and sizes for checking the current package |
 | `history/2026-10-06/` and dated `history/2026-10-07-*` / `history/2026-10-08-*` | Previous reports, guides, packages and source records preserved with manifests |
@@ -23,7 +23,7 @@ The current report names are:
 - `CSC396_Office_Practical_Report_With_Screenshots.docx`
 - `CSC398_SIWES_Report_With_Screenshots.docx`
 
-The 7 October ZIP contains the revised CSC392/CSC394 reports, retained CSC396/CSC398 reports, and the updated evidence checklist/register. It does not contain the private guides or full dated change notes. Use the loose current documents when working on documentation; use the report ZIP when transferring that report revision. Check the evidence checklist before submission.
+The 8 October ZIP contains the four current reports and evidence checklist/register. It does not contain the private guides or full dated change notes. Use the loose current documents when working on documentation; use the report ZIP when transferring that report revision. Check the evidence checklist before submission.
 
 Older files labelled final, corrected or updated inside `history/` are historical versions, not the current submission set. Historical scripts may contain old absolute paths; inspect and adapt them before use. Do not run them against `current/` without a backup.
 

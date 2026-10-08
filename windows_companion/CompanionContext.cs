@@ -138,7 +138,9 @@ internal sealed class CompanionContext : ApplicationContext
         {
             nextSync = DateTime.UtcNow.AddMinutes(1);
             if (showResult || (error is UnauthorizedAccessException && !sessionWarningShown))
-                tray.ShowBalloonTip(6000, "Cue sync delayed", error.Message + " Saved alarms can still ring offline.", ToolTipIcon.Warning);
+                tray.ShowBalloonTip(6000, "Cue sync delayed", error is UnauthorizedAccessException
+                    ? "Sign in to Cue again to sync. Saved alarms can still ring offline."
+                    : "Check your connection and retry. Saved alarms can still ring offline.", ToolTipIcon.Warning);
             if (error is UnauthorizedAccessException) sessionWarningShown = true;
         }
         finally { syncing = false; }
@@ -207,12 +209,12 @@ internal sealed class CompanionContext : ApplicationContext
             state.StartAtLogin = enabled;
             SecureStore.Save(state);
         }
-        catch (Exception error)
+        catch (Exception)
         {
             revertingStartup = true;
             startupItem.Checked = IsStartupEnabled();
             revertingStartup = false;
-            tray.ShowBalloonTip(5000, "Startup setting not saved", error.Message, ToolTipIcon.Warning);
+            tray.ShowBalloonTip(5000, "Startup setting not saved", "Open the installed Cue app and try again.", ToolTipIcon.Warning);
         }
     }
 

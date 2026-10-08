@@ -1,3 +1,4 @@
+import { friendlyError } from '../services/friendlyError';
 import { DurationSlider, IntervalSlider } from './DurationSlider';
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -215,7 +216,7 @@ export const EditMeetingModal: React.FC<EditMeetingModalProps> = ({
       });
       onClose();
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to save changes.');
+      setErrorMsg(friendlyError(err, 'Failed to save changes.'));
     } finally {
       setSaving(false);
     }

@@ -16,9 +16,9 @@ static class Program
             return;
         }
         try { Application.Run(new CompanionContext()); }
-        catch (Exception error)
+        catch (Exception)
         {
-            MessageBox.Show(error.Message, "Cue could not start", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show("Cue could not start. Restart the app or reinstall it, then try again.", "Cue could not start", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }    
 }

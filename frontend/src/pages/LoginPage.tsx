@@ -1,3 +1,4 @@
+import { friendlyError } from '../services/friendlyError';
 import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -39,7 +40,7 @@ export const LoginPage: React.FC = () => {
       await login({ username: username.trim(), password: password.trim() });
       navigate(from, { replace: true });
     } catch (err: any) {
-      setError(err.message || 'Could not sign in.');
+      setError(friendlyError(err, 'Could not sign in.'));
     } finally {
       setLoading(false);
     }

@@ -1,3 +1,4 @@
+import { friendlyError } from '../services/friendlyError';
 import { DurationSlider, IntervalSlider } from '../components/DurationSlider';
 import { SoundLibrary, useSoundCatalog } from '../components/SoundLibrary';
 import { SOUNDS, previewSound, stopSoundPreview } from '../services/sounds';
@@ -101,7 +102,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
       window.dispatchEvent(new Event('cue:alarm-preferences-changed'));
       showToast(res.message || 'Preferences updated successfully!', 'success');
     } catch (err: any) {
-      showToast(err.message || 'Failed to update preferences', 'error');
+      showToast(friendlyError(err, 'Failed to update preferences'), 'error');
     } finally {
       setSaving(false);
     }
@@ -121,7 +122,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
       const res = await api.resetAllData();
       showToast(res.message || 'All application data has been reset!', 'success');
     } catch (err: any) {
-      showToast(err.message || 'Failed to reset app data', 'error');
+      showToast(friendlyError(err, 'Failed to reset app data'), 'error');
     } finally {
       setResetting(false);
     }
@@ -133,7 +134,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
     try {
       await onPreviewAlarm(prefs.sound_enabled, false, prefs);
     } catch (err: any) {
-      showToast(err.message || 'Could not open the alarm preview.', 'error');
+      showToast(friendlyError(err, 'Could not open the alarm preview.'), 'error');
     } finally {
       setPreviewingAlarm(false);
     }
@@ -496,12 +497,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
             </div> :
             <div className="grid min-w-0 gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-center">
               <div className="min-w-0">
-                <div className="text-sm font-bold text-slate-900">Background push reminders</div>
-                <div className="hidden text-xs text-slate-500 sm:block">Get reminders when Cue is closed.</div>
+                <div className="text-sm font-bold text-slate-900">{push.desktopApp ? 'Windows desktop alerts' : 'Background push reminders'}</div>
+                <div className="hidden text-xs text-slate-500 sm:block">{push.desktopApp ? 'Keep Cue running in the notification area for saved alarms.' : 'Get reminders when Cue is closed.'}</div>
                 {push.status === 'enabled' && pwa.isAndroid && <p className="mt-2 text-xs text-teal-800">Enable alert banners in your device’s notification settings.</p>}
                 {push.message && <p role="status" className="mt-2 text-xs text-amber-800">{push.message}</p>}
               </div>
-              <div className="flex flex-wrap gap-2 xl:min-w-80">
+              {!push.desktopApp && <div className="flex flex-wrap gap-2 xl:min-w-80">
               <button
                 type="button"
                 disabled={push.busy || push.status === 'loading' || push.status === 'unsupported'}
@@ -515,7 +516,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
                       showToast(result.enabled ? 'Push reminders enabled on this device.' : result.message || 'Cue could not enable push.', result.enabled ? 'success' : 'warning');
                     }
                   } catch (error) {
-                    showToast(error instanceof Error ? error.message : 'Could not update push reminders.', 'warning');
+                    showToast(friendlyError(error, 'Could not update push reminders.'), 'warning');
                   }
                 }}
                 className="inline-flex min-h-11 flex-1 basis-36 items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-center text-xs font-black text-white transition hover:bg-teal-700 disabled:opacity-50"
@@ -529,12 +530,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
                     await push.test();
                     showToast('Test sent. Check this device’s notifications.', 'success');
                   } catch (error) {
-                    showToast(error instanceof Error ? error.message : 'The test notification failed.', 'warning');
+                    showToast(friendlyError(error, 'The test notification failed.'), 'warning');
                   }
                 }}
                 className="inline-flex min-h-11 flex-1 basis-36 items-center justify-center rounded-xl border border-teal-600 px-4 py-2.5 text-center text-xs font-black text-teal-700 disabled:opacity-50"
               >Test notification</button>}
-              </div>
+              </div>}
             </div>
             }
           </div>

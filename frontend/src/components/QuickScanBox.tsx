@@ -1,3 +1,4 @@
+import { friendlyError } from '../services/friendlyError';
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Sparkles, Loader2, ArrowUpRight } from 'lucide-react';
@@ -44,7 +45,7 @@ export const QuickScanBox: React.FC<QuickScanBoxProps> = ({
         );
       }
     } catch (err: any) {
-      showToast(err.message || 'Failed to scan message', 'error');
+      showToast(friendlyError(err, 'Failed to scan message'), 'error');
     } finally {
       setLoading(false);
     }
