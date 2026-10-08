@@ -195,13 +195,18 @@ export function useAlarms(pollInterval = 10000) {
     }
   }, [showSystemNotification, showToast]);
 
-  const previewAlarm = useCallback(async (soundEnabled = true, showDesktopNotification = true, previewOptions?: AlarmOptions) => {
+  const previewAlarm = useCallback(async (soundEnabled = true, showDesktopNotification = true, previewOptions?: AlarmOptions, kind: 'alarm' | 'heads_up' = 'alarm') => {
+    const eventTime = new Date(Date.now() + (kind === 'heads_up' ? 15 : 0) * 60_000);
     const preview: DueAlarm = {
       alarm_id: 0,
       meeting_id: 0,
-      title: 'Your Cue alarm is working',
-      starts_at_display: 'Preview reminder • right now',
-      location: 'On-screen alert, sound, and system notification',
+      kind,
+      title: 'Project review with the team',
+      source_caption: 'From Ada in Project Team',
+      source_excerpt: 'Hi team, our project review is today at 8:30 PM in the main hall. Please bring the updated presentation and the latest report.',
+      starts_at_display: eventTime.toLocaleString(undefined, { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }),
+      event_countdown: 'Event in 15 minutes',
+      location: 'Main hall',
       remind_at: new Date().toISOString(),
       is_preview: true,
     };
@@ -258,7 +263,8 @@ export function useAlarms(pollInterval = 10000) {
   }, [activeDueAlarm, alarmOptions.sound_enabled, alarmOptions.alarm_sound, alarmOptions.repeat_chime, alarmOptions.alarm_duration_seconds]);
 
   useEffect(() => {
-    if (!activeDueAlarm || activeDueAlarm.is_preview) return;
+    if (!activeDueAlarm) return;
+    if (activeDueAlarm.is_preview) { setActiveDueAlarm(null); return; }
     const alarm = activeDueAlarm;
     const timer = window.setTimeout(() => {
       stopContinuousAlarmSound();

@@ -51,6 +51,7 @@ public class CueMessagingService extends FirebaseMessagingService {
                         .put("title",data.getOrDefault("cue_event_title",title)).put("body",body)
                         .put("location",data.getOrDefault("cue_event_location",""))
                         .put("source_caption",data.getOrDefault("cue_event_source",""))
+                        .put("details",data.getOrDefault("cue_event_details",""))
                         .put("sound",data.getOrDefault("sound","morning"))
                         .put("snooze",Integer.parseInt(data.getOrDefault("snooze_minutes","5")))
                         .put("repeat",!"false".equals(data.get("repeat_chime"))).put("immersive",!"false".equals(data.get("immersive_alarm")));

@@ -46,15 +46,15 @@ public class CueAlarmActivity extends Activity {
     private void draw() {
         JSONObject row=CueAlarmStore.ringing(this);
         if(row==null) { finish(); return; }
-        getWindow().setStatusBarColor(Color.parseColor("#F4F8F5"));
-        getWindow().setNavigationBarColor(Color.parseColor("#F4F8F5"));
+        getWindow().setStatusBarColor(Color.parseColor("#F9FBFA"));
+        getWindow().setNavigationBarColor(Color.parseColor("#F9FBFA"));
         androidx.core.view.WindowInsetsControllerCompat controller=new androidx.core.view.WindowInsetsControllerCompat(getWindow(),getWindow().getDecorView());
         controller.setAppearanceLightStatusBars(true); controller.setAppearanceLightNavigationBars(true);
-        LinearLayout content=new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setGravity(Gravity.CENTER);
-        content.setPadding(dp(24),dp(40),dp(24),dp(40));
-        content.setBackgroundColor(Color.parseColor("#F4F8F5"));
+        LinearLayout content=new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setGravity(Gravity.TOP);
+        content.setPadding(dp(24),dp(24),dp(24),dp(30));
+        content.setBackgroundColor(Color.parseColor("#F9FBFA"));
         LinearLayout header=new LinearLayout(this); header.setOrientation(LinearLayout.HORIZONTAL); header.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams headerParams=new LinearLayout.LayoutParams(-1,dp(40)); headerParams.bottomMargin=dp(34); content.addView(header,headerParams);
+        LinearLayout.LayoutParams headerParams=new LinearLayout.LayoutParams(-1,dp(40)); headerParams.bottomMargin=dp(48); content.addView(header,headerParams);
         TextView brand=new TextView(this); brand.setText("cue"); brand.setTextSize(24); brand.setTextColor(Color.parseColor("#173C3A"));
         brand.setTypeface(android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.BOLD));
         header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
@@ -63,32 +63,60 @@ public class CueAlarmActivity extends Activity {
         clock.setTypeface(android.graphics.Typeface.create("sans-serif-medium",0));
         header.addView(clock,new LinearLayout.LayoutParams(-2,-2));
         boolean headsUp="heads_up".equals(row.optString("kind"));
-        TextView state=text(content,headsUp?CueReminderNotification.countdown(row):"ALARM NOW",12,"#087F73",true);
+        View icon=new View(this) {
+            private final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(android.graphics.Canvas canvas) {
+                super.onDraw(canvas);
+                paint.setColor(Color.parseColor("#DFF3EB")); paint.setStyle(android.graphics.Paint.Style.FILL);
+                canvas.drawRoundRect(0,0,getWidth(),getHeight(),dp(16),dp(16),paint);
+                paint.setColor(Color.parseColor("#087F73")); paint.setStyle(android.graphics.Paint.Style.STROKE);
+                paint.setStrokeWidth(dp(2.3f)); paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+                android.graphics.RectF bell=new android.graphics.RectF(dp(18),dp(18),dp(46),dp(47));
+                canvas.drawArc(bell,195,150,false,paint);
+                canvas.drawLine(dp(17),dp(45),dp(47),dp(45),paint);
+                canvas.drawArc(new android.graphics.RectF(dp(28),dp(45),dp(36),dp(52)),0,180,false,paint);
+            }
+        };
+        LinearLayout.LayoutParams iconParams=new LinearLayout.LayoutParams(dp(64),dp(64)); iconParams.bottomMargin=dp(28); content.addView(icon,iconParams);
+        TextView state=text(content,headsUp?CueReminderNotification.countdown(row).toUpperCase():"ALARM NOW",12,"#087F73",true);
         state.setGravity(Gravity.START|Gravity.CENTER_VERTICAL); state.setLetterSpacing(0.12f);
-        LinearLayout.LayoutParams stateParams=(LinearLayout.LayoutParams)state.getLayoutParams(); stateParams.bottomMargin=dp(16); state.setLayoutParams(stateParams);
+        LinearLayout.LayoutParams stateParams=(LinearLayout.LayoutParams)state.getLayoutParams(); stateParams.bottomMargin=dp(12); state.setLayoutParams(stateParams);
 
-        LinearLayout card=new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(22),dp(24),dp(22),dp(16));
-        card.setBackground(surface("#FFFFFF",24)); card.setElevation(dp(5));
-        LinearLayout.LayoutParams cardParams=new LinearLayout.LayoutParams(-1,-2); cardParams.bottomMargin=dp(20); content.addView(card,cardParams);
-        TextView title=text(card,row.optString("title","Cue alarm"),30,"#173C3A",true);
-        title.setGravity(Gravity.START); title.setMaxLines(3); title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        TextView title=text(content,row.optString("title","Cue alarm"),34,"#173C3A",true);
+        title.setGravity(Gravity.START); title.setMaxLines(4); title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         String source=row.optString("source_caption","").trim();
         if(!source.isEmpty()) {
-            TextView caption=text(card,source,14,"#60736F",false); caption.setGravity(Gravity.START);
+            TextView caption=text(content,source,14,"#60736F",false); caption.setGravity(Gravity.START);
             caption.setMaxLines(2); caption.setEllipsize(android.text.TextUtils.TruncateAt.END);
         }
         long eventAt=row.optLong("event_at"); if(eventAt<=0) eventAt=row.optLong("at");
-        TextView when=text(card,android.text.format.DateFormat.format("EEE, d MMM · h:mm a",eventAt).toString(),16,"#49635F",true);
+        TextView when=text(content,android.text.format.DateFormat.format("EEE, d MMM · h:mm a",eventAt).toString(),16,"#49635F",true);
         when.setGravity(Gravity.START);
-        String place=row.optString("location","").trim();
-        if(!place.isEmpty()) {
-            TextView location=text(card,place,14,"#60736F",false); location.setGravity(Gravity.START);
-            location.setMaxLines(2); location.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams whenParams=(LinearLayout.LayoutParams)when.getLayoutParams(); whenParams.topMargin=dp(12); when.setLayoutParams(whenParams);
+
+        content.addView(new View(this),new LinearLayout.LayoutParams(1,0,1));
+        LinearLayout utility=new LinearLayout(this); utility.setOrientation(LinearLayout.HORIZONTAL); utility.setGravity(Gravity.CENTER_VERTICAL);
+        content.addView(utility,new LinearLayout.LayoutParams(-1,dp(50)));
+        TextView details=new TextView(this); details.setText("Details  ⌄"); details.setTextSize(14);
+        details.setTextColor(Color.parseColor("#087F73")); details.setTypeface(android.graphics.Typeface.create("sans-serif-medium",0));
+        details.setGravity(Gravity.START|Gravity.CENTER_VERTICAL); details.setContentDescription("Show saved event message");
+        details.setFocusable(true); details.setClickable(true);
+        utility.addView(details,new LinearLayout.LayoutParams(0,-1,1));
+        if(headsUp) {
+            TextView cancel=new TextView(this); cancel.setText("Cancel alarm"); cancel.setTextSize(14);
+            cancel.setTextColor(Color.parseColor("#60736F")); cancel.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+            cancel.setFocusable(true); cancel.setClickable(true); utility.addView(cancel,new LinearLayout.LayoutParams(-2,-1));
+            cancel.setOnClickListener(view -> {try {CueAlarmStore.cancelEvent(this,row.optInt("id"),row.optLong("at"));draw();} catch(Exception e) {Toast.makeText(this,"Please try again",Toast.LENGTH_SHORT).show();}});
         }
-        TextView details=text(card,"Details  →",14,"#087F73",true);
-        details.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-        details.setContentDescription("Open full event details in Cue"); details.setFocusable(true);
-        details.setOnClickListener(view -> openDetails(row));
+        String place=row.optString("location","").trim();
+        String message=row.optString("details","").trim();
+        String detailsBody=(message.isEmpty()?"":message)+(place.isEmpty()?"":(message.isEmpty()?"":"\n\n")+"Location: "+place);
+        if(detailsBody.isEmpty()) detailsBody="No other details were saved for this event.";
+        TextView detailPanel=new TextView(this); detailPanel.setText(detailsBody); detailPanel.setTextSize(14);
+        detailPanel.setTextColor(Color.parseColor("#173C3A")); detailPanel.setPadding(dp(18),dp(18),dp(18),dp(18));
+        detailPanel.setBackground(surface("#FFFFFF",18)); detailPanel.setVisibility(View.GONE);
+        LinearLayout.LayoutParams detailParams=new LinearLayout.LayoutParams(-1,-2); detailParams.bottomMargin=dp(16); content.addView(detailPanel,detailParams);
+        details.setOnClickListener(view -> {boolean open=detailPanel.getVisibility()!=View.VISIBLE; detailPanel.setVisibility(open?View.VISIBLE:View.GONE); details.setText(open?"Hide details  ⌃":"Details  ⌄");});
 
         LinearLayout actions=new LinearLayout(this); actions.setGravity(Gravity.CENTER); actions.setOrientation(LinearLayout.HORIZONTAL);
         content.addView(actions,new LinearLayout.LayoutParams(-1,dp(96)));
@@ -98,27 +126,12 @@ public class CueAlarmActivity extends Activity {
             actions.addView(gotIt,new LinearLayout.LayoutParams(-1,dp(60)));
             gotIt.setOnClickListener(view -> {try {CueAlarmStore.act(this,row.optInt("id"),row.optLong("at"),false);draw();} catch(Exception e) {Toast.makeText(this,"Please try again",Toast.LENGTH_SHORT).show();}});
         } else { actionButton(actions,row,true); actionButton(actions,row,false); }
-        if(headsUp) {
-            TextView cancel=text(content,"Cancel alarm",14,"#60736F",false); cancel.setMinHeight(dp(48)); cancel.setFocusable(true);
-            cancel.setOnClickListener(view -> {try {CueAlarmStore.cancelEvent(this,row.optInt("id"),row.optLong("at"));draw();} catch(Exception e) {Toast.makeText(this,"Please try again",Toast.LENGTH_SHORT).show();}});
-        }
-        ScrollView scroll=new ScrollView(this); scroll.setBackgroundColor(Color.parseColor("#F4F8F5")); scroll.setFillViewport(true); scroll.addView(content); setContentView(scroll);
+        ScrollView scroll=new ScrollView(this); scroll.setBackgroundColor(Color.parseColor("#F9FBFA")); scroll.setFillViewport(true); scroll.addView(content); setContentView(scroll);
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(scroll,(view,insets)-> {
             androidx.core.graphics.Insets bars=insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
             view.setPadding(bars.left,bars.top,bars.right,bars.bottom); return androidx.core.view.WindowInsetsCompat.CONSUMED;
         });
         androidx.core.view.ViewCompat.requestApplyInsets(scroll);
-    }
-    private void openDetails(JSONObject row) {
-        Intent intent=new Intent(this,MainActivity.class).setAction(Intent.ACTION_VIEW)
-            .setData(android.net.Uri.parse("cue://open/schedule?meeting="+row.optInt("meeting")))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        android.app.KeyguardManager keyguard=getSystemService(android.app.KeyguardManager.class);
-        if(Build.VERSION.SDK_INT>=26 && keyguard.isKeyguardLocked()) {
-            keyguard.requestDismissKeyguard(this,new android.app.KeyguardManager.KeyguardDismissCallback() {
-                @Override public void onDismissSucceeded() { startActivity(intent); }
-            });
-        } else startActivity(intent);
     }
     private void actionButton(LinearLayout parent,JSONObject row,boolean snooze) {
         View button=new View(this) {

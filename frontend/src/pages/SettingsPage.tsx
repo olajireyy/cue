@@ -33,7 +33,7 @@ import { PageHeader } from '../components/PageHeader';
 import { isAndroidNativeApp, isNativeApp, nativeAlarmStatus, enableNativeAlarms, requestExactNativeAlarms, requestFullScreenNativeAlarms } from '../services/nativeAlarms';
 
 interface SettingsPageProps {
-  onPreviewAlarm?: (soundEnabled?: boolean, showDesktopNotification?: boolean, previewOptions?: UserPreferences) => Promise<NotificationPermission | 'unsupported'>;
+  onPreviewAlarm?: (soundEnabled?: boolean, showDesktopNotification?: boolean, previewOptions?: UserPreferences, kind?: 'alarm' | 'heads_up') => Promise<NotificationPermission | 'unsupported'>;
 }
 
 export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) => {
@@ -124,11 +124,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
     }
   };
 
-  const handlePreviewAlarm = async () => {
+  const handlePreviewAlarm = async (kind: 'alarm' | 'heads_up' = 'alarm') => {
     if (!onPreviewAlarm || previewingAlarm) return;
     setPreviewingAlarm(true);
     try {
-      await onPreviewAlarm(prefs.sound_enabled, false, prefs);
+      await onPreviewAlarm(prefs.sound_enabled, false, prefs, kind);
     } catch (err: any) {
       showToast(friendlyError(err, 'Could not open the alarm preview.'), 'error');
     } finally {
@@ -423,15 +423,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
               <div>
                 <div className="text-sm font-bold text-slate-900">Preview alarm</div>
               </div>
-              <button
+              <div className="flex flex-wrap gap-2"><button
                 type="button"
-                onClick={handlePreviewAlarm}
+                onClick={() => handlePreviewAlarm('alarm')}
                 disabled={previewingAlarm || !onPreviewAlarm}
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-300 px-4 py-2.5 text-xs font-black text-amber-950 transition hover:bg-amber-200 disabled:opacity-50"
               >
                 {previewingAlarm ? <Loader2 className="h-4 w-4 animate-spin" /> : <Bell className="h-4 w-4" />}
                 {previewingAlarm ? 'Opening…' : 'Preview alarm'}
-              </button>
+              </button><button type="button" onClick={() => handlePreviewAlarm('heads_up')} disabled={previewingAlarm || !onPreviewAlarm} className="inline-flex items-center justify-center rounded-xl border border-teal-200 bg-teal-50 px-4 py-2.5 text-xs font-bold text-teal-800 transition hover:bg-teal-100 disabled:opacity-50">Preview advance alert</button></div>
             </div>
 
             {!isNativeApp && !push.desktopApp && !pwa.installed && (

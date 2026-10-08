@@ -55,6 +55,10 @@ def _apns_jwt():
 def send_native_push(device, alarm, pref):
     """Return True only when the provider accepted this alert."""
     reminder = alarm.kind == 'reminder'
+    source = alarm.meeting.source_message
+    raw = (source.body if source and source.body else alarm.meeting.original_message) or ''
+    cleaned = ' '.join(raw.split())
+    excerpt = cleaned[:420].rstrip() + ('…' if len(cleaned) > 420 else '')
     title = f"{event_countdown(alarm.meeting.starts_at) if alarm.kind != 'alarm' else 'Alarm now'} · {alarm.meeting.display_title}"
     body = (alarm.meeting.source_caption + ' · ' if alarm.meeting.source_caption else '') + alarm.meeting.starts_at_display + (f' · {alarm.meeting.location}' if alarm.meeting.location else '')
     options = effective_options(alarm.meeting, pref)
@@ -72,6 +76,7 @@ def send_native_push(device, alarm, pref):
                 'cue_event_title': alarm.meeting.display_title,
                 'cue_event_source': alarm.meeting.source_caption[:180],
                 'cue_event_location': (alarm.meeting.location or '')[:200],
+                'cue_event_details': excerpt,
                 'cue_meeting_id': str(alarm.meeting_id),
                 'cue_retry_count': str(alarm.automatic_snooze_count),
                 'cue_alarm_at': str(int(alarm.remind_at.timestamp() * 1000)),

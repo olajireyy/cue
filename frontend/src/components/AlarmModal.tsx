@@ -44,7 +44,7 @@ export const AlarmModal: React.FC<AlarmModalProps> = ({ alarm, options, onDismis
   const defaultSnooze = options.snooze_minutes || 5;
   const isLink = Boolean(alarm.location && (alarm.location.startsWith('http') || alarm.location.includes('zoom.us') || alarm.location.includes('teams.microsoft') || alarm.location.includes('meet.google')));
   const linkUrl = isLink ? alarm.location.startsWith('http') ? alarm.location : `https://${alarm.location}` : null;
-  const status = alarm.is_preview ? 'ALARM PREVIEW' : headsUp ? (alarm.event_countdown || 'EVENT SOON').toUpperCase() : 'ALARM NOW';
+  const status = headsUp ? (alarm.event_countdown || 'EVENT SOON').toUpperCase() : 'ALARM NOW';
 
   return (
     <div className={`fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto ${immersive ? 'bg-[#eaf2ef]' : 'bg-[#102b29]/80 p-3 backdrop-blur-sm sm:p-6'}`}>
@@ -80,7 +80,7 @@ export const AlarmModal: React.FC<AlarmModalProps> = ({ alarm, options, onDismis
 
           <div className="mt-auto flex flex-wrap items-center gap-x-5 gap-y-2 pt-8 text-sm font-semibold sm:mt-8 sm:pt-0">
             <button type="button" aria-expanded={showDetails} onClick={() => setShowDetails((open) => !open)} className="rounded-lg py-2 text-[#087f73] hover:underline">{showDetails ? 'Hide details' : 'Details'} <ChevronDown className={`ml-1 inline h-4 w-4 transition-transform ${showDetails ? 'rotate-180' : ''}`} /></button>
-            {headsUp && !alarm.is_preview && <button type="button" onClick={onCancelAlarm} className="rounded-lg py-2 text-[#60736f] hover:underline">Cancel alarm</button>}
+            {headsUp && <button type="button" onClick={onCancelAlarm} className="rounded-lg py-2 text-[#60736f] hover:underline">Cancel alarm</button>}
           </div>
           {showDetails && <div className="mt-2 rounded-2xl border border-[#dceae5] bg-white p-5 text-sm text-[#49635f]">
             {alarm.source_excerpt && <p className="whitespace-pre-wrap break-words text-[#173c3a]">{alarm.source_excerpt}</p>}
@@ -90,18 +90,18 @@ export const AlarmModal: React.FC<AlarmModalProps> = ({ alarm, options, onDismis
           </div>}
 
           <div className="mt-4 flex items-center justify-center gap-12 sm:justify-start sm:gap-3">
-            {!alarm.is_preview && !headsUp && (
+            {!headsUp && (
               <div className="flex h-20 w-20 overflow-hidden rounded-full border border-[#cfe4dd] bg-white shadow-sm sm:h-16 sm:w-auto sm:flex-1 sm:rounded-2xl">
                 <button type="button" onClick={() => onSnooze(defaultSnooze)} aria-label={`Snooze alarm for ${defaultSnooze} minutes`} title={`Snooze ${defaultSnooze} minutes`} className="flex min-w-0 flex-1 items-center justify-center text-xl font-extrabold italic tracking-[-.07em] text-[#087f73] transition hover:bg-[#e8f5ef]">Zzz</button>
                 <button type="button" onClick={() => { if (!showSnoozeChoices) setCustomSnooze(defaultSnooze); setShowSnoozeChoices((open) => !open); }} aria-label="Choose snooze duration" aria-expanded={showSnoozeChoices} className="hidden w-14 items-center justify-center border-l border-[#e1eee8] text-[#087f73] transition hover:bg-[#e8f5ef] sm:flex"><ChevronDown className="h-5 w-5" /></button>
               </div>
             )}
-            <button ref={primaryRef} type="button" onClick={onDismiss} aria-label={alarm.is_preview ? 'Close preview' : headsUp ? 'Got it' : 'Dismiss alarm'} title={headsUp ? 'Got it' : 'Dismiss'} className={`flex h-20 items-center justify-center gap-2 bg-[#0b9587] px-6 text-base font-bold text-white shadow-[0_12px_28px_rgba(11,149,135,.2)] transition hover:bg-[#087f73] sm:h-16 sm:rounded-2xl ${headsUp || alarm.is_preview ? 'rounded-2xl' : 'w-20 rounded-full sm:w-auto sm:flex-1'}`}>
+            <button ref={primaryRef} type="button" onClick={onDismiss} aria-label={headsUp ? 'Got it' : 'Dismiss alarm'} title={headsUp ? 'Got it' : 'Dismiss'} className={`flex h-20 items-center justify-center gap-2 bg-[#0b9587] px-6 text-base font-bold text-white shadow-[0_12px_28px_rgba(11,149,135,.2)] transition hover:bg-[#087f73] sm:h-16 sm:rounded-2xl ${headsUp ? 'rounded-2xl' : 'w-20 rounded-full sm:w-auto sm:flex-1'}`}>
               {headsUp ? <Check className="h-7 w-7" aria-hidden="true" /> : <X className="h-8 w-8" aria-hidden="true" />}{headsUp && <span>Got it</span>}
             </button>
           </div>
-          {!alarm.is_preview && !headsUp && <button type="button" onClick={() => { if (!showSnoozeChoices) setCustomSnooze(defaultSnooze); setShowSnoozeChoices((open) => !open); }} aria-expanded={showSnoozeChoices} className="mt-3 block w-full text-center text-sm font-semibold text-[#087f73] sm:hidden">{showSnoozeChoices ? 'Hide snooze options' : `Snooze ${defaultSnooze} min · Change`}</button>}
-          {showSnoozeChoices && !alarm.is_preview && !headsUp && <div className="mt-4 rounded-2xl border border-[#dceae5] bg-white p-4" aria-label="Snooze choices"><DurationSlider label="Snooze" min={1} max={1440} value={customSnooze} onChange={setCustomSnooze}/><button type="button" onClick={() => onSnooze(customSnooze)} className="mt-3 w-full rounded-xl bg-[#0b9587] px-4 py-3 font-bold text-white">Snooze {customSnooze} min</button></div>}
+          {!headsUp && <button type="button" onClick={() => { if (!showSnoozeChoices) setCustomSnooze(defaultSnooze); setShowSnoozeChoices((open) => !open); }} aria-expanded={showSnoozeChoices} className="mt-3 block w-full text-center text-sm font-semibold text-[#087f73] sm:hidden">{showSnoozeChoices ? 'Hide snooze options' : `Snooze ${defaultSnooze} min · Change`}</button>}
+          {showSnoozeChoices && !headsUp && <div className="mt-4 rounded-2xl border border-[#dceae5] bg-white p-4" aria-label="Snooze choices"><DurationSlider label="Snooze" min={1} max={1440} value={customSnooze} onChange={setCustomSnooze}/><button type="button" onClick={() => onSnooze(customSnooze)} className="mt-3 w-full rounded-xl bg-[#0b9587] px-4 py-3 font-bold text-white">Snooze {customSnooze} min</button></div>}
 
         </div>
       </motion.section>

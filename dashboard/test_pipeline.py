@@ -369,7 +369,9 @@ class PipelineTests(TestCase):
         self.assertEqual(meeting.source_caption, 'From Ada')
         self.client.force_login(self.user)
         alarms = self.client.get('/api/alarms/').json()['alarms']
-        self.assertTrue(any(row['title'] == meeting.title and row['source_caption'] == 'From Ada' for row in alarms))
+        self.assertTrue(any(row['title'] == meeting.title and row['source_caption'] == 'From Ada'
+                            and row['source_excerpt'] == 'Project review with the team tomorrow at 8:30pm'
+                            for row in alarms))
         Alarm.objects.filter(meeting=meeting, kind='alarm').update(remind_at=datetime.now(dt_timezone.utc))
         due = self.client.get('/api/alarms/due/').json()['due_alarms']
         self.assertTrue(any(row['source_excerpt'] == 'Project review with the team tomorrow at 8:30pm' for row in due))

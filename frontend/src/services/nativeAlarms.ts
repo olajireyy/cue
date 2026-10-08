@@ -142,6 +142,7 @@ async function performAlarmSync() {
     await CueDeviceAlarms.sync({ owner, preferences: {...prefs}, alarms: alarms.map(({ alarm, at }) => ({
       id: alarm.id, kind: alarm.kind || 'alarm', event_at: alarm.event_at, at: at.getTime(), title: alarm.title, source_caption: alarm.source_caption || '', meeting: alarm.meeting_id, retries: alarm.automatic_snooze_count || 0, status: alarm.alarm_status,
       body: [alarm.starts_at_display, alarm.location].filter(Boolean).join(' · '), location: alarm.location,
+      details: alarm.source_excerpt || '',
       sound: (alarm.alarm_options?.sound_enabled ?? prefs.sound_enabled) ? (alarm.kind === 'reminder' ? alarm.alarm_options?.notification_sound || prefs.notification_sound || 'cue' : alarm.alarm_options?.alarm_sound || prefs.alarm_sound || 'morning') : 'silent',
       duration: alarm.alarm_options?.alarm_duration_seconds ?? prefs.alarm_duration_seconds ?? 60,
       notification_duration: alarm.alarm_options?.notification_duration_seconds ?? prefs.notification_duration_seconds ?? 3,

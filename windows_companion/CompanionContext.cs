@@ -234,8 +234,8 @@ internal sealed class CompanionContext : ApplicationContext
 
     private void ShowTestAlarm()
     {
-        var sample = new AlarmEntry { Title = "Cue test alarm", Location = "Main hall",
-            Details = "This is the original message preview. The full-screen Details panel should show useful context here, including why the event was created. Long messages can be scrolled without opening Cue.",
+        var sample = new AlarmEntry { Title = "Project review with the team", SourceCaption = "From Ada in Project Team", Location = "Main hall",
+            Details = "Hi team, our project review is starting now in the main hall. Please bring the updated presentation and the latest report.",
             At = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), EventAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), Duration = 15, MaxRetries = 0, Repeat = false, Immersive = true };
         var test = new AlarmForm(sample, (_, _) => { });
         windows.Add(test);
@@ -247,8 +247,8 @@ internal sealed class CompanionContext : ApplicationContext
     private void ShowTestAdvance()
     {
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        var sample = new AlarmEntry { Title = "Cue test advance alert", Location = "Main hall",
-            Details = "This is a preview of the message behind the event. It stays available in Details even when this PC is offline.",
+        var sample = new AlarmEntry { Title = "Project review with the team", SourceCaption = "From Ada in Project Team", Location = "Main hall",
+            Details = "Hi team, our project review starts in 15 minutes in the main hall. Please bring the updated presentation and the latest report.",
             Kind = "heads_up", At = now, EventAt = now + (long)TimeSpan.FromMinutes(15).TotalMilliseconds,
             Duration = 15, MaxRetries = 0, Repeat = false, Immersive = true };
         var test = new AlarmForm(sample, (_, _) => { });

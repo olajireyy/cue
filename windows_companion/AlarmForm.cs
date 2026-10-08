@@ -17,10 +17,11 @@ internal sealed class AlarmForm : Form
     private readonly Label eventTitle = new();
     private readonly Label sourceCaption = new();
     private readonly Label eventTime = new();
-    private readonly Label location = new();
     private readonly TextBox detailText = new();
     private readonly Button detailButton = new();
-    private readonly Panel card = new();
+    private readonly Panel surface = new();
+    private readonly Panel iconTile = new();
+    private readonly PictureBox brandIcon = new();
     private readonly Panel actions = new();
     private SoundPlayer? player;
     private Stream? soundStream;
@@ -42,8 +43,8 @@ internal sealed class AlarmForm : Form
         TopMost = true;
         ShowInTaskbar = true;
         StartPosition = FormStartPosition.Manual;
-        MinimumSize = new Size(520, 520);
-        Size = new Size(720, 620);
+        MinimumSize = new Size(580, 650);
+        Size = new Size(760, 720);
         var area = Screen.FromPoint(Cursor.Position).WorkingArea;
         Location = new Point(area.Left + (area.Width - Width) / 2, area.Top + (area.Height - Height) / 2);
         if (alarm.Immersive)
@@ -52,6 +53,9 @@ internal sealed class AlarmForm : Form
             Bounds = Screen.FromPoint(Cursor.Position).Bounds;
         }
 
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? Icon;
+        brandIcon.Image = Icon?.ToBitmap();
+        brandIcon.SizeMode = PictureBoxSizeMode.Zoom;
         brand.Text = "cue";
         brand.Font = new Font("Segoe UI", 18, FontStyle.Bold);
         brand.ForeColor = Color.FromArgb(23, 60, 58);
@@ -59,28 +63,44 @@ internal sealed class AlarmForm : Form
         clock.Font = new Font("Segoe UI", 14, FontStyle.Bold);
         clock.ForeColor = Color.FromArgb(73, 99, 95);
         clock.TextAlign = ContentAlignment.MiddleRight;
-        clockTimer.Tick += (_, _) => clock.Text = DateTime.Now.ToString("h:mm tt");
+        clockTimer.Tick += (_, _) => {
+            clock.Text = DateTime.Now.ToString("h:mm tt");
+            if (headsUp) status.Text = EventCountdown(alarm.EventAt).ToUpperInvariant();
+        };
         clock.Text = DateTime.Now.ToString("h:mm tt");
-        status.Text = headsUp ? EventCountdown(alarm.EventAt) : "ALARM NOW";
+        status.Text = headsUp ? EventCountdown(alarm.EventAt).ToUpperInvariant() : "ALARM NOW";
         status.Font = new Font("Segoe UI", 10, FontStyle.Bold);
         status.ForeColor = Color.FromArgb(8, 127, 115);
         status.TextAlign = ContentAlignment.MiddleLeft;
 
-        card.BackColor = Color.FromArgb(249, 251, 250);
-        card.Paint += (_, e) =>
+        surface.BackColor = Color.FromArgb(249, 251, 250);
+        surface.Paint += (_, e) =>
         {
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using var outline = new Pen(Color.FromArgb(205, 226, 219), 1);
             using var path = new GraphicsPath();
-            var bounds = new Rectangle(1, 1, card.Width - 3, card.Height - 3);
-            path.AddArc(bounds.Left, bounds.Top, 36, 36, 180, 90);
-            path.AddArc(bounds.Right - 36, bounds.Top, 36, 36, 270, 90);
-            path.AddArc(bounds.Right - 36, bounds.Bottom - 36, 36, 36, 0, 90);
-            path.AddArc(bounds.Left, bounds.Bottom - 36, 36, 36, 90, 90);
+            var bounds = new Rectangle(1, 1, surface.Width - 3, surface.Height - 3);
+            path.AddArc(bounds.Left, bounds.Top, 44, 44, 180, 90);
+            path.AddArc(bounds.Right - 44, bounds.Top, 44, 44, 270, 90);
+            path.AddArc(bounds.Right - 44, bounds.Bottom - 44, 44, 44, 0, 90);
+            path.AddArc(bounds.Left, bounds.Bottom - 44, 44, 44, 90, 90);
             path.CloseFigure();
             e.Graphics.DrawPath(outline, path);
         };
-        eventTitle.Font = new Font("Segoe UI", 28, FontStyle.Bold);
+        iconTile.Paint += (_, e) =>
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using var tile = new SolidBrush(Color.FromArgb(223, 243, 235));
+            using var tilePath = RoundedRectangle(new Rectangle(0, 0, iconTile.Width - 1, iconTile.Height - 1), 16);
+            e.Graphics.FillPath(tile, tilePath);
+            using var bell = new Pen(Color.FromArgb(8, 127, 115), 2.4f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            e.Graphics.DrawArc(bell, 19, 17, 26, 28, 195, 150);
+            e.Graphics.DrawLine(bell, 18, 42, 46, 42);
+            e.Graphics.DrawArc(bell, 28, 44, 8, 5, 0, 180);
+            e.Graphics.DrawArc(bell, 14, 13, 10, 11, 195, 100);
+            e.Graphics.DrawArc(bell, 40, 13, 10, 11, 245, 100);
+        };
+        eventTitle.Font = new Font("Segoe UI", 30, FontStyle.Bold);
         eventTitle.ForeColor = Color.FromArgb(18, 55, 58);
         eventTitle.Text = string.IsNullOrWhiteSpace(alarm.Title) ? "Cue alarm" : alarm.Title;
         eventTitle.TextAlign = ContentAlignment.MiddleLeft;
@@ -96,11 +116,6 @@ internal sealed class AlarmForm : Form
         eventTime.TextAlign = ContentAlignment.MiddleLeft;
         long eventAt = alarm.EventAt > 0 ? alarm.EventAt : alarm.At;
         eventTime.Text = DateTimeOffset.FromUnixTimeMilliseconds(eventAt).ToLocalTime().ToString("ddd, d MMM · h:mm tt");
-        location.Text = string.IsNullOrWhiteSpace(alarm.Location) ? "" : alarm.Location;
-        location.Font = new Font("Segoe UI", 10);
-        location.ForeColor = Color.FromArgb(69, 102, 103);
-        location.TextAlign = ContentAlignment.MiddleLeft;
-        location.AutoEllipsis = true;
         detailButton.Text = "Details  ⌄";
         detailButton.FlatStyle = FlatStyle.Flat;
         detailButton.FlatAppearance.BorderSize = 0;
@@ -116,8 +131,10 @@ internal sealed class AlarmForm : Form
             detailButton.Text = detailsOpen ? "Hide details  ⌃" : "Details  ⌄";
             LayoutContent();
         };
-        detailButton.Visible = !string.IsNullOrWhiteSpace(alarm.Details);
-        detailText.Text = alarm.Details;
+        detailText.Text = string.Join(Environment.NewLine + Environment.NewLine,
+            new[] { alarm.Details, string.IsNullOrWhiteSpace(alarm.Location) ? "" : $"Location: {alarm.Location}" }
+                .Where(value => !string.IsNullOrWhiteSpace(value)));
+        if (string.IsNullOrWhiteSpace(detailText.Text)) detailText.Text = "No other details were saved for this event.";
         detailText.Font = new Font("Segoe UI", 11);
         detailText.ForeColor = Color.FromArgb(35, 70, 72);
         detailText.BackColor = Color.FromArgb(235, 245, 241);
@@ -127,7 +144,7 @@ internal sealed class AlarmForm : Form
         detailText.ScrollBars = ScrollBars.Vertical;
         detailText.TabStop = false;
         detailText.Visible = false;
-        card.Controls.AddRange([status, eventTitle, sourceCaption, eventTime, location, detailButton, detailText]);
+        surface.Controls.AddRange([brandIcon, brand, clock, iconTile, status, eventTitle, sourceCaption, eventTime, detailButton, detailText, actions]);
 
         actions.BackColor = Color.Transparent;
         if (headsUp)
@@ -150,7 +167,7 @@ internal sealed class AlarmForm : Form
             actions.Controls.AddRange([snooze, dismiss]);
         }
 
-        Controls.AddRange([brand, clock, card, actions]);
+        Controls.Add(surface);
         Resize += (_, _) => LayoutContent();
         LayoutContent();
 
@@ -200,47 +217,57 @@ internal sealed class AlarmForm : Form
         return $"Event in {minutes} minute{(minutes == 1 ? "" : "s")}";
     }
 
+    private static GraphicsPath RoundedRectangle(Rectangle bounds, int radius)
+    {
+        var path = new GraphicsPath();
+        int diameter = Math.Min(radius * 2, Math.Min(bounds.Width, bounds.Height));
+        path.AddArc(bounds.Left, bounds.Top, diameter, diameter, 180, 90);
+        path.AddArc(bounds.Right - diameter, bounds.Top, diameter, diameter, 270, 90);
+        path.AddArc(bounds.Right - diameter, bounds.Bottom - diameter, diameter, diameter, 0, 90);
+        path.AddArc(bounds.Left, bounds.Bottom - diameter, diameter, diameter, 90, 90);
+        path.CloseFigure();
+        return path;
+    }
+
     private void LayoutContent()
     {
         if (IsDisposed || Controls.Count == 0) return;
-        int width = Math.Min(610, Math.Max(400, ClientSize.Width - 64));
+        int width = Math.Min(700, ClientSize.Width - 24);
+        int height = Math.Min(detailsOpen ? 700 : 620, ClientSize.Height - 24);
+        if (width < 400 || height < 500) return;
         int left = (ClientSize.Width - width) / 2;
-        int detailHeight = Math.Clamp(ClientSize.Height - 420, 100, 240);
-        int sourceHeight = sourceCaption.Visible ? 26 : 0;
-        int cardHeight = detailsOpen ? 282 + sourceHeight + detailHeight : 282 + sourceHeight;
-        int totalHeight = 58 + cardHeight + 94;
-        int top = Math.Max(28, (ClientSize.Height - totalHeight) / 2);
-        brand.SetBounds(left + 4, top, width / 2, 38);
-        clock.SetBounds(left + width / 2, top, width / 2 - 4, 38);
-        card.SetBounds(left, top + 58, width, cardHeight);
-        using (var rounded = new GraphicsPath())
+        int top = (ClientSize.Height - height) / 2;
+        surface.SetBounds(left, top, width, height);
+        using (var rounded = RoundedRectangle(new Rectangle(0, 0, width, height), 28))
         {
-            int radius = 36;
-            rounded.AddArc(0, 0, radius, radius, 180, 90);
-            rounded.AddArc(width - radius, 0, radius, radius, 270, 90);
-            rounded.AddArc(width - radius, cardHeight - radius, radius, radius, 0, 90);
-            rounded.AddArc(0, cardHeight - radius, radius, radius, 90, 90);
-            rounded.CloseFigure();
-            var oldRegion = card.Region;
-            card.Region = new Region(rounded);
+            var oldRegion = surface.Region;
+            surface.Region = new Region(rounded);
             oldRegion?.Dispose();
         }
-        status.SetBounds(34, 22, width - 68, 24);
-        eventTitle.SetBounds(32, 52, width - 64, 102);
-        sourceCaption.SetBounds(34, 156, width - 68, 24);
-        eventTime.SetBounds(34, 158 + sourceHeight, width - 68, 30);
-        location.SetBounds(34, 192 + sourceHeight, width - 68, 24);
-        detailButton.SetBounds(32, 226 + sourceHeight, 150, 38);
-        detailText.SetBounds(34, 276 + sourceHeight, width - 68, detailHeight - 18);
-        actions.SetBounds(left, card.Bottom + 16, width, 76);
-        if (actions.Controls.Count == 1)
-            actions.Controls[0].Location = new Point((width - actions.Controls[0].Width) / 2, 5);
-        else
+        int inset = 44;
+        int contentWidth = width - inset * 2;
+        brandIcon.SetBounds(inset, 26, 36, 36);
+        brand.SetBounds(inset + 44, 26, 140, 36);
+        clock.SetBounds(width - inset - 150, 26, 150, 36);
+        iconTile.SetBounds(inset, 90, 64, 64);
+        status.SetBounds(inset, 178, contentWidth, 23);
+        eventTitle.SetBounds(inset, 210, contentWidth, 108);
+        sourceCaption.SetBounds(inset, 326, contentWidth, 24);
+        eventTime.SetBounds(inset, sourceCaption.Visible ? 366 : 344, contentWidth, 30);
+        int detailsTop = detailsOpen ? height - 290 : height - 170;
+        detailButton.SetBounds(inset - 8, detailsTop, 160, 38);
+        detailText.SetBounds(inset, detailsTop + 44, contentWidth, 112);
+        actions.SetBounds(inset, height - 96, contentWidth, 70);
+        int gap = 12;
+        int buttonWidth = (contentWidth - gap) / 2;
+        for (int i = 0; i < actions.Controls.Count; i++)
         {
-            int total = actions.Controls[0].Width + actions.Controls[1].Width + 24;
-            int firstLeft = (width - total) / 2;
-            actions.Controls[0].Location = new Point(firstLeft, 5);
-            actions.Controls[1].Location = new Point(firstLeft + actions.Controls[0].Width + 24, 5);
+            var button = actions.Controls[i];
+            button.SetBounds(i * (buttonWidth + gap), 3, buttonWidth, 62);
+            using var buttonPath = RoundedRectangle(new Rectangle(0, 0, button.Width, button.Height), 16);
+            var old = button.Region;
+            button.Region = new Region(buttonPath);
+            old?.Dispose();
         }
     }
 

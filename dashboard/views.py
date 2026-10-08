@@ -198,6 +198,13 @@ def _meeting_review_label(m) -> str:
     return labels.get(m.review_outcome, 'Awaiting review')
 
 
+def _alarm_source_excerpt(meeting):
+    source = meeting.source_message
+    raw = (source.body if source and source.body else meeting.original_message) or ''
+    cleaned = ' '.join(raw.split())
+    return cleaned[:420].rstrip() + ('…' if len(cleaned) > 420 else '')
+
+
 def _meeting_match_data(m):
     related = m.related_meeting
     evidence = []
@@ -1289,8 +1296,6 @@ def alarms_due_api(request):
             stale_alarms.append(a)
             continue
 
-        source = m.source_message
-        source_text = ' '.join(((source.body if source and source.body else m.original_message) or '').split())
         alarms_data.append({
             'alarm_id': a.id,
             'kind': a.kind,
@@ -1301,7 +1306,7 @@ def alarms_due_api(request):
             'meeting_id': m.id,
             'title': m.display_title,
             'source_caption': m.source_caption,
-            'source_excerpt': source_text[:420].rstrip() + ('…' if len(source_text) > 420 else ''),
+            'source_excerpt': _alarm_source_excerpt(m),
             'starts_at_display': m.starts_at_display,
             'location': m.location or '',
             'remind_at': iso_datetime(a.remind_at),
@@ -1472,12 +1477,6 @@ def native_alarm_state_api(request):
                                 triggered=False, remind_at__gte=timezone.now()-timedelta(minutes=15)).select_related('meeting', 'meeting__source_message').order_by('remind_at')[:60]
     from dashboard.discovery_notifications import actionable
     active_updates = [u for u in MeetingNotification.objects.filter(Q(meeting__user=request.user) | Q(message__user=request.user)).select_related('meeting', 'message').prefetch_related('message__extracted_meetings', 'message__meeting_evidence').order_by('-id')[:200] if actionable(u, datetime.now())]
-    def message_excerpt(meeting):
-        source = meeting.source_message
-        raw = (source.body if source and source.body else meeting.original_message) or ''
-        cleaned = ' '.join(raw.split())
-        return cleaned[:420].rstrip() + ('…' if len(cleaned) > 420 else '')
-
     def notice_preview(update):
         meeting, message = update.meeting, update.message
         title = (meeting.title if meeting else (message.subject or '' if message else '')) or 'Message needs review'
@@ -1492,7 +1491,7 @@ def native_alarm_state_api(request):
         {'id': a.pk, 'kind': a.kind, 'event_at': int(a.meeting.starts_at.timestamp()*1000), 'at': int(a.remind_at.timestamp()*1000), 'meeting': a.meeting_id,
          'title': a.meeting.display_title, 'source_caption': a.meeting.source_caption,
          'body': a.meeting.starts_at_display, 'location': a.meeting.location or '',
-         'details': message_excerpt(a.meeting),
+         'details': _alarm_source_excerpt(a.meeting),
          'sound': effective_options(a.meeting, pref)['notification_sound' if a.kind == 'reminder' else 'alarm_sound'] if effective_options(a.meeting, pref)['sound_enabled'] else 'silent', 'snooze': effective_options(a.meeting, pref)['snooze_minutes'],
          'immersive': a.kind != 'reminder' and effective_options(a.meeting, pref)['immersive_alarm'],
          'repeat': a.kind != 'reminder' and effective_options(a.meeting, pref)['repeat_chime'], 'duration': effective_options(a.meeting,pref)['alarm_duration_seconds'], 'notification_duration': effective_options(a.meeting,pref)['notification_duration_seconds'], 'max_retries': effective_options(a.meeting,pref)['missed_alarm_retries'], 'vibrate': effective_options(a.meeting,pref)['vibration_enabled'], 'retries': a.automatic_snooze_count, 'status': a.status_label}
@@ -1518,6 +1517,7 @@ def api_alarms_list(request):
             'meeting_id': m.id if m else None,
             'title': m.display_title if m else 'Meeting Reminder',
             'source_caption': m.source_caption if m else '',
+            'source_excerpt': _alarm_source_excerpt(m) if m else '',
             'starts_at': iso_datetime(m.starts_at) if m else '',
             'starts_at_display': m.starts_at_display if m else '',
             'location': (m.location or '') if m else '',
