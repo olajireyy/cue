@@ -8,7 +8,7 @@ Open `private-docs/current/` from the repository root.
 
 | Local location | Contents and status |
 | --- | --- |
-| `current/reports/` | Four corrected course reports and `Corrected_Course_Reports_Updated_2026-10-08.zip`; earlier versions are in dated history |
+| `current/reports/` | Four corrected course reports and a ZIP rebuilt from those current reports; earlier versions are in dated history |
 | `current/documentation/` | Current private maintenance manual, notification setup guide and project defense guide, with editable Markdown sources |
 | `current/evidence/` | Evidence checklist, blank register, and dated update notes; pending evidence is not a passed test |
 | `current/FILE_REGISTER.json` | Local file hashes and sizes for checking the current package |
@@ -23,9 +23,9 @@ The current report names are:
 - `CSC396_Office_Practical_Report_With_Screenshots.docx`
 - `CSC398_SIWES_Report_With_Screenshots.docx`
 
-The 8 October ZIP contains the four current reports and evidence checklist/register. The CSC392 report now describes Windows tray sync and browser push separately. The ZIP does not contain the private guides or full dated change notes. Use the loose current documents when working on documentation; use the report ZIP when transferring that report revision. Check the evidence checklist before submission.
+The 8 October ZIP contains the four current reports and evidence checklist/register. Its CSC392 report includes Windows tray sync, browser push, and optional contact import as future work. The ZIP does not contain the private guides or full dated change notes. Use the loose current documents when editing; use the ZIP when transferring this report set. Check the evidence checklist before submission.
 
-Older files labelled final, corrected or updated inside `history/` are historical versions, not the current submission set. Historical scripts may contain old absolute paths; inspect and adapt them before use. Do not run them against `current/` without a backup.
+Older files labelled final, corrected or updated inside `history/` are historical versions, not the current submission set. They are kept for rollback and for tracing how report claims changed; they are not needed to run Cue or to submit the current report set. Start at `current/README.md` and ignore `history/` unless you need an earlier version. Historical scripts may contain old absolute paths; inspect and adapt them before use. Do not run them against `current/` without a backup.
 
 ## Why other local files remain ignored
 

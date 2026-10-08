@@ -119,6 +119,8 @@ Hosted cron ticks now use a PostgreSQL advisory lock across processes; the local
 
 When WhatsApp supplies the linked account's saved contact label, the worker uses it for new detections and stores it in encrypted incremental session state. Phone-number and linked-ID mappings now carry that label across both WhatsApp identifiers, even when their events arrive in different orders. If WhatsApp supplies no saved label, Cue shows the sender's profile name (without a leading `~`) beside a phone number when a phone-number ID is available; otherwise it shows the available profile name or identifier. A name saved on a phone is not guaranteed to reach an unofficial linked-device client; this does not rename existing messages or events. Live contact-sync evidence is still needed.
 
+Future work: let users import selected phone contacts from a `.vcf` file to supply their own display names when WhatsApp omits a saved label. Cue does not currently read or import the phone address book. Any import should preview entries, match normalized phone numbers per account, support re-import and deletion, and leave unmatched senders on the existing profile-name/number fallback.
+
 
 ### Alarm states and offline viewing
 
