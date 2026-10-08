@@ -4,6 +4,15 @@ from django.test import SimpleTestCase
 
 
 class DownloadLinksTests(SimpleTestCase):
+    def test_verified_public_builds_are_default_links(self):
+        with patch.dict('os.environ', {}, clear=True):
+            response = self.client.get('/api/downloads/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {
+            'android': 'https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/9f2ad85d87e8a03c9de49e4b9b5ecdaf4cf1a277/Cue-Android.apk',
+            'windows': 'https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/9f2ad85d87e8a03c9de49e4b9b5ecdaf4cf1a277/CueSetup.exe',
+        })
+
     def test_public_links_are_available_without_sign_in(self):
         with patch.dict('os.environ', {
             'CUE_ANDROID_DOWNLOAD_URL': 'https://files.example.test/Cue.apk',

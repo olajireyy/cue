@@ -59,8 +59,13 @@ def api_auth_csrf(request):
 @require_GET
 def api_downloads(request):
     """Small public link list; large installers are hosted outside Render."""
+    verified_defaults = {
+        'CUE_ANDROID_DOWNLOAD_URL': 'https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/9f2ad85d87e8a03c9de49e4b9b5ecdaf4cf1a277/Cue-Android.apk',
+        'CUE_WINDOWS_DOWNLOAD_URL': 'https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/9f2ad85d87e8a03c9de49e4b9b5ecdaf4cf1a277/CueSetup.exe',
+    }
+
     def public_url(name):
-        value = os.environ.get(name, '').strip()
+        value = os.environ.get(name, verified_defaults[name]).strip()
         if not value or any(char.isspace() for char in value):
             return ''
         try:
