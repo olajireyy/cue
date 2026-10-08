@@ -8,12 +8,14 @@ self.addEventListener('push', (event) => {
   } catch {
     payload = { body: event.data ? event.data.text() : 'A Cue reminder is due.' };
   }
-  // An alarm ID alone does not identify its kind: cadence reminders have IDs too.
-  const isAlarm = payload.notification_type === 'alarm';
+  // Older or delayed payloads can carry the wrong kind. An event still ahead
+  // must never offer Snooze/Dismiss for its event-time alarm.
+  const earlyEvent = Number(payload.minutes_before) > 0 || /^Event in\b/i.test(payload.title || '');
+  const isAlarm = payload.notification_type === 'alarm' && !earlyEvent;
   const actions = isAlarm ? [
     { action: 'snooze', title: `Snooze ${payload.snooze_minutes || 5}m` },
     { action: 'dismiss', title: 'Dismiss' },
-  ] : payload.notification_type === 'heads_up' ? [{action:'dismiss',title:'Got it'},{action:'cancel-alarm',title:'Cancel alarm'},{action:'open',title:'Details'}] : payload.notification_type === 'reminder' ? [{action:'cancel-alarm',title:'Cancel alarm'},{action:'open',title:'Details'}] : payload.notification_type === 'alarm_set' ? [{action:'dismiss-update',title:'Dismiss alarm'},{action:'open',title:'Details'}] : payload.meeting_id && payload.notification_type === 'detected' ? [
+  ] : payload.notification_type === 'heads_up' ? [{action:'dismiss',title:'Got it'},{action:'cancel-alarm',title:'Cancel alarm'},{action:'open',title:'Details'}] : payload.notification_type === 'reminder' || earlyEvent ? [{action:'cancel-alarm',title:'Cancel alarm'},{action:'open',title:'Details'}] : payload.notification_type === 'alarm_set' ? [{action:'dismiss-update',title:'Dismiss alarm'},{action:'open',title:'Details'}] : payload.meeting_id && payload.notification_type === 'detected' ? [
     { action: 'approve', title: 'Approve & set alarm' },
     { action: 'review', title: 'Review' },
     { action: 'dismiss-update', title: 'Dismiss' },

@@ -32,6 +32,7 @@ internal sealed class CompanionContext : ApplicationContext
         window = new CueWindow(state);
         window.SessionChanged += OnBrowserSessionChangedAsync;
         window.SyncRequested += () => { nextSync = DateTime.MinValue; _ = SyncAsync(); };
+        window.PreviewRequested += kind => { if (kind == "heads_up") ShowTestAdvance(); else ShowTestAlarm(); };
         startupItem = new ToolStripMenuItem("Start when I sign in to Windows") { CheckOnClick = true, Checked = IsStartupEnabled() };
         startupItem.CheckedChanged += (_, _) => { if (!revertingStartup) SetStartup(startupItem.Checked); };
         var menu = new ContextMenuStrip();

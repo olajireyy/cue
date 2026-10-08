@@ -47,7 +47,7 @@ export const AlarmModal: React.FC<AlarmModalProps> = ({ alarm, options, onDismis
   const status = headsUp ? (alarm.event_countdown || 'EVENT SOON').toUpperCase() : 'ALARM NOW';
 
   return (
-    <div className={`fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto ${immersive ? 'bg-[#eaf2ef]' : 'bg-[#102b29]/80 p-3 backdrop-blur-sm sm:p-6'}`}>
+    <div className={`fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto ${immersive ? 'bg-[linear-gradient(145deg,#dff3ec_0%,#f5faf6_52%,#f7ebdb_100%)] p-3 pt-[max(.75rem,env(safe-area-inset-top))] pb-[max(.75rem,env(safe-area-inset-bottom))] sm:bg-[#eaf2ef] sm:p-0' : 'bg-[#102b29]/80 p-3 backdrop-blur-sm sm:p-6'}`}>
       <motion.section
         role="alertdialog"
         aria-modal="true"
@@ -56,7 +56,7 @@ export const AlarmModal: React.FC<AlarmModalProps> = ({ alarm, options, onDismis
         initial={{ opacity: 0, y: 12, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.22 }}
-        className={`relative flex min-w-0 w-full flex-col overflow-y-auto bg-[#f9fbfa] text-[#173c3a] ${immersive ? 'min-h-[100dvh] px-5 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(2rem,env(safe-area-inset-top))] sm:mx-5 sm:min-h-0 sm:max-w-2xl sm:rounded-[2rem] sm:px-12 sm:py-12 sm:shadow-[0_24px_80px_rgba(12,53,48,.14)]' : 'max-h-[calc(100dvh-1.5rem)] max-w-2xl rounded-[1.75rem] px-6 py-8 shadow-2xl sm:px-12 sm:py-12'}`}
+        className={`relative flex min-w-0 w-full flex-col overflow-y-auto text-[#173c3a] ${immersive ? 'min-h-[calc(100dvh-1.5rem)] rounded-[2rem] border border-white/80 bg-[linear-gradient(165deg,#ffffff_0%,#f2faf5_62%,#fffaf1_100%)] px-6 pb-8 pt-7 shadow-[0_22px_65px_rgba(12,53,48,.16)] sm:mx-5 sm:min-h-0 sm:max-w-2xl sm:rounded-[2rem] sm:bg-[#f9fbfa] sm:px-12 sm:py-12' : 'max-h-[calc(100dvh-1.5rem)] max-w-2xl rounded-[1.75rem] bg-[#f9fbfa] px-6 py-8 shadow-2xl sm:px-12 sm:py-12'}`}
       >
         <div className="pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-[#0b9587] via-[#55bda7] to-[#eac783]" />
         <div className="mx-auto flex w-full max-w-xl items-center justify-between gap-3">
@@ -64,9 +64,9 @@ export const AlarmModal: React.FC<AlarmModalProps> = ({ alarm, options, onDismis
           <time className="text-lg font-bold tabular-nums tracking-tight text-[#49635f]" dateTime={now.toISOString()}>{now.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</time>
         </div>
 
-        <div className="mx-auto flex w-full max-w-xl flex-1 flex-col py-8 sm:my-auto sm:block sm:flex-none sm:py-14">
+        <div className="mx-auto flex w-full max-w-xl flex-1 flex-col py-10 sm:my-auto sm:block sm:flex-none sm:py-14">
           <div>
-          <div className="mb-7 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#dff3eb] text-[#087f73] shadow-[0_12px_28px_rgba(11,149,135,.12)]" aria-hidden="true">
+          <div className="mb-8 flex h-16 w-16 items-center justify-center rounded-[1.4rem] bg-[linear-gradient(145deg,#d8f3e9,#fff5d9)] text-[#087f73] shadow-[0_12px_28px_rgba(11,149,135,.12)]" aria-hidden="true">
             <BellRing className="h-8 w-8" strokeWidth={1.8} />
           </div>
           <p className="mb-3 text-xs font-bold tracking-[.16em] text-[#087f73]">{status}</p>

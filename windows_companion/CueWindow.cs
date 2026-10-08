@@ -19,6 +19,7 @@ internal sealed class CueWindow : Form
 
     public event Func<string, string, Task<bool>>? SessionChanged;
     public event Action? SyncRequested;
+    public event Action<string>? PreviewRequested;
 
     public CueWindow(CompanionState savedState)
     {
@@ -84,8 +85,12 @@ internal sealed class CueWindow : Form
                 try
                 {
                     using var message = System.Text.Json.JsonDocument.Parse(args.WebMessageAsJson);
-                    if (message.RootElement.TryGetProperty("type", out var type) && type.GetString() == "cue:sync")
-                        SyncRequested?.Invoke();
+                    if (!message.RootElement.TryGetProperty("type", out var type)) return;
+                    if (type.GetString() == "cue:sync") SyncRequested?.Invoke();
+                    else if (type.GetString() == "cue:preview" &&
+                        message.RootElement.TryGetProperty("kind", out var kind) &&
+                        kind.GetString() is "alarm" or "heads_up")
+                        PreviewRequested?.Invoke(kind.GetString()!);
                 }
                 catch (System.Text.Json.JsonException) { /* Ignore unrelated web messages. */ }
             };
@@ -154,9 +159,18 @@ internal sealed class CueWindow : Form
 
     public void ShowCue()
     {
+        if (InvokeRequired) { BeginInvoke((Action)ShowCue); return; }
+        if (IsDisposed) return;
+        ShowInTaskbar = true;
+        WindowState = FormWindowState.Normal;
         if (!Visible) Show();
-        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        BringToFront();
         Activate();
+        // Windows may deny a normal foreground request from a notification-area
+        // click. A brief topmost pulse makes the already-running window visible.
+        TopMost = true;
+        TopMost = false;
+        Focus();
     }
 
     public void ShowInbox()

@@ -36,6 +36,12 @@ public class CueAlarmActivity extends Activity {
         android.graphics.drawable.GradientDrawable shape=new android.graphics.drawable.GradientDrawable();
         shape.setColor(Color.parseColor(color)); shape.setCornerRadius(dp(radius)); return shape;
     }
+    private android.graphics.drawable.GradientDrawable gradient(String first,String second,int radius) {
+        android.graphics.drawable.GradientDrawable shape=new android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+            new int[]{Color.parseColor(first),Color.parseColor(second)});
+        shape.setCornerRadius(dp(radius)); return shape;
+    }
     private TextView text(LinearLayout parent,String value,int size,String color,boolean bold) {
         TextView view=new TextView(this); view.setText(value); view.setTextSize(size); view.setTextColor(Color.parseColor(color));
         view.setFontFeatureSettings("kern"); view.setGravity(Gravity.CENTER);
@@ -46,15 +52,15 @@ public class CueAlarmActivity extends Activity {
     private void draw() {
         JSONObject row=CueAlarmStore.ringing(this);
         if(row==null) { finish(); return; }
-        getWindow().setStatusBarColor(Color.parseColor("#F9FBFA"));
-        getWindow().setNavigationBarColor(Color.parseColor("#F9FBFA"));
+        getWindow().setStatusBarColor(Color.parseColor("#EAF5F0"));
+        getWindow().setNavigationBarColor(Color.parseColor("#EAF5F0"));
         androidx.core.view.WindowInsetsControllerCompat controller=new androidx.core.view.WindowInsetsControllerCompat(getWindow(),getWindow().getDecorView());
         controller.setAppearanceLightStatusBars(true); controller.setAppearanceLightNavigationBars(true);
         LinearLayout content=new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setGravity(Gravity.TOP);
-        content.setPadding(dp(24),dp(24),dp(24),dp(30));
-        content.setBackgroundColor(Color.parseColor("#F9FBFA"));
+        content.setPadding(dp(26),dp(30),dp(26),dp(34));
+        content.setBackground(gradient("#FFFFFF","#EFF9F3",30));
         LinearLayout header=new LinearLayout(this); header.setOrientation(LinearLayout.HORIZONTAL); header.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams headerParams=new LinearLayout.LayoutParams(-1,dp(40)); headerParams.bottomMargin=dp(48); content.addView(header,headerParams);
+        LinearLayout.LayoutParams headerParams=new LinearLayout.LayoutParams(-1,dp(40)); headerParams.bottomMargin=dp(54); content.addView(header,headerParams);
         TextView brand=new TextView(this); brand.setText("cue"); brand.setTextSize(24); brand.setTextColor(Color.parseColor("#173C3A"));
         brand.setTypeface(android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.BOLD));
         header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
@@ -67,8 +73,6 @@ public class CueAlarmActivity extends Activity {
             private final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
             @Override protected void onDraw(android.graphics.Canvas canvas) {
                 super.onDraw(canvas);
-                paint.setColor(Color.parseColor("#DFF3EB")); paint.setStyle(android.graphics.Paint.Style.FILL);
-                canvas.drawRoundRect(0,0,getWidth(),getHeight(),dp(16),dp(16),paint);
                 paint.setColor(Color.parseColor("#087F73")); paint.setStyle(android.graphics.Paint.Style.STROKE);
                 paint.setStrokeWidth(dp(2.3f)); paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
                 android.graphics.RectF bell=new android.graphics.RectF(dp(18),dp(18),dp(46),dp(47));
@@ -77,7 +81,8 @@ public class CueAlarmActivity extends Activity {
                 canvas.drawArc(new android.graphics.RectF(dp(28),dp(45),dp(36),dp(52)),0,180,false,paint);
             }
         };
-        LinearLayout.LayoutParams iconParams=new LinearLayout.LayoutParams(dp(64),dp(64)); iconParams.bottomMargin=dp(28); content.addView(icon,iconParams);
+        icon.setBackground(gradient("#DDF4E9","#FFF3D7",18));
+        LinearLayout.LayoutParams iconParams=new LinearLayout.LayoutParams(dp(64),dp(64)); iconParams.bottomMargin=dp(32); content.addView(icon,iconParams);
         TextView state=text(content,headsUp?CueReminderNotification.countdown(row).toUpperCase():"ALARM NOW",12,"#087F73",true);
         state.setGravity(Gravity.START|Gravity.CENTER_VERTICAL); state.setLetterSpacing(0.12f);
         LinearLayout.LayoutParams stateParams=(LinearLayout.LayoutParams)state.getLayoutParams(); stateParams.bottomMargin=dp(12); state.setLayoutParams(stateParams);
@@ -126,10 +131,10 @@ public class CueAlarmActivity extends Activity {
             actions.addView(gotIt,new LinearLayout.LayoutParams(-1,dp(60)));
             gotIt.setOnClickListener(view -> {try {CueAlarmStore.act(this,row.optInt("id"),row.optLong("at"),false);draw();} catch(Exception e) {Toast.makeText(this,"Please try again",Toast.LENGTH_SHORT).show();}});
         } else { actionButton(actions,row,true); actionButton(actions,row,false); }
-        ScrollView scroll=new ScrollView(this); scroll.setBackgroundColor(Color.parseColor("#F9FBFA")); scroll.setFillViewport(true); scroll.addView(content); setContentView(scroll);
+        ScrollView scroll=new ScrollView(this); scroll.setBackground(gradient("#E3F4EC","#F8EFE1",0)); scroll.setFillViewport(true); scroll.setClipToPadding(false); scroll.addView(content); setContentView(scroll);
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(scroll,(view,insets)-> {
             androidx.core.graphics.Insets bars=insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
-            view.setPadding(bars.left,bars.top,bars.right,bars.bottom); return androidx.core.view.WindowInsetsCompat.CONSUMED;
+            view.setPadding(bars.left+dp(12),bars.top+dp(12),bars.right+dp(12),bars.bottom+dp(12)); return androidx.core.view.WindowInsetsCompat.CONSUMED;
         });
         androidx.core.view.ViewCompat.requestApplyInsets(scroll);
     }

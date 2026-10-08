@@ -264,7 +264,7 @@ export function useAlarms(pollInterval = 10000) {
 
   useEffect(() => {
     if (!activeDueAlarm) return;
-    if (activeDueAlarm.is_preview) { setActiveDueAlarm(null); return; }
+    if (activeDueAlarm.is_preview) return;
     const alarm = activeDueAlarm;
     const timer = window.setTimeout(() => {
       stopContinuousAlarmSound();

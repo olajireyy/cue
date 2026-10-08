@@ -13,7 +13,6 @@ import {
   User,
   LogOut,
   Loader2,
-  Download,
   Smartphone,
   Sparkles,
   Check,
@@ -28,6 +27,7 @@ import { UserPreferences } from '../types';
 import { useToast } from '../hooks/useToast';
 import { useAuth } from '../hooks/useAuth';
 import { usePushNotifications } from '../hooks/usePushNotifications';
+import { InstallChoices } from '../components/InstallChoices';
 import { usePwaInstall } from '../hooks/usePwaInstall';
 import { PageHeader } from '../components/PageHeader';
 import { isAndroidNativeApp, isNativeApp, nativeAlarmStatus, enableNativeAlarms, requestExactNativeAlarms, requestFullScreenNativeAlarms } from '../services/nativeAlarms';
@@ -126,6 +126,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
 
   const handlePreviewAlarm = async (kind: 'alarm' | 'heads_up' = 'alarm') => {
     if (!onPreviewAlarm || previewingAlarm) return;
+    if (push.desktopApp) {
+      const desktop = window as Window & { chrome?: { webview?: { postMessage: (message: unknown) => void } } };
+      if (desktop.chrome?.webview) {
+        desktop.chrome.webview.postMessage({ type: 'cue:preview', kind });
+        return;
+      }
+    }
     setPreviewingAlarm(true);
     try {
       await onPreviewAlarm(prefs.sound_enabled, false, prefs, kind);
@@ -434,27 +441,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
               </button><button type="button" onClick={() => handlePreviewAlarm('heads_up')} disabled={previewingAlarm || !onPreviewAlarm} className="inline-flex items-center justify-center rounded-xl border border-teal-200 bg-teal-50 px-4 py-2.5 text-xs font-bold text-teal-800 transition hover:bg-teal-100 disabled:opacity-50">Preview advance alert</button></div>
             </div>
 
-            {!isNativeApp && !push.desktopApp && !pwa.installed && (
+            {!isNativeApp && !push.desktopApp && (
               <div className="flex flex-col gap-3 rounded-2xl border border-teal-200 bg-teal-50/70 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
                     <Smartphone className="h-4 w-4 text-teal-700" /> Install Cue on this device
                   </div>
-                  <div className="mt-1 text-xs text-slate-600">Add Cue to your device.</div>
+                  <div className="mt-1 text-xs text-slate-600">Choose the version for your device.</div>
                 </div>
-                {pwa.canInstall && (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const result = await pwa.install();
-                      if (result === 'accepted') showToast('Cue installed on this device.', 'success');
-                      else if (result === 'dismissed') showToast('Installation cancelled. You can install Cue later from Settings.', 'info');
-                    }}
-                    className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-xs font-black text-white transition hover:bg-teal-800"
-                  >
-                    <Download className="h-4 w-4" /> Install Cue
-                  </button>
-                )}
+                <InstallChoices />
               </div>
             )}
             {isNativeApp ? <div className="flex flex-col gap-3 rounded-2xl bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between">

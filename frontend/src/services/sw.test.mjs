@@ -37,3 +37,9 @@ test('only the actual alarm offers Snooze and Dismiss', async () => {
   const result = await push({ alarm_id: 24, notification_type: 'alarm', title: 'Alarm now' });
   assert.deepEqual(Array.from(result.options.actions, item => item.action), ['snooze', 'dismiss']);
 });
+
+test('an early event never offers Snooze even if an older payload labels it alarm', async () => {
+  const result = await push({ alarm_id: 25, notification_type: 'alarm', title: 'Event in 10 minutes · Discussion', minutes_before: 10 });
+  assert.deepEqual(Array.from(result.options.actions, item => item.action), ['cancel-alarm', 'open']);
+  assert.equal(result.options.requireInteraction, false);
+});
