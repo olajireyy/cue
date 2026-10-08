@@ -21,6 +21,7 @@ frontend/node_modules/
 *service-account*.json
 AuthKey_*.p8
 frontend/android/app/google-services.json
+frontend/android/app/cue-android-update.p12
 
 # Python
 venv/

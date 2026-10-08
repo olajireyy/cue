@@ -11,6 +11,13 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      ANDROID_KEY_ALIAS: cue-android
+      ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/frontend/android/app/cue-android-update.p12
+      ANDROID_VERSION_CODE: ${{ github.run_number }}
+      ANDROID_VERSION_NAME: 1.0.${{ github.run_number }}
       VITE_CUE_API_ORIGIN: https://cue-nb8t.onrender.com
     steps:
       - uses: actions/checkout@v7
@@ -34,6 +41,15 @@ jobs:
         if: env.GOOGLE_SERVICES_JSON_BASE64 != ''
         working-directory: frontend
         run: echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > android/app/google-services.json
+      - name: Prepare persistent Android signing key
+        working-directory: frontend
+        shell: bash
+        run: |
+          if [[ -z "$ANDROID_KEYSTORE_BASE64" || -z "$ANDROID_KEYSTORE_PASSWORD" || -z "$ANDROID_KEY_PASSWORD" ]]; then
+            echo 'Android signing secrets are missing; refusing to publish an APK with a disposable runner key.' >&2
+            exit 1
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/cue-android-update.p12
       - name: Build installable debug APK
         working-directory: frontend/android
         run: chmod +x gradlew && ./gradlew assembleDebug

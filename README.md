@@ -79,7 +79,7 @@ Configure an external scheduler to POST to `/api/internal/cron/tick/` every minu
 
 When moving to a new Render service, follow the handover guide's migration checklist before linking accounts. Preserve the credential-encryption key when reusing the database, and update the scheduler, OAuth callback, and native app API origin. Bandwidth optimizations reduce usage but do not guarantee staying within provider quotas.
 
-See the handover README for the complete environment checklist, Gmail setup, push credentials, native build instructions, recovery, and operational limits. The configured Android workflow produces a debug APK for testing; it is not a signed store release.
+See the handover README for the complete environment checklist, Gmail setup, push credentials, native build instructions, recovery, and operational limits. The Android workflow is manual: pushes do not build or install an APK. It now requires the persistent, private Android signing secrets and increments the APK version code per workflow run, so subsequent APKs signed by that key can update one another. It still produces a debug APK for testing, not a store release. Older APKs signed by disposable runner keys cannot be updated in place; synchronize pending phone actions before a one-time reinstall.
 
 ## Repository layout
 
