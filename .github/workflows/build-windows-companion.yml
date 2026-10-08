@@ -1,4 +1,4 @@
-name: Build Windows companion
+name: Build Cue Windows installer
 
 on:
   workflow_dispatch:
@@ -16,9 +16,19 @@ jobs:
           dotnet-version: 10.0.x
       - name: Publish standalone Windows app
         shell: pwsh
-        run: dotnet publish windows_companion/Cue.Companion.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:PublishTrimmed=false -p:DebugType=none -o windows_companion/publish
+        run: dotnet publish windows_companion/Cue.Companion.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishTrimmed=false -p:DebugType=none -o windows_companion/publish
+      - name: Package one installer with WebView2 setup
+        shell: pwsh
+        run: |
+          Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile windows_companion/installer/WebView2Setup.exe
+          choco install nsis --no-progress -y
+          New-Item -ItemType Directory -Force windows_companion/installer-output | Out-Null
+          Push-Location windows_companion/installer
+          & 'C:\Program Files (x86)\NSIS\makensis.exe' Cue.nsi
+          if ($LASTEXITCODE -ne 0) { throw 'NSIS packaging failed' }
+          Pop-Location
       - uses: actions/upload-artifact@v7
         with:
-          name: cue-windows-companion
-          path: windows_companion/publish/Cue.Companion.exe
+          name: cue-windows-installer
+          path: windows_companion/installer-output/CueSetup.exe
           if-no-files-found: error

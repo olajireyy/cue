@@ -53,4 +53,8 @@ frontend/ios/App/Pods/
 *.keystore
 windows_companion/bin/
 windows_companion/obj/
+windows_companion/publish/
+windows_companion/installer-output/
+windows_companion/installer/WebView2Setup.exe
+windows_companion/tools/
 *.csproj.user

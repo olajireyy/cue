@@ -10,7 +10,7 @@ Cue turns meeting and event details in messages into reviewable reminders. It co
 - Extract event titles, dates, times, venues, and meeting links using deterministic rules.
 - Keep source evidence, merge strong duplicates, recognize explicit reschedules, and leave uncertain matches for review.
 - Approve, edit, dismiss, search, and manage events; optionally enable Auto-confirm for eligible future detections.
-- Deliver in-app alarms, browser push, Windows companion alerts, and supported native Android/iOS notifications.
+- Deliver in-app alarms, browser push, Windows desktop alerts, and supported native Android/iOS notifications.
 - Store account-specific rules, onboarding progress, encrypted integration credentials, and delivery state.
 
 Cue does not use a trained AI model. A notification accepted by a push provider is not proof that a device displayed it. The WhatsApp integration uses an unofficial linked-device library, not the WhatsApp Business Cloud API.
@@ -23,7 +23,7 @@ Cue does not use a trained AI model. A notification accepted by a push provider 
 | Backend | Python, Django 5.x, Django ORM |
 | Database | SQLite locally; PostgreSQL through `CUE_DATABASE_URL` or `DATABASE_URL` |
 | WhatsApp | Node.js 22 and Baileys socket worker; legacy local Playwright transport retained |
-| Notifications | Web Push, Capacitor local notifications, FCM, APNs, Windows helper |
+| Notifications | Web Push, Capacitor local notifications, FCM, APNs, Windows desktop app |
 | Hosting | Docker, Gunicorn, WhiteNoise, Render configuration |
 
 ## Run locally on Windows
@@ -89,7 +89,7 @@ dashboard/migrations/     Versioned database schema
 cue_web/                  Django settings, top-level routing, WSGI
 frontend/                 React application and Android/iOS projects
 whatsapp_bridge/          Socket worker and persistence tests
-windows_companion/        Experimental Windows tray app source
+windows_companion/        Windows desktop app and installer source
 .github/workflows/        Android debug APK workflow
 ```
 
@@ -101,11 +101,13 @@ The common approval and Auto-confirm path expands the selected tier cadence and 
 
 No license grant is included in this repository; agree on ownership and redistribution rights with the project owner before reuse.
 
-## Device alarm capability and Windows companion
+## Device alarm capability and Windows desktop app
 
 Settings now explains which sound controls apply on each platform. Cue can preview selected sounds and ring while its web page is open. Background browser and iPhone Home Screen push use platform-controlled notification audio; the PWA does not schedule offline device alarms or display the native Android alarm screen. iPhone native alarm work is deferred. Keep observing the existing Android APK on real devices; its device alarm behavior remains subject to permissions and power settings.
 
-`windows_companion/` contains an experimental Windows tray application. The manual **Build Windows companion** workflow publishes a self-contained Windows EXE without requiring Python on the user's PC. Sign in with a Cue password, let it synchronize, and enable **Start when I sign in to Windows** in its tray menu. It stores a bounded upcoming schedule, clips, session and pending actions encrypted for the current Windows account; cached alarms can ring and be snoozed or dismissed while offline if Windows is running and the companion remains open. On reconnection it sends queued actions, then refreshes the schedule. New messages and changes made on other devices still require a connection. This source compiles locally, but the standalone EXE and actual Windows playback/startup have not yet been verified. Browser or Google-only sign-in, native Approve actions, and OS-level alarm guarantees are not included in this first companion.
+`windows_companion/` now contains one Windows app: a WebView2 window for the hosted Cue interface and a tray alarm scheduler in the same process. The manual **Build Cue Windows installer** workflow creates `CueSetup.exe`; users install it once, sign in through the app window, and can optionally start it at Windows sign-in. The installer contains the self-contained app and Microsoft's WebView2 bootstrapper, so users do not need Python or a separate .NET installation. WebView2 installation and first sign-in need internet if the runtime is not already present. The ordinary browser version remains available and uses the same Cue account and server data.
+
+Closing the Cue window leaves the tray app running; **Quit** in its tray menu stops it. It stores a bounded upcoming schedule, clips, session and unsent actions encrypted for the current Windows account. Cached alarms can ring and be snoozed or dismissed while offline if Windows is running and Cue remains open in the tray. It sends queued actions and refreshes on reconnection. New detections and edits made elsewhere still need the server. Windows ordinary reminder and message notices use the OS sound. The app's window sign-in currently uses Cue's email/password page; Gmail linking through Google's embedded-browser flow has not been verified, so use the browser version if needed. The installer is unsigned and may show a Windows reputation warning. A self-contained EXE and installer were built locally, and a silent install/uninstall passed; visible window, actual ringing, startup, offline and cross-device behavior still need physical Windows acceptance.
 
 Hosted cron ticks now use a PostgreSQL advisory lock across processes; the local SQLite path retains the process lock. This prevents overlapping dispatch by multiple hosted workers, but the tick itself is still an in-memory thread and can be interrupted by a redeploy. WhatsApp's encrypted pending inbox remains on the service filesystem and can be lost when Render replaces the instance. Neither change establishes end-to-end durable processing or a bandwidth guarantee.
 

@@ -46,4 +46,5 @@ internal sealed class CompanionState
     public HashSet<long> SeenNotifications { get; set; } = [];
     public Dictionary<string, byte[]> CachedSounds { get; set; } = [];
     public bool StartAtLogin { get; set; }
+    public bool BrowserProfileInitialized { get; set; }
 }

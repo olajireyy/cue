@@ -63,6 +63,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
   const { showToast } = useToast();
   const push = usePushNotifications();
   const pwa = usePwaInstall();
+  const isCueWindowsDesktop = navigator.userAgent.includes('CueDesktop/');
   const [nativeStatus, setNativeStatus] = useState({ enabled: false, exact: false, fullScreen: false });
 
   useEffect(() => {
@@ -195,7 +196,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
 
           <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs leading-5 text-sky-950">
             <p className="font-bold">What this device can play</p>
-            {isAndroidNativeApp ? (
+            {isCueWindowsDesktop ? (
+              <p className="mt-1">The installed Windows app can ring saved alarms with your selected alarm sound while it is running, even offline. Ordinary Windows reminder and message notices use the system notification sound. New scans and changes on other devices need a connection.</p>
+            ) : isAndroidNativeApp ? (
               <p className="mt-1">The Android app uses separate sounds for saved device alarms and notifications. Device permissions and Android notification-channel settings can still affect delivery.</p>
             ) : isNativeApp ? (
               <p className="mt-1">This native app uses device notifications. Cue has no iPhone AlarmKit alarm screen yet, and iOS controls background notification sound and presentation.</p>
@@ -430,7 +433,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
             <label className="relative inline-flex shrink-0 cursor-pointer items-center"><input type="checkbox" checked={prefs.repeat_chime ?? true} onChange={(event) => setPrefs({ ...prefs, repeat_chime: event.target.checked })} className="peer sr-only" /><div className="h-6 w-11 rounded-full bg-slate-200 after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:bg-teal-600 peer-checked:after:translate-x-full" /></label>
           </div>
           <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
-            <div><div className="text-sm font-bold text-slate-900">Full-screen alarm</div><div className="text-xs text-slate-500">Shows over Cue while open; Android can request a device alarm screen with permission. Browser and iPhone push cannot open one.</div></div>
+            <div><div className="text-sm font-bold text-slate-900">Full-screen alarm</div><div className="text-xs text-slate-500">Shows over Cue while open; Android can request a device alarm screen with permission, and the installed Windows app uses its own alarm window. Browser and iPhone push cannot open one.</div></div>
             <label className="relative inline-flex shrink-0 cursor-pointer items-center"><input type="checkbox" checked={prefs.immersive_alarm ?? true} onChange={(event) => setPrefs({ ...prefs, immersive_alarm: event.target.checked })} className="peer sr-only" /><div className="h-6 w-11 rounded-full bg-slate-200 after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:bg-teal-600 peer-checked:after:translate-x-full" /></label>
           </div>
 

@@ -28,6 +28,11 @@ internal sealed class CueApi : IDisposable
         client = CreateClient();
     }
 
+    public void AdoptBrowserSession(string session, string csrf)
+    {
+        Restore(new CompanionState { SessionId = session, CsrfToken = csrf });
+    }
+
     private string CookieValue(string name) => cookies.GetCookies(origin)[name]?.Value ?? "";
 
     public void SaveCookies(CompanionState state)
@@ -44,22 +49,13 @@ internal sealed class CueApi : IDisposable
         return json.RootElement.GetProperty("csrf_token").GetString() ?? "";
     }
 
-    public async Task<long> SignInAsync(string username, string password)
+    public async Task<long> GetOwnerAsync()
     {
-        cookies = new CookieContainer();
-        client.Dispose();
-        client = CreateClient();
-        string csrf = await GetCsrfAsync();
-        using var request = new HttpRequestMessage(HttpMethod.Post, "api/auth/login/")
-        {
-            Content = JsonContent.Create(new { username, password }),
-        };
-        request.Headers.Add("X-CSRFToken", csrf);
-        request.Headers.Add("X-Requested-With", "XMLHttpRequest");
-        using var response = await client.SendAsync(request);
+        using var response = await client.GetAsync("api/auth/me/");
+        response.EnsureSuccessStatusCode();
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        if (!response.IsSuccessStatusCode) throw new InvalidOperationException(
-            json.RootElement.TryGetProperty("error", out var error) ? error.GetString() : "Sign-in failed.");
+        if (!json.RootElement.GetProperty("authenticated").GetBoolean())
+            throw new UnauthorizedAccessException("The Cue session is not signed in.");
         return json.RootElement.GetProperty("user").GetProperty("id").GetInt64();
     }
 
@@ -96,6 +92,5 @@ internal sealed class CueApi : IDisposable
         return bytes;
     }
 
-    public void OpenCue() => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(origin.ToString()) { UseShellExecute = true });
     public void Dispose() => client.Dispose();
 }

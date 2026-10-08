@@ -8,13 +8,17 @@ static class Program
     [STAThread]
     static void Main()
     {
-        // To customize application configuration such as set high DPI settings or default font,
-        // see https://aka.ms/applicationconfiguration.
         ApplicationConfiguration.Initialize();
+        using var instance = new Mutex(true, @"Local\CueDesktop", out bool firstInstance);
+        if (!firstInstance)
+        {
+            MessageBox.Show("Cue is already running. Open it from the notification area.", "Cue", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
         try { Application.Run(new CompanionContext()); }
         catch (Exception error)
         {
-            MessageBox.Show(error.Message, "Cue Companion could not start", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(error.Message, "Cue could not start", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }    
 }

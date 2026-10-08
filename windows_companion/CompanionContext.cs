@@ -5,18 +5,18 @@ namespace Cue.Companion;
 
 internal sealed class CompanionContext : ApplicationContext
 {
-    private const string StartupName = "Cue Companion";
+    private const string StartupName = "Cue";
     private readonly CompanionState state;
     private readonly CueApi api = new();
+    private readonly CueWindow window;
     private readonly NotifyIcon tray;
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 5000 };
     private readonly ToolStripMenuItem startupItem;
     private readonly List<AlarmForm> windows = [];
     private DateTime nextSync = DateTime.MinValue;
     private bool syncing;
-    private bool started;
-    private bool signInOpen;
     private bool sessionWarningShown;
+    private bool browserSessionPending;
     private volatile bool wakeSync;
     private bool revertingStartup;
 
@@ -24,72 +24,83 @@ internal sealed class CompanionContext : ApplicationContext
     {
         state = SecureStore.Load();
         api.Restore(state);
+        window = new CueWindow(state);
+        window.SessionChanged += OnBrowserSessionChangedAsync;
         startupItem = new ToolStripMenuItem("Start when I sign in to Windows") { CheckOnClick = true, Checked = IsStartupEnabled() };
         startupItem.CheckedChanged += (_, _) => { if (!revertingStartup) SetStartup(startupItem.Checked); };
         var menu = new ContextMenuStrip();
-        menu.Items.Add("Open Cue", null, (_, _) => api.OpenCue());
-        menu.Items.Add("Sign in", null, (_, _) => SignIn());
+        menu.Items.Add("Open Cue", null, (_, _) => window.ShowCue());
+        menu.Items.Add("Open in browser", null, (_, _) => CueWindow.OpenInBrowser());
         menu.Items.Add("Sync now", null, async (_, _) => await SyncAsync(true));
         menu.Items.Add(startupItem);
-        menu.Items.Add("Sign out", null, (_, _) => SignOut());
         menu.Items.Add("Quit", null, (_, _) => ExitThread());
-        tray = new NotifyIcon { Icon = SystemIcons.Application, Text = "Cue Companion", ContextMenuStrip = menu, Visible = true };
-        tray.DoubleClick += (_, _) => api.OpenCue();
-        tray.BalloonTipClicked += (_, _) => api.OpenCue();
+        tray = new NotifyIcon { Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath ?? "") ?? SystemIcons.Application,
+            Text = "Cue", ContextMenuStrip = menu, Visible = true };
+        tray.DoubleClick += (_, _) => window.ShowCue();
+        tray.BalloonTipClicked += (_, _) => window.ShowCue();
         timer.Tick += async (_, _) =>
         {
             if (wakeSync) { wakeSync = false; nextSync = DateTime.MinValue; }
-            if (!started)
-            {
-                started = true;
-                if (state.SessionId.Length == 0) SignIn();
-            }
-            if (!signInOpen) FireDue();
-            if (!signInOpen && DateTime.UtcNow >= nextSync) await SyncAsync();
+            if (!browserSessionPending) FireDue();
+            if (DateTime.UtcNow >= nextSync) await SyncAsync();
         };
         timer.Start();
         NetworkChange.NetworkAvailabilityChanged += OnNetworkChanged;
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        window.Show();
     }
 
-    private void SignIn()
+    private async Task<bool> OnBrowserSessionChangedAsync(string session, string csrf)
     {
-        if (signInOpen) return;
-        signInOpen = true;
-        using var dialog = new SignInForm(api);
-        try { if (dialog.ShowDialog() != DialogResult.OK) { api.Restore(state); return; } }
-        finally { signInOpen = false; }
-        // An account change must never show the previous owner's offline alarms.
-        if (state.Owner != dialog.AccountId)
+        browserSessionPending = session.Length > 0 && session != state.SessionId;
+        if (session.Length == 0)
         {
-            state.Alarms.Clear(); state.PendingActions.Clear();
-            state.FiredRevisions.Clear(); state.SeenNotifications.Clear();
-            state.CachedSounds.Clear();
+            if (state.SessionId.Length > 0) SignOutLocal();
+            browserSessionPending = false;
+            return true;
         }
-        state.Owner = dialog.AccountId;
+        if (session == state.SessionId)
+        {
+            if (csrf != state.CsrfToken) { state.CsrfToken = csrf; api.Restore(state); SecureStore.Save(state); }
+            return true;
+        }
+        api.AdoptBrowserSession(session, csrf);
+        long owner;
+        try { owner = await api.GetOwnerAsync(); }
+        catch { api.Restore(state); return false; }
+        // Account switches must not retain another owner's offline alarms.
+        if (state.Owner != owner) ClearLocalAlarms();
+        state.Owner = owner;
+        state.SessionId = session;
+        state.CsrfToken = csrf;
         sessionWarningShown = false;
-        api.SaveCookies(state);
         SecureStore.Save(state);
+        browserSessionPending = false;
         nextSync = DateTime.MinValue;
         _ = SyncAsync(true);
+        return true;
     }
 
-    private void SignOut()
+    private void ClearLocalAlarms()
     {
         foreach (var window in windows.ToArray()) window.StopWithoutAction();
-        state.SessionId = state.CsrfToken = "";
-        state.Owner = 0;
         state.Alarms.Clear(); state.PendingActions.Clear();
         state.FiredRevisions.Clear(); state.SeenNotifications.Clear();
         state.CachedSounds.Clear();
+    }
+
+    private void SignOutLocal()
+    {
+        ClearLocalAlarms();
+        state.SessionId = state.CsrfToken = "";
+        state.Owner = 0;
         SecureStore.Save(state);
         api.Restore(state);
-        tray.ShowBalloonTip(4000, "Cue signed out", "Saved alarms and pending actions were cleared from this PC.", ToolTipIcon.Info);
     }
 
     private async Task SyncAsync(bool showResult = false)
     {
-        if (syncing || state.SessionId.Length == 0) return;
+        if (syncing || browserSessionPending || state.SessionId.Length == 0) return;
         syncing = true;
         nextSync = DateTime.UtcNow.AddMinutes(5);
         try
@@ -188,8 +199,8 @@ internal sealed class CompanionContext : ApplicationContext
         try
         {
             string executable = Environment.ProcessPath ?? "";
-            if (enabled && !string.Equals(Path.GetFileName(executable), "Cue.Companion.exe", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("Run the published Cue.Companion.exe before enabling Windows sign-in startup.");
+            if (enabled && !string.Equals(Path.GetFileName(executable), "Cue.exe", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Run the installed Cue.exe before enabling Windows sign-in startup.");
             using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true);
             if (enabled) key.SetValue(StartupName, $"\"{executable}\"");
             else key.DeleteValue(StartupName, false);
@@ -221,6 +232,7 @@ internal sealed class CompanionContext : ApplicationContext
         NetworkChange.NetworkAvailabilityChanged -= OnNetworkChanged;
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         foreach (var window in windows.ToArray()) window.StopWithoutAction();
+        window.Quit();
         tray.Visible = false; tray.Dispose(); api.Dispose();
         base.ExitThreadCore();
     }
