@@ -19,7 +19,7 @@ The reports directory contains the four individual Word reports and [the 9 Octob
 
 The public release filenames use `Cue-Android-<short-source-commit>-v<versionCode>.apk` and `CueSetup-<short-source-commit>-v<major.minor.patch>.exe`. The current pair uses `9cdf060`, `v17` and `v0.2.1`; the `v` is a version marker, not proof of installed acceptance. The step-by-step naming and verification rule is in README_HANDOVER.md and the maintenance guide.
 
-Windows 0.2.2 is a source candidate for a cross-device alarm fix; the verified public installer and download metadata remain at 0.2.1. The owner's offline test and pending retest steps are recorded in the evidence notes. Do not treat the source build as an installed update.
+Windows 0.2.2 was built from `dcfdd47` and installed on the owner's PC for a cross-device alarm retest; its installer is in ignored local QA. The public GitLab installer and download metadata remain at 0.2.1. The owner's earlier offline observation and pending retest steps are recorded in the evidence notes. Local installation is not evidence that the two-device alarm behavior passes.
 
 The full earlier development-history manual is preserved at ../history/2026-10-06/private-docs/deliverables/Cue_Private_Development_and_Maintenance_Manual.docx. It contains historical reasoning, examples and defence material; the current manual supplies operational corrections and points back to that history. Other dated copies in `../history/` are rollback snapshots. Open them only when tracing an earlier claim or recovering a previous version; they are not additional current deliverables.
 
