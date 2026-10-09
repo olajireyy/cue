@@ -27,7 +27,6 @@ export default defineConfig({
   plugins: [react()],
   define: {
     __CUE_WEB_VERSION__: JSON.stringify(process.env.npm_package_version || '1.0.0'),
-    __CUE_WEB_BUILT_AT__: JSON.stringify(new Date().toISOString()),
   },
   resolve: {
     alias: {

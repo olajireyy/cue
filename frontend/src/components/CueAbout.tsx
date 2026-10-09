@@ -3,7 +3,7 @@ import { App } from '@capacitor/app';
 import { isAndroidNativeApp } from '../services/nativeAlarms';
 
 const projectCredit = 'Jibril Olajuwon Olajire · Department of Computer Science · Lagos State University';
-const webBuild = `Web ${__CUE_WEB_VERSION__} · ${new Date(__CUE_WEB_BUILT_AT__).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}`;
+const webBuild = `Web ${__CUE_WEB_VERSION__}`;
 
 function useVersionLabel() {
   const desktopVersion = /CueDesktop\/([\d.]+)/.exec(navigator.userAgent)?.[1];
