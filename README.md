@@ -256,3 +256,7 @@ To release a newer native build, run the appropriate manual GitHub Actions workf
 ## Version and project credit
 
 Settings shows an About Cue card, while sign-in, sign-up and the public download page show a compact version and project credit. The credit uses the report author's name, Department of Computer Science and Lagos State University, without the student number. Web and PWA display the frontend package version; only the year appears in the copyright line. Android displays its installed app version and build code; Windows displays the companion version plus the hosted web build. The copyright year follows the device clock. These labels identify the code in use and do not advance the advertised download version. The public downloads still advertise Android code 15 and Windows 0.2.0 until replacement binaries are uploaded, checked and pinned. The Android code-16 candidate is a local build and is not a public release.
+
+## Next native build candidates
+
+Windows companion source is prepared as version 0.2.1 in its assembly and installer metadata. A new manual Windows workflow and Android workflow must run from the same reviewed source commit; the Android version code comes from its workflow run number. These candidates are not public releases until their hashes, Android signer, anonymous download URLs and installed upgrades are checked. `/api/downloads/` continues to advertise Android code 15 and Windows 0.2.0, and minimum-supported versions remain off. Building a candidate does not test the required-update screen or enforce a server minimum.

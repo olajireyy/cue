@@ -220,3 +220,7 @@ The owner authorized a new manual Android workflow run from `3dce186`. GitHub ru
 ## 9 October 2026 — version and project credit display
 
 Affected CSC392 interface and distribution claims: frontend source now displays the report author's name, department and university with a Cue version label in Settings, sign-in, sign-up and the public download page. The web label uses the frontend package version, with only the year shown in the copyright line; Android reads the installed version and build code, and Windows reads the installed companion version from its user agent. The frontend production build passed. Public deployment, physical Android display, Windows installed display and correctness of the device clock remain pending evidence. No historical report measurements, screenshots, test dates or report text were changed.
+
+## 9 October 2026 — native candidate source
+
+Affected CSC392 distribution claim: Windows source version is prepared as 0.2.1, while Android will receive a workflow run-number version code. The public download endpoint still advertises Android code 15 and Windows 0.2.0; minimum-supported versions remain off. Workflow outcomes, binary identity, public hosting and device acceptance are pending. No academic test counts, screenshots, placement activity or historical dates were altered.
