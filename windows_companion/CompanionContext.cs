@@ -39,7 +39,7 @@ internal sealed class CompanionContext : ApplicationContext
         menu.Items.Add("Open Cue", null, (_, _) => window.ShowCue());
         menu.Items.Add("Open in browser", null, (_, _) => CueWindow.OpenInBrowser());
         menu.Items.Add("Sync now", null, async (_, _) => await SyncAsync(true));
-        menu.Items.Add("Test notification window", null, (_, _) => ShowNotice("Cue test notice", "Windows alert windows are ready while Cue runs in the tray."));
+        menu.Items.Add("Test notification window", null, (_, _) => ShowNotice("Cue test notice", "Windows alert windows are ready while Cue runs in the tray.", withSound: true));
         menu.Items.Add("Test alarm window", null, (_, _) => ShowTestAlarm());
         menu.Items.Add("Test advance alert", null, (_, _) => ShowTestAdvance());
         menu.Items.Add("Test reminder notice", null, (_, _) => ShowTestReminder());
@@ -194,7 +194,7 @@ internal sealed class CompanionContext : ApplicationContext
                     {
                         var item = previews[0];
                         ShowNotice(item.Kind == "needs_review" ? "Needs review" : "New Cue item",
-                            item.Title + (item.Body.Length > 0 ? "\n" + item.Body : ""), window.ShowInbox);
+                            item.Title + (item.Body.Length > 0 ? "\n" + item.Body : ""), window.ShowInbox, true);
                     }
                     else if (previews.Count > 0)
                     {
@@ -207,11 +207,11 @@ internal sealed class CompanionContext : ApplicationContext
                             return "• " + (line.Length > 140 ? line[..139] + "…" : line);
                         }));
                         if (newlyDetected > previews.Count) body += $"\n+{newlyDetected - previews.Count} more";
-                        ShowNotice($"{newlyDetected} new Cue items", body, window.ShowInbox);
+                        ShowNotice($"{newlyDetected} new Cue items", body, window.ShowInbox, true);
                     }
                     else ShowNotice(newlyDetected == 1 ? "New Cue item" : $"{newlyDetected} new Cue items",
                         newlyDetected == 1 ? "One item needs your attention. Open Cue to review it."
-                        : $"{newlyDetected} items need your attention. Open Cue to review them.", window.ShowInbox);
+                        : $"{newlyDetected} items need your attention. Open Cue to review them.", window.ShowInbox, true);
                 }
             }
             state.SeenNotifications = snapshot.ActiveNotifications.ToHashSet();
@@ -244,10 +244,13 @@ internal sealed class CompanionContext : ApplicationContext
 
     private static string Revision(AlarmEntry alarm) => $"{alarm.Id}:{alarm.At}";
 
-    private void ShowNotice(string title, string body, Action? open = null)
+    private void ShowNotice(string title, string body, Action? open = null, bool withSound = false)
     {
         notice?.Close();
-        notice = new DesktopNoticeForm(title, body, open ?? window.ShowCue);
+        var options = state.PlaybackPreferences.Safe();
+        string sound = withSound && options.SoundEnabled ? options.NotificationSound : "silent";
+        state.CachedSounds.TryGetValue(sound, out byte[]? clip);
+        notice = new DesktopNoticeForm(title, body, open ?? window.ShowCue, sound, options.NotificationDuration, clip);
         var current = notice;
         current.FormClosed += (_, _) => { if (notice == current) notice = null; };
         current.Show();

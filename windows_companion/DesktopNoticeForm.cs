@@ -2,10 +2,14 @@ namespace Cue.Companion;
 
 internal sealed class DesktopNoticeForm : Form
 {
+    private readonly TimedNoticeSound audio;
     protected override bool ShowWithoutActivation => true;
 
-    public DesktopNoticeForm(string title, string body, Action openCue)
+    public DesktopNoticeForm(string title, string body, Action openCue, string sound = "silent", int duration = 0, byte[]? customSound = null)
     {
+        audio = new TimedNoticeSound(duration);
+        Shown += (_, _) => audio.Play(sound, customSound);
+        FormClosed += (_, _) => audio.Dispose();
         Text = title;
         Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath ?? "") ?? SystemIcons.Application;
         TopMost = true;

@@ -1,6 +1,3 @@
-using System.Media;
-using System.Reflection;
-
 namespace Cue.Companion;
 
 // A due reminder is a compact desktop notice. It does not launch the main Cue window.
@@ -12,9 +9,7 @@ internal sealed class ReminderNoticeForm : Form
     private readonly Action<string> completed;
     private readonly byte[]? customSound;
     private readonly System.Windows.Forms.Timer closeTimer = new() { Interval = 30_000 };
-    private readonly System.Windows.Forms.Timer soundTimer = new();
-    private SoundPlayer? player;
-    private Stream? soundStream;
+    private readonly TimedNoticeSound audio;
     private bool handled;
 
     protected override bool ShowWithoutActivation => true;
@@ -24,6 +19,7 @@ internal sealed class ReminderNoticeForm : Form
         this.alarm = alarm;
         this.completed = completed;
         this.customSound = customSound;
+        audio = new TimedNoticeSound(alarm.NotificationDuration);
         Text = "Cue reminder";
         Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath ?? "") ?? SystemIcons.Application;
         TopMost = true;
@@ -88,13 +84,11 @@ internal sealed class ReminderNoticeForm : Form
         Controls.Add(layout);
 
         closeTimer.Tick += (_, _) => Finish("dismiss");
-        soundTimer.Tick += (_, _) => { soundTimer.Stop(); player?.Stop(); };
-        Shown += (_, _) => { PlaySound(); closeTimer.Start(); };
+        Shown += (_, _) => { audio.Play(alarm.Sound, customSound); closeTimer.Start(); };
         FormClosing += (_, _) => { if (!handled) { handled = true; completed("dismiss"); } };
         FormClosed += (_, _) =>
         {
-            closeTimer.Stop(); closeTimer.Dispose(); soundTimer.Stop(); soundTimer.Dispose();
-            player?.Stop(); player?.Dispose(); soundStream?.Dispose();
+            closeTimer.Stop(); closeTimer.Dispose(); audio.Dispose();
         };
     }
 
@@ -107,51 +101,6 @@ internal sealed class ReminderNoticeForm : Form
         if (minutes >= 1440) return $"Event in {minutes / 1440} day{(minutes / 1440 == 1 ? "" : "s")}";
         if (minutes >= 60) return $"Event in {minutes / 60} hour{(minutes / 60 == 1 ? "" : "s")}";
         return $"Event in {minutes} minute{(minutes == 1 ? "" : "s")}";
-    }
-
-    private void PlaySound()
-    {
-        if (alarm.Sound == "silent" || alarm.NotificationDuration <= 0) return;
-        byte[]? selected = customSound ?? EmbeddedSound($"cue_{alarm.Sound}.wav");
-        if (selected is not null && TryPlay(selected)) return;
-        // An unavailable uploaded sound should not make a non-silent reminder mute.
-        byte[]? fallback = EmbeddedSound("cue_cue.wav");
-        if (fallback is not null) TryPlay(fallback);
-    }
-
-    private static byte[]? EmbeddedSound(string name)
-    {
-        var assembly = Assembly.GetExecutingAssembly();
-        string? resource = assembly.GetManifestResourceNames().FirstOrDefault(item => item.EndsWith(name, StringComparison.OrdinalIgnoreCase));
-        if (resource is null) return null;
-        using Stream? stream = assembly.GetManifestResourceStream(resource);
-        if (stream is null) return null;
-        using var buffer = new MemoryStream();
-        stream.CopyTo(buffer);
-        return buffer.ToArray();
-    }
-
-    private bool TryPlay(byte[] source)
-    {
-        byte[]? clip = ReminderAudio.Fit(source, Math.Clamp(alarm.NotificationDuration, 1, 10));
-        if (clip is null) return false;
-        try
-        {
-            soundStream = new MemoryStream(clip, false);
-            player = new SoundPlayer(soundStream);
-            player.Load();
-            player.Play();
-            soundTimer.Interval = Math.Clamp(alarm.NotificationDuration, 1, 10) * 1000;
-            soundTimer.Start();
-            return true;
-        }
-        catch (Exception error)
-        {
-            System.Diagnostics.Trace.WriteLine($"Cue reminder audio unavailable: {error.GetType().Name}");
-            player?.Dispose(); player = null;
-            soundStream?.Dispose(); soundStream = null;
-            return false;
-        }
     }
 
     private void Finish(string action)

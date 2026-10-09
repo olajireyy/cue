@@ -1,9 +1,22 @@
 using System.Buffers.Binary;
+using System.Reflection;
 
 namespace Cue.Companion;
 
 internal static class ReminderAudio
 {
+    public static byte[]? Embedded(string name)
+    {
+        var assembly = Assembly.GetExecutingAssembly();
+        string? resource = assembly.GetManifestResourceNames().FirstOrDefault(item => item.EndsWith(name, StringComparison.OrdinalIgnoreCase));
+        if (resource is null) return null;
+        using Stream? stream = assembly.GetManifestResourceStream(resource);
+        if (stream is null) return null;
+        using var buffer = new MemoryStream();
+        stream.CopyTo(buffer);
+        return buffer.ToArray();
+    }
+
     // Bundled and uploaded sounds are canonical PCM WAV. Build one finite clip
     // so a short source tone still plays for the selected reminder length.
     public static byte[]? Fit(byte[] source, int seconds)
