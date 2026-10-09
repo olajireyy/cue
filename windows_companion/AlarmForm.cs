@@ -6,6 +6,8 @@ namespace Cue.Companion;
 
 internal sealed class AlarmForm : Form
 {
+    public long AlarmId => alarm.Id;
+    public long ScheduledAt => alarm.At;
     private readonly AlarmEntry alarm;
     private readonly Action<AlarmEntry, string> completed;
     private readonly byte[]? customSound;

@@ -19,6 +19,8 @@ The reports directory contains the four individual Word reports and [the 9 Octob
 
 The public release filenames use `Cue-Android-<short-source-commit>-v<versionCode>.apk` and `CueSetup-<short-source-commit>-v<major.minor.patch>.exe`. The current pair uses `9cdf060`, `v17` and `v0.2.1`; the `v` is a version marker, not proof of installed acceptance. The step-by-step naming and verification rule is in README_HANDOVER.md and the maintenance guide.
 
+Windows 0.2.2 is a source candidate for a cross-device alarm fix; the verified public installer and download metadata remain at 0.2.1. The owner's offline test and pending retest steps are recorded in the evidence notes. Do not treat the source build as an installed update.
+
 The full earlier development-history manual is preserved at ../history/2026-10-06/private-docs/deliverables/Cue_Private_Development_and_Maintenance_Manual.docx. It contains historical reasoning, examples and defence material; the current manual supplies operational corrections and points back to that history. Other dated copies in `../history/` are rollback snapshots. Open them only when tracing an earlier claim or recovering a previous version; they are not additional current deliverables.
 
 The linked Word reports and guides, this index, the blank evidence template and the two evidence notes are backed up in the private Cue GitHub repository. The current dated report ZIP, editable Markdown guide sources, completed evidence, screenshots, QA and dated history remain local; only the loose allowlisted Word files and indexes are backed up in private GitHub. See ../README.md for archive locations and maintenance rules.

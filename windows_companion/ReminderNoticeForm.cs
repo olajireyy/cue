@@ -6,6 +6,8 @@ namespace Cue.Companion;
 // A due reminder is a compact desktop notice. It does not launch the main Cue window.
 internal sealed class ReminderNoticeForm : Form
 {
+    public long AlarmId => alarm.Id;
+    public long ScheduledAt => alarm.At;
     private readonly AlarmEntry alarm;
     private readonly Action<string> completed;
     private readonly byte[]? customSound;

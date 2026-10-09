@@ -63,6 +63,15 @@ class NativeAlarmActionTests(TestCase):
         self.alarm.save()
         self.assertFalse(self.action().json()['applied'])
 
+    def test_offline_dismissal_wins_even_when_other_device_snooze_syncs_first(self):
+        target = self.expected + 300_000
+        self.assertTrue(self.action('snooze', target_at=target).json()['applied'])
+        self.assertTrue(self.action('dismiss', target_at=self.expected).json()['applied'])
+        self.alarm.refresh_from_db()
+        self.assertTrue(self.alarm.triggered)
+        self.assertFalse(self.action('snooze', target_at=target).json()['applied'])
+        self.assertEqual(self.client.get('/api/native/alarm-state/').json()['alarms'], [])
+
     def test_invalid_values_and_get_rejected(self):
         for changes in ({'expected_at': True}, {'target_at': 'bad'}, {'target_at': self.expected},
                         {'action': 'delete'}, {'target_at': 999999999999999}):

@@ -168,7 +168,16 @@ internal sealed class CompanionContext : ApplicationContext
             }
             state.CachedSounds = state.CachedSounds.Where(item => state.Alarms.Any(alarm => alarm.Sound == item.Key))
                 .ToDictionary(item => item.Key, item => item.Value);
-            state.FiredRevisions.IntersectWith(state.Alarms.Select(Revision));
+            var currentRevisions = state.Alarms.Select(Revision).ToHashSet();
+            // Another device may have dismissed or rescheduled an alarm while this PC
+            // was offline. A refreshed schedule must also stop an already ringing form.
+            foreach (var ringing in windows.ToArray())
+                if (ringing.AlarmId > 0 && !currentRevisions.Contains($"{ringing.AlarmId}:{ringing.ScheduledAt}"))
+                    ringing.StopWithoutAction();
+            foreach (var reminder in reminderWindows.ToArray())
+                if (reminder.AlarmId > 0 && !currentRevisions.Contains($"{reminder.AlarmId}:{reminder.ScheduledAt}"))
+                    reminder.StopWithoutAction();
+            state.FiredRevisions.IntersectWith(currentRevisions);
             int newlyDetected = 0;
             if (state.NotificationBaselineReady || state.SeenNotifications.Count > 0)
             {

@@ -89,6 +89,7 @@ function startContinuousAlarmSound(sound: AlarmOptions['alarm_sound'] = 'morning
 }
 
 export function useAlarms(pollInterval = 10000) {
+  const desktopCompanion = /CueDesktop\//.test(navigator.userAgent);
   const [alarms, setAlarms] = useState<Alarm[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeDueAlarm, setActiveDueAlarm] = useState<DueAlarm | null>(null);
@@ -149,6 +150,9 @@ export function useAlarms(pollInterval = 10000) {
   }, []);
 
   const checkDue = useCallback(async () => {
+    // The Windows companion owns due alarms and their offline action queue.
+    // Polling here would create a second, hidden WebView alarm and sound.
+    if (desktopCompanion) return;
     try {
       if (navigator.onLine === false) return;
       const data = await api.getDueAlarms();
@@ -193,7 +197,7 @@ export function useAlarms(pollInterval = 10000) {
     } catch (err) {
       // Ignore polling errors
     }
-  }, [showSystemNotification, showToast]);
+  }, [desktopCompanion, showSystemNotification, showToast]);
 
   const previewAlarm = useCallback(async (soundEnabled = true, showDesktopNotification = true, previewOptions?: AlarmOptions, kind: 'alarm' | 'heads_up' = 'alarm') => {
     const eventTime = new Date(Date.now() + (kind === 'heads_up' ? 15 : 0) * 60_000);
@@ -235,9 +239,9 @@ export function useAlarms(pollInterval = 10000) {
   useEffect(() => {
     isMounted.current = true;
     fetchAlarms();
-    checkDue();
+    if (!desktopCompanion) checkDue();
 
-    const interval = setInterval(checkDue, pollInterval);
+    const interval = desktopCompanion ? undefined : setInterval(checkDue, pollInterval);
     const checkOnReturn = () => { if (!document.hidden) void checkDue(); };
     window.addEventListener('focus', checkOnReturn);
     window.addEventListener('cue:alarm-preferences-changed', checkOnReturn);
@@ -246,13 +250,13 @@ export function useAlarms(pollInterval = 10000) {
     document.addEventListener('visibilitychange', checkOnReturn);
     return () => {
       isMounted.current = false;
-      clearInterval(interval);
+      if (interval !== undefined) clearInterval(interval);
       window.removeEventListener('focus', checkOnReturn);
       window.removeEventListener('cue:alarm-preferences-changed', checkOnReturn);
       window.removeEventListener('cue:device-alarms-synced', nativeSynced);
       document.removeEventListener('visibilitychange', checkOnReturn);
     };
-  }, [fetchAlarms, checkDue, pollInterval]);
+  }, [desktopCompanion, fetchAlarms, checkDue, pollInterval]);
 
   useEffect(() => {
     if (!activeDueAlarm || !alarmOptions.sound_enabled) return stopContinuousAlarmSound;

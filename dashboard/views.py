@@ -1474,9 +1474,16 @@ def native_alarm_action_api(request):
     if alarm.kind != 'alarm' and action in ('snooze', 'auto_snooze'):
         return JsonResponse({'success': True, 'applied': False})
     current = int(alarm.remind_at.timestamp() * 1000)
+    if alarm.triggered and action in ('snooze', 'auto_snooze'):
+        return JsonResponse({'success': True, 'applied': False})
     if action in ('snooze', 'auto_snooze') and current == target:
         return JsonResponse({'success': True, 'applied': True})
-    if current != expected:
+    # A dismissal of this same alarm still wins when another device's snooze
+    # reached the server first. An unrelated schedule edit has no snoozed_at
+    # marker and keeps the ordinary revision check below.
+    dismiss_after_snooze = (action == 'dismiss' and alarm.snoozed_at is not None
+                            and expected < current and not alarm.triggered)
+    if current != expected and not dismiss_after_snooze:
         return JsonResponse({'success': True, 'applied': False})
     if action == 'cancel_alarm':
         alarm.meeting.alarms.filter(triggered=False).update(triggered=True, acknowledged_at=timezone.now())
