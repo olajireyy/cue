@@ -1,6 +1,6 @@
 # Evidence needed for the course reports
 
-Updated 8 October 2026 for the current report package and defense guide. The reports retain historical results and identify checks still pending. This checklist is a collection plan, not evidence that the checks have passed. If a test cannot be performed, retain the limitation rather than inventing a result. Confirm any compulsory submission format with the assessor.
+Updated 9 October 2026 for the current report package and defense guide. The reports retain historical results and identify checks still pending. This checklist is a collection plan, not evidence that the checks have passed. If a test cannot be performed, retain the limitation rather than inventing a result. Confirm any compulsory submission format with the assessor.
 
 ## CSC392 Software project
 
@@ -45,7 +45,7 @@ After rebuilding Android with migration 0033, record a three-second and a ten-se
 
 ## CSC394 Database project
 
-- Capture migration status through 0032 and a sanitized schema listing showing whatsapp_socket_records, dashboard_googlelinkattempt, dashboard_customsound, alarm kind and repeat-notice fields, plus their ownership and uniqueness rules. A schema-only view is sufficient; do not expose credential rows.
+- Capture migration status through 0033 and a sanitized schema listing showing whatsapp_socket_records, dashboard_googlelinkattempt, dashboard_customsound, alarm kind and repeat-notice fields, plus their ownership and uniqueness rules. A schema-only view is sufficient; do not expose credential rows.
 - Save test logs for baseline-plus-delta restoration, key deletion, retry handling and user/session isolation. Record database engine/version. SQLite success does not establish PostgreSQL locking behavior.
 - For production recovery claims, restore a backup into an isolated database with the appropriate separately protected encryption key. Record backup time, restore steps, elapsed time, integrity checks and recovery point. Do not experiment with rollback on the live database.
 - Keep the Appendix C synthetic SQL commands and real execution output together. Label the engine, version and execution date. It remains a teaching exercise, not a production migration test.
@@ -69,11 +69,13 @@ Use a simple register: evidence ID, report section, claim/test, date, app commit
 
 ## Package changes
 
-CSC392 and CSC394 gained a dated 8 October implementation note; all four reports had bibliography sections and screenshot source labels removed at the owner's request. Previous report files and the 7 October ZIP are in dated history. September test totals and the March–August SIWES placement remain historical. No new live-test success or training activity has been invented.
+CSC392 and CSC394 gained a dated 9 October implementation note for verified download distribution and migration 0033; all four reports earlier had bibliography sections and screenshot source labels removed at the owner's request. Earlier report files and ZIPs are in dated history. September test totals and the March–August SIWES placement remain historical. No new live-test success or training activity has been invented.
 
 ## Current download and update acceptance
 
 - Open the public `/download` page without signing in on desktop, Android and iPhone; record the displayed choice and whether each direct link downloads the intended verified binary without routing its bytes through Render.
 - Confirm the install banner appears in an ordinary browser but stays hidden in installed Android, Windows and standalone PWA views.
-- The public links now serve Android code 15 and Windows version 0.2.0 with verified hashes. On 9 October, the owner reported installing the new APK over an existing Android app without uninstalling. Record the phone model, Android version, installed version before/after, update notice and a due alarm after the update before treating device acceptance as complete. Test the Windows installer upgrade separately; close the tray app first.
-- For the opt-in required-update feature, leave both minimum-version settings off until a newly built client contains the gate. Then test an installed version below the minimum, one equal to it, a dismissed advisory notice that becomes required, download opening in the device browser, offline access to saved alarms, native alarm presentation above the gate and a successful in-place update that removes the gate. The public Android code-15 APK cannot show this new screen; do not claim it was tested there.
+- The public links now serve Android code 17 and Windows version 0.2.1 with verified hashes. The earlier owner-reported in-place APK install concerned build 15, not build 17. Record phone and PC model, OS version, installed version before/after, optional update notice and a due alarm after each update before treating acceptance as complete. On Windows quit Cue from the tray before installing. Keep a copy of any queued offline action and verify its reconciliation after reconnect.
+- For the opt-in required-update feature, leave both minimum-version settings off until a controlled device test demonstrates an in-place update from a client that contains the gate. Test a version below and equal to the minimum, a dismissed advisory notice becoming required, download opening in the device browser, offline access to saved alarms, native alarm presentation above the gate and an update that removes it. Android code 15 cannot show the required screen; build 17 contains it but has not been tested on a device. The server does not reject old clients by version.
+
+For release evidence, keep the exact public filenames, full source commit, workflow run IDs, Android version code or Windows app version, signing identity, byte count, SHA-256, GitLab commit-pinned URL and anonymous-download comparison. The `v` in the filename means version, not a verified device outcome. Save redacted screenshots of the installed version in Settings, the advisory notice, the download action, the installed version after upgrade and a due alarm. Put those images in `current/evidence/screenshots/` with evidence IDs in the register, then replace CSC392 Figures 4.7 and 4.8 only when they depict real device behavior. The download page itself can be captured separately; it is not an alarm-delivery screenshot.

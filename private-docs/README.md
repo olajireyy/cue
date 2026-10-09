@@ -8,7 +8,7 @@ Open `private-docs/current/` from the repository root.
 
 | Local location | Contents and status |
 | --- | --- |
-| `current/reports/` | Four corrected course reports and a ZIP rebuilt from those current reports; earlier versions are in dated history |
+| `current/reports/` | Four corrected course reports and a dated ZIP rebuilt from the current reports and blank evidence files; earlier versions are in dated history |
 | `current/documentation/` | Current private maintenance manual, notification setup guide and project defense guide, with editable Markdown sources |
 | `current/evidence/` | Evidence checklist, blank register, and dated update notes; pending evidence is not a passed test |
 | `current/FILE_REGISTER.json` | Local file hashes and sizes for checking the current package |
@@ -23,7 +23,7 @@ The current report names are:
 - `CSC396_Office_Practical_Report_With_Screenshots.docx`
 - `CSC398_SIWES_Report_With_Screenshots.docx`
 
-The 8 October ZIP is an older local package and is not the current GitHub backup. Use the loose current Word reports and guides. The current CSC392 and CSC394 reports contain dated implementation updates; historical September measurements, Office practical work and SIWES placement activities are preserved. Check the evidence checklist before submission.
+The 9 October ZIP is the current local package and is not part of the GitHub backup. Use the loose current Word reports and guides for future edits. The current CSC392 and CSC394 reports contain dated implementation updates; historical September measurements, Office practical work and SIWES placement activities are preserved. Check the evidence checklist before submission.
 
 Older files labelled final, corrected or updated inside `history/` are historical versions, not the current submission set. They are kept for rollback and for tracing how report claims changed; they are not needed to run Cue or to submit the current report set. Start at `current/README.md` and ignore `history/` unless you need an earlier version. Historical scripts may contain old absolute paths; inspect and adapt them before use. Do not run them against `current/` without a backup.
 
