@@ -12,10 +12,10 @@ Use JDK 21, Android SDK platform 36 and the repository's Gradle wrapper. From th
 $env:VITE_CUE_API_ORIGIN = 'https://cue-nb8t.onrender.com'
 npm --prefix frontend ci
 npm --prefix frontend run native:sync
-.\frontend\android\gradlew.bat -p frontend/android assembleDebug assembleDebugAndroidTest
+.\frontend\android\gradlew.bat -p frontend/android assembleDebug :app:compileDebugAndroidTestJavaWithJavac
 ```
 
-The application APK is `app/build/outputs/apk/debug/app-debug.apk` beneath this directory. The existing manual GitHub Android workflow can also build it. Supply Firebase configuration for the remote fallback; synchronized local alarms do not need FCM at their due time. Deploy the backend action endpoint before testing reconnect synchronization.
+The application APK is `app/build/outputs/apk/debug/app-debug.apk` beneath this directory. The manual GitHub Android workflow also builds it and compiles the instrumentation-test source. On 9 October, packaging the test APK separately hit duplicate Kotlin runtime classes in the existing plugin dependency graph; compilation of the app and test source succeeded. Do not report instrumentation tests as run from this workflow. Supply Firebase configuration for the remote fallback; synchronized local alarms do not need FCM at their due time. Deploy the backend action endpoint before testing reconnect synchronization.
 
 Run `connectedDebugAndroidTest` only against a dedicated emulator/test installation. `CueAlarmStoreTest` clears its native schedule and outbox before and after each test. It checks stale/repeated broadcasts, durable snooze, action replay protection, and account isolation. It does not measure physical lock-screen presentation or vendor battery restrictions.
 
