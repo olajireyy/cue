@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { Lock, User, Eye, EyeOff, Loader2, AlertCircle, ArrowRight } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { CueLogo } from '../components/CueLogo';
+import { CueAbout } from '../components/CueAbout';
 
 export const LoginPage: React.FC = () => {
   const [username, setUsername] = useState('');
@@ -180,6 +181,7 @@ export const LoginPage: React.FC = () => {
           )}
         </div>
       </motion.div>
+      <div className="relative z-10 mx-auto mt-5 max-w-md px-6 text-center"><CueAbout appearance="dark" /></div>
     </div>
   );
 };

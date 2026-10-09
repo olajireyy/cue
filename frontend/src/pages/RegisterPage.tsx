@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { Lock, User, Mail, Eye, EyeOff, Loader2, AlertCircle, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { CueLogo } from '../components/CueLogo';
+import { CueAbout } from '../components/CueAbout';
 
 export const RegisterPage: React.FC = () => {
   const [fullName, setFullName] = useState('');
@@ -237,6 +238,7 @@ export const RegisterPage: React.FC = () => {
           </div>
         </div>
       </motion.div>
+      <div className="relative z-10 mx-auto mt-5 max-w-md px-6 text-center"><CueAbout appearance="dark" /></div>
     </div>
   );
 };

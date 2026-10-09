@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { CueLogo } from '../components/CueLogo';
 import { InstallChoices } from '../components/InstallChoices';
+import { CueAbout } from '../components/CueAbout';
 
 export function DownloadPage() {
   return <main className="min-h-[100dvh] bg-[#f5f8f7] px-5 py-10 text-slate-900 sm:px-8 sm:py-16">
@@ -16,6 +17,7 @@ export function DownloadPage() {
         <div className="mt-8"><InstallChoices showAll /></div>
       </section>
       <p className="mt-5 text-center text-xs leading-5 text-slate-600">Android and Windows installers are hosted separately from Cue. The iPhone web app uses iOS notifications and cannot show a native offline alarm screen.</p>
+      <div className="mt-8 text-center"><CueAbout /></div>
     </div>
   </main>;
 }

@@ -30,6 +30,7 @@ import { usePushNotifications } from '../hooks/usePushNotifications';
 import { InstallChoices } from '../components/InstallChoices';
 import { usePwaInstall } from '../hooks/usePwaInstall';
 import { PageHeader } from '../components/PageHeader';
+import { CueAbout } from '../components/CueAbout';
 import { isAndroidNativeApp, isNativeApp, nativeAlarmStatus, enableNativeAlarms, requestExactNativeAlarms, requestFullScreenNativeAlarms } from '../services/nativeAlarms';
 
 interface SettingsPageProps {
@@ -538,6 +539,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
           <span>{resetting ? 'Resetting...' : 'Clear All History, Meetings & Alarms'}</span>
         </button>
       </section>
+      <CueAbout card />
     </div>
   );
 };
