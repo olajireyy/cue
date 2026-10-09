@@ -21,6 +21,8 @@ The public release filenames use `Cue-Android-<short-source-commit>-v<versionCod
 
 Windows 0.2.2 was built from `dcfdd47` and installed on the owner's PC for a cross-device alarm retest; its installer is in ignored local QA. The public GitLab installer and download metadata remain at 0.2.1. The owner's earlier offline observation and pending retest steps are recorded in the evidence notes. Local installation is not evidence that the two-device alarm behavior passes.
 
+Windows 0.2.3 is a source change for scheduled-reminder duration and native alarm previews. It has not yet been packaged or installed, and the public download remains at 0.2.1. The sound test and pending evidence are described in the maintenance guide and evidence checklist.
+
 The full earlier development-history manual is preserved at ../history/2026-10-06/private-docs/deliverables/Cue_Private_Development_and_Maintenance_Manual.docx. It contains historical reasoning, examples and defence material; the current manual supplies operational corrections and points back to that history. Other dated copies in `../history/` are rollback snapshots. Open them only when tracing an earlier claim or recovering a previous version; they are not additional current deliverables.
 
 The linked Word reports and guides, this index, the blank evidence template and the two evidence notes are backed up in the private Cue GitHub repository. The current dated report ZIP, editable Markdown guide sources, completed evidence, screenshots, QA and dated history remain local; only the loose allowlisted Word files and indexes are backed up in private GitHub. See ../README.md for archive locations and maintenance rules.

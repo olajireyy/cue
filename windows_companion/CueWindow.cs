@@ -19,7 +19,7 @@ internal sealed class CueWindow : Form
 
     public event Func<string, string, Task<bool>>? SessionChanged;
     public event Action? SyncRequested;
-    public event Action<string>? PreviewRequested;
+    public event Action<string, AlarmPlaybackPreferences>? PreviewRequested;
 
     public CueWindow(CompanionState savedState)
     {
@@ -77,7 +77,7 @@ internal sealed class CueWindow : Form
             var environment = await CoreWebView2Environment.CreateAsync(null, folder);
             await browser.EnsureCoreWebView2Async(environment);
             var core = browser.CoreWebView2 ?? throw new InvalidOperationException("The Windows web view did not initialize.");
-            core.Settings.UserAgent += $" CueDesktop/{typeof(CueWindow).Assembly.GetName().Version?.ToString(3) ?? "0.2.1"}";
+            core.Settings.UserAgent += $" CueDesktop/{typeof(CueWindow).Assembly.GetName().Version?.ToString(3) ?? "0.2.3"}";
             core.WebMessageReceived += (_, args) =>
             {
                 if (!Uri.TryCreate(args.Source, UriKind.Absolute, out var source) ||
@@ -90,7 +90,12 @@ internal sealed class CueWindow : Form
                     else if (type.GetString() == "cue:preview" &&
                         message.RootElement.TryGetProperty("kind", out var kind) &&
                         kind.GetString() is "alarm" or "heads_up")
-                        PreviewRequested?.Invoke(kind.GetString()!);
+                    {
+                        var options = message.RootElement.TryGetProperty("options", out var value)
+                            ? System.Text.Json.JsonSerializer.Deserialize<AlarmPlaybackPreferences>(value.GetRawText())
+                            : null;
+                        PreviewRequested?.Invoke(kind.GetString()!, (options ?? new()).Safe());
+                    }
                 }
                 catch (System.Text.Json.JsonException) { /* Ignore unrelated web messages. */ }
             };

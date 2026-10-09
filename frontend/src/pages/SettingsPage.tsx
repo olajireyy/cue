@@ -130,7 +130,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
     if (push.desktopApp) {
       const desktop = window as Window & { chrome?: { webview?: { postMessage: (message: unknown) => void } } };
       if (desktop.chrome?.webview) {
-        desktop.chrome.webview.postMessage({ type: 'cue:preview', kind });
+        desktop.chrome.webview.postMessage({ type: 'cue:preview', kind, options: {
+          sound_enabled: prefs.sound_enabled,
+          alarm_sound: prefs.alarm_sound,
+          notification_sound: prefs.notification_sound,
+          alarm_duration_seconds: prefs.alarm_duration_seconds ?? 60,
+          notification_duration_seconds: prefs.notification_duration_seconds ?? 3,
+          repeat_chime: prefs.repeat_chime ?? true,
+          immersive_alarm: prefs.immersive_alarm ?? true,
+        } });
         return;
       }
     }

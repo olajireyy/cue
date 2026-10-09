@@ -32,7 +32,7 @@ internal sealed class CompanionContext : ApplicationContext
         window = new CueWindow(state);
         window.SessionChanged += OnBrowserSessionChangedAsync;
         window.SyncRequested += () => { nextSync = DateTime.MinValue; _ = SyncAsync(); };
-        window.PreviewRequested += kind => { if (kind == "heads_up") ShowTestAdvance(); else ShowTestAlarm(); };
+        window.PreviewRequested += (kind, options) => { if (kind == "heads_up") ShowTestAdvance(options); else ShowTestAlarm(options); };
         startupItem = new ToolStripMenuItem("Start when I sign in to Windows") { CheckOnClick = true, Checked = IsStartupEnabled() };
         startupItem.CheckedChanged += (_, _) => { if (!revertingStartup) SetStartup(startupItem.Checked); };
         var menu = new ContextMenuStrip();
@@ -99,6 +99,7 @@ internal sealed class CompanionContext : ApplicationContext
         state.FiredRevisions.Clear(); state.SeenNotifications.Clear();
         state.NotificationBaselineReady = false;
         state.CachedSounds.Clear();
+        state.PlaybackPreferences = new();
         nextActionRetry = DateTime.MinValue;
         actionFailureCount = 0;
         actionWarningShown = false;
@@ -143,6 +144,7 @@ internal sealed class CompanionContext : ApplicationContext
             AlarmSnapshot snapshot = await api.GetAlarmsAsync();
             if (snapshot.Owner != state.Owner) throw new InvalidOperationException("The server account differs from the saved Cue account. Sign out before switching users.");
             state.Alarms = snapshot.Alarms;
+            state.PlaybackPreferences = (snapshot.Preferences ?? new()).Safe();
             // A delayed action must not restore an alarm that this PC already dismissed or snoozed.
             foreach (var pending in state.PendingActions)
             {
@@ -160,13 +162,16 @@ internal sealed class CompanionContext : ApplicationContext
                 }
                 else state.Alarms.Remove(alarm);
             }
-            foreach (string sound in state.Alarms.Select(alarm => alarm.Sound).Where(sound => sound.StartsWith("custom_", StringComparison.Ordinal)).Distinct())
+            var neededSounds = state.Alarms.Select(alarm => alarm.Sound)
+                .Concat([state.PlaybackPreferences.AlarmSound, state.PlaybackPreferences.NotificationSound])
+                .Where(sound => sound.StartsWith("custom_", StringComparison.Ordinal)).Distinct().ToHashSet();
+            foreach (string sound in neededSounds)
             {
                 if (!state.CachedSounds.ContainsKey(sound))
                     try { state.CachedSounds[sound] = await api.GetSoundAsync(sound); }
                     catch { /* Fall back to the bundled sound until the next sync. */ }
             }
-            state.CachedSounds = state.CachedSounds.Where(item => state.Alarms.Any(alarm => alarm.Sound == item.Key))
+            state.CachedSounds = state.CachedSounds.Where(item => neededSounds.Contains(item.Key))
                 .ToDictionary(item => item.Key, item => item.Value);
             var currentRevisions = state.Alarms.Select(Revision).ToHashSet();
             // Another device may have dismissed or rescheduled an alarm while this PC
@@ -248,26 +253,33 @@ internal sealed class CompanionContext : ApplicationContext
         current.Show();
     }
 
-    private void ShowTestAlarm()
+    private void ShowTestAlarm(AlarmPlaybackPreferences? selected = null)
     {
+        var options = (selected ?? state.PlaybackPreferences ?? new()).Safe();
         var sample = new AlarmEntry { Title = "Project review with the team", SourceCaption = "From Ada in Project Team", Location = "Main hall",
             Details = "Hi team, our project review is starting now in the main hall. Please bring the updated presentation and the latest report.",
-            At = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), EventAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), Duration = 15, MaxRetries = 0, Repeat = false, Immersive = true };
-        var test = new AlarmForm(sample, (_, _) => { });
+            At = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), EventAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            Duration = options.AlarmDuration, MaxRetries = 0, Repeat = options.Repeat, Immersive = options.Immersive,
+            Sound = options.SoundEnabled ? options.AlarmSound : "silent" };
+        state.CachedSounds.TryGetValue(sample.Sound, out byte[]? clip);
+        var test = new AlarmForm(sample, (_, _) => { }, clip);
         windows.Add(test);
         test.FormClosed += (_, _) => windows.Remove(test);
         test.Show();
         WindowsAttention.Show(test);
     }
 
-    private void ShowTestAdvance()
+    private void ShowTestAdvance(AlarmPlaybackPreferences? selected = null)
     {
+        var options = (selected ?? state.PlaybackPreferences ?? new()).Safe();
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var sample = new AlarmEntry { Title = "Project review with the team", SourceCaption = "From Ada in Project Team", Location = "Main hall",
             Details = "Hi team, our project review starts in 15 minutes in the main hall. Please bring the updated presentation and the latest report.",
             Kind = "heads_up", At = now, EventAt = now + (long)TimeSpan.FromMinutes(15).TotalMilliseconds,
-            Duration = 15, MaxRetries = 0, Repeat = false, Immersive = true };
-        var test = new AlarmForm(sample, (_, _) => { });
+            Duration = options.AlarmDuration, MaxRetries = 0, Repeat = options.Repeat, Immersive = options.Immersive,
+            Sound = options.SoundEnabled ? options.AlarmSound : "silent" };
+        state.CachedSounds.TryGetValue(sample.Sound, out byte[]? clip);
+        var test = new AlarmForm(sample, (_, _) => { }, clip);
         windows.Add(test);
         test.FormClosed += (_, _) => windows.Remove(test);
         test.Show();
@@ -276,11 +288,12 @@ internal sealed class CompanionContext : ApplicationContext
 
     private void ShowTestReminder()
     {
+        var options = (state.PlaybackPreferences ?? new()).Safe();
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var sample = new AlarmEntry { Title = "Cue test reminder", Location = "Test location",
             Details = "This is the saved message preview for the reminder. Details should expand this notice without opening the main Cue window.",
             At = now, EventAt = now + (long)TimeSpan.FromHours(2).TotalMilliseconds,
-            Sound = "cue", NotificationDuration = 3 };
+            Sound = options.SoundEnabled ? options.NotificationSound : "silent", NotificationDuration = options.NotificationDuration };
         ShowReminder(sample, false);
     }
 

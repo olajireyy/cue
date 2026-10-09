@@ -123,7 +123,9 @@ internal sealed class ReminderNoticeForm : Form
         try
         {
             player = new SoundPlayer(soundStream);
-            player.Play();
+            // Short notification clips must repeat until the selected length.
+            // Play() stops at the WAV's natural end, which can be two seconds.
+            player.PlayLooping();
             soundTimer.Interval = Math.Clamp(alarm.NotificationDuration, 1, 10) * 1000;
             soundTimer.Start();
         }

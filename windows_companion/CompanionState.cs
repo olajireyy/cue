@@ -27,9 +27,37 @@ internal sealed class AlarmEntry
 internal sealed class AlarmSnapshot
 {
     [JsonPropertyName("owner")] public long Owner { get; set; }
+    [JsonPropertyName("preferences")] public AlarmPlaybackPreferences Preferences { get; set; } = new();
     [JsonPropertyName("alarms")] public List<AlarmEntry> Alarms { get; set; } = [];
     [JsonPropertyName("active_notifications")] public List<long> ActiveNotifications { get; set; } = [];
     [JsonPropertyName("notification_previews")] public List<NotificationPreview> NotificationPreviews { get; set; } = [];
+}
+
+internal sealed class AlarmPlaybackPreferences
+{
+    [JsonPropertyName("sound_enabled")] public bool SoundEnabled { get; set; } = true;
+    [JsonPropertyName("alarm_sound")] public string AlarmSound { get; set; } = "morning";
+    [JsonPropertyName("notification_sound")] public string NotificationSound { get; set; } = "cue";
+    [JsonPropertyName("alarm_duration_seconds")] public int AlarmDuration { get; set; } = 60;
+    [JsonPropertyName("notification_duration_seconds")] public int NotificationDuration { get; set; } = 3;
+    [JsonPropertyName("repeat_chime")] public bool Repeat { get; set; } = true;
+    [JsonPropertyName("immersive_alarm")] public bool Immersive { get; set; } = true;
+
+    public AlarmPlaybackPreferences Safe() => new()
+    {
+        SoundEnabled = SoundEnabled,
+        AlarmSound = SafeSound(AlarmSound, "morning"),
+        NotificationSound = SafeSound(NotificationSound, "cue"),
+        AlarmDuration = Math.Clamp(AlarmDuration, 5, 120),
+        NotificationDuration = Math.Clamp(NotificationDuration, 0, 10),
+        Repeat = Repeat,
+        Immersive = Immersive,
+    };
+
+    private static string SafeSound(string? value, string fallback) =>
+        value is "morning" or "crystal" or "cue" or "soft" or "urgent" or "radar" or "siren" or "pulse"
+        || (value?.StartsWith("custom_", StringComparison.Ordinal) == true && Guid.TryParse(value[7..], out _))
+            ? value! : fallback;
 }
 
 internal sealed class NotificationPreview
@@ -60,6 +88,7 @@ internal sealed class CompanionState
     public HashSet<long> SeenNotifications { get; set; } = [];
     public bool NotificationBaselineReady { get; set; }
     public Dictionary<string, byte[]> CachedSounds { get; set; } = [];
+    public AlarmPlaybackPreferences PlaybackPreferences { get; set; } = new();
     public bool StartAtLogin { get; set; }
     public bool BrowserProfileInitialized { get; set; }
 }
