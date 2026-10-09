@@ -72,7 +72,7 @@ public class CueMessagingService extends FirebaseMessagingService {
         String sound = data.getOrDefault("sound", "cue");
         int soundSeconds;try{soundSeconds=Integer.parseInt(data.getOrDefault("notification_duration","3"));}catch(NumberFormatException e){soundSeconds=3;}
         boolean vibrate=!"false".equals(data.get("vibrate"));
-        String channelId = "cue-" + (alarm ? "alarm-" : "updates-") + sound + "-"+soundSeconds+"-"+vibrate+"-v5";
+        String channelId = "cue-" + (alarm ? "alarm-" : "updates-") + sound + "-"+soundSeconds+"-"+vibrate+"-v6";
         NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         createChannel(manager, channelId, sound, alarm, soundSeconds, vibrate);
 

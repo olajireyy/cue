@@ -33,7 +33,7 @@ function stopContinuousAlarmSound() {
 export function playChimeSound(sound: AlarmOptions['alarm_sound'] = 'morning', seconds=3) {
   if(seconds<=0) return;
   const audio=soundAudio(sound || 'morning');
-  audio.loop=seconds>3;
+  audio.loop=true;
   void audio.play().then(()=>window.setTimeout(()=>audio.pause(),seconds*1000)).catch(() => fallbackChimeSound(sound,seconds));
   return ()=>audio.pause();
 }
@@ -65,8 +65,13 @@ function fallbackChimeSound(sound: AlarmOptions['alarm_sound'] = 'morning', seco
       : sound === 'urgent'
         ? [[784, 0, 0.3, 0.27], [784, 0.4, 0.3, 0.27], [1046.5, 0.8, 0.45, 0.26]]
         : [[587.33, 0, 0.35, 0.25], [880, 0.22, 0.35, 0.25], [1174.66, 0.44, 0.55, 0.25]];
-    notes.forEach(([freq, offset, duration, volume]) => playTone(freq, now + offset, duration, volume));
-    window.setTimeout(() => { void ctx.close(); }, Math.min(1800,seconds*1000));
+    for (let offset=0; offset<seconds; offset+=1.5) {
+      notes.forEach(([freq, noteOffset, duration, volume]) => {
+        const remaining=seconds-offset-noteOffset;
+        if (remaining>0) playTone(freq, now+offset+noteOffset, Math.min(duration,remaining), volume);
+      });
+    }
+    window.setTimeout(() => { void ctx.close(); }, seconds*1000+100);
   } catch (e) {
     console.error('Audio chime failed:', e);
   }

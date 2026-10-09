@@ -112,24 +112,46 @@ internal sealed class ReminderNoticeForm : Form
     private void PlaySound()
     {
         if (alarm.Sound == "silent" || alarm.NotificationDuration <= 0) return;
+        byte[]? selected = customSound ?? EmbeddedSound($"cue_{alarm.Sound}.wav");
+        if (selected is not null && TryPlay(selected)) return;
+        // An unavailable uploaded sound should not make a non-silent reminder mute.
+        byte[]? fallback = EmbeddedSound("cue_cue.wav");
+        if (fallback is not null) TryPlay(fallback);
+    }
+
+    private static byte[]? EmbeddedSound(string name)
+    {
         var assembly = Assembly.GetExecutingAssembly();
-        string name = $"cue_{alarm.Sound}.wav";
         string? resource = assembly.GetManifestResourceNames().FirstOrDefault(item => item.EndsWith(name, StringComparison.OrdinalIgnoreCase));
-        soundStream = customSound is not null ? new MemoryStream(customSound, false)
-            : (resource is null ? null : assembly.GetManifestResourceStream(resource))
-              ?? assembly.GetManifestResourceNames().Where(item => item.EndsWith("cue_cue.wav", StringComparison.OrdinalIgnoreCase))
-                  .Select(assembly.GetManifestResourceStream).FirstOrDefault(stream => stream is not null);
-        if (soundStream is null) return;
+        if (resource is null) return null;
+        using Stream? stream = assembly.GetManifestResourceStream(resource);
+        if (stream is null) return null;
+        using var buffer = new MemoryStream();
+        stream.CopyTo(buffer);
+        return buffer.ToArray();
+    }
+
+    private bool TryPlay(byte[] source)
+    {
+        byte[]? clip = ReminderAudio.Fit(source, Math.Clamp(alarm.NotificationDuration, 1, 10));
+        if (clip is null) return false;
         try
         {
+            soundStream = new MemoryStream(clip, false);
             player = new SoundPlayer(soundStream);
-            // Short notification clips must repeat until the selected length.
-            // Play() stops at the WAV's natural end, which can be two seconds.
-            player.PlayLooping();
+            player.Load();
+            player.Play();
             soundTimer.Interval = Math.Clamp(alarm.NotificationDuration, 1, 10) * 1000;
             soundTimer.Start();
+            return true;
         }
-        catch { /* Keep the reminder visible if sound cannot play. */ }
+        catch (Exception error)
+        {
+            System.Diagnostics.Trace.WriteLine($"Cue reminder audio unavailable: {error.GetType().Name}");
+            player?.Dispose(); player = null;
+            soundStream?.Dispose(); soundStream = null;
+            return false;
+        }
     }
 
     private void Finish(string action)
