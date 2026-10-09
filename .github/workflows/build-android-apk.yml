@@ -53,8 +53,10 @@ jobs:
       - name: Build installable debug APK
         working-directory: frontend/android
         run: chmod +x gradlew && ./gradlew assembleDebug :app:compileDebugAndroidTestJavaWithJavac
+      - name: Give APK a version-only filename
+        run: cp frontend/android/app/build/outputs/apk/debug/app-debug.apk "${{ runner.temp }}/Cue-Android-v${ANDROID_VERSION_CODE}.apk"
       - uses: actions/upload-artifact@v7
         with:
           name: cue-android-debug-apk
-          path: frontend/android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ runner.temp }}/Cue-Android-v${{ github.run_number }}.apk
           if-no-files-found: error

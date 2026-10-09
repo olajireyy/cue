@@ -27,8 +27,15 @@ jobs:
           & 'C:\Program Files (x86)\NSIS\makensis.exe' Cue.nsi
           if ($LASTEXITCODE -ne 0) { throw 'NSIS packaging failed' }
           Pop-Location
+      - name: Give installer a version-only filename
+        shell: pwsh
+        run: |
+          [xml]$project = Get-Content windows_companion/Cue.Companion.csproj
+          $version = [string]$project.Project.PropertyGroup.Version
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid Windows app version' }
+          Move-Item -LiteralPath windows_companion/installer-output/CueSetup.exe -Destination "windows_companion/installer-output/CueSetup-v$version.exe"
       - uses: actions/upload-artifact@v7
         with:
           name: cue-windows-installer
-          path: windows_companion/installer-output/CueSetup.exe
+          path: windows_companion/installer-output/CueSetup-v*.exe
           if-no-files-found: error
