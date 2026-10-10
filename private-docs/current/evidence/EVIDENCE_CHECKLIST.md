@@ -128,3 +128,13 @@ For locally installed Windows 0.2.5, separately test a new detection or Review i
   - **Verified 10 October 2026**: Preserved running 0.2.6 executable in dated local history; executed silent installer CueSetup-v0.2.7.exe /S with exit code 0. Confirmed FileVersion 0.2.7.0, ProductVersion 0.2.7+543b26a..., and registry DisplayVersion 0.2.7. Restarted Cue successfully in tray (process ID 23840).
 - Public GitLab distribution:
   - Public /api/downloads/ and download page remain pinned to Android 19 and Windows 0.2.5 until candidate binaries are uploaded to GitLab and raw URLs are pinned.
+
+## Native build candidates (Windows 0.2.8 & Android code 22)
+
+- Trigger manual workflows on GitHub Actions:
+  - **Verified 10 October 2026**: Android workflow run (workflow_dispatch) produced Cue-Android-v22.apk (17,304,638 bytes; SHA-256 2B123E682878339FA2E09C079552D99D2577D03491A6EA537E9513B8773B5B1F), versionCode=22, v2 signer SHA-256 5ABB8301D2C1E5746B3129E8F34D9799ED74FEE280F4533AFFC70ACFED384B83 (confirmed match).
+  - **Verified 10 October 2026**: Windows workflow run (workflow_dispatch) produced CueSetup-v0.2.8.exe (36,003,478 bytes; SHA-256 F472535D316621D1A1080F2BD5BA2F5C1F95E16ED7CE10C240CD24310DC7C16E).
+- Local Windows installer verification:
+  - **Verified 10 October 2026**: Preserved running 0.2.7 executable in dated local history (private-docs/history/2026-10-10-before-installing-028/); unblocked downloaded installer and executed silent installer CueSetup-v0.2.8.exe /S with exit code 0. Confirmed FileVersion 0.2.8.0, ProductVersion 0.2.8+c1e65df..., and registry DisplayVersion 0.2.8. Restarted Cue successfully in tray (process ID 22972).
+- Public GitLab distribution:
+  - Public /api/downloads/ and download page remain pinned to Android 19 and Windows 0.2.5 until candidate binaries are uploaded to GitLab and raw URLs are pinned.

@@ -407,11 +407,19 @@ Affected CSC392 delivery, notification, and companion claims:
 - Windows Companion Version Bump (0.2.8):
   - In preparation for packaging the 15-second conditional sync check and notification excerpt features into an updated desktop installer, `windows_companion/Cue.Companion.csproj`, `CueWindow.cs`, and `installer/Cue.nsi` were advanced from `0.2.7` to `0.2.8`.
 
+## 10 October 2026 — Native candidate builds and local installation (Windows 0.2.8 & Android code 22)
 
-
-
-
-
-
-
-
+Affected CSC392 distribution and release claims:
+- Manual workflows completed on GitHub Actions:
+  - Android workflow produced `Cue-Android-v22.apk` (17,304,638 bytes; SHA-256 `2B123E682878339FA2E09C079552D99D2577D03491A6EA537E9513B8773B5B1F`). Inspection via `verify_apk_signature.py` confirmed `versionCode=22` and persistent v2 signer certificate SHA-256 `5ABB8301D2C1E5746B3129E8F34D9799ED74FEE280F4533AFFC70ACFED384B83` (matching builds 13, 14, 15, 17, 19, 20, and 21).
+  - Windows workflow produced `CueSetup-v0.2.8.exe` (36,003,478 bytes; SHA-256 `F472535D316621D1A1080F2BD5BA2F5C1F95E16ED7CE10C240CD24310DC7C16E`).
+- Local Windows 0.2.8 in-place upgrade verification:
+  - Prior to installation, the running 0.2.7 executable (122,877,026 bytes) was archived in dated local history (`private-docs/history/2026-10-10-before-installing-028/`) with a manifest.
+  - Downloaded installer was unblocked to clear Mark of the Web (`Zone.Identifier`), and the silent installer (`CueSetup-v0.2.8.exe /S`) completed with exit code 0.
+  - The installed executable reports FileVersion `0.2.8.0` and ProductVersion `0.2.8+c1e65df0a382cd4b671faf72eb81d31745b7289b`.
+  - Windows registry uninstall entry (`HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Cue`) records `DisplayVersion` `0.2.8`.
+  - The companion restarted cleanly (process ID 22972) and is active in the Windows notification tray, delivering 15-second lightweight conditional sync checks.
+- Public GitLab hosting and live download advertising:
+  - The candidate binaries remain local in `private-docs/qa/native-builds/` pending owner upload to the public GitLab repository (`cue-downloads`).
+  - The public download API (`/api/downloads/`) and `/download` page continue advertising verified releases Android 19 and Windows 0.2.5 with minimum supported versions set to off, until GitLab raw links are pinned.
+  - Physical Android in-place upgrade, notification audio, and real due-reminder checks on 0.2.8 remain pending evidence. Historical measurements, screenshots, test dates, and SIWES placement activities were not changed.
