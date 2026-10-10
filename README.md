@@ -73,7 +73,7 @@ Android device alarms now have a native implementation for local scheduling, a r
 
 ## Deploy
 
-`render.yaml` uses `Dockerfile.render` and `start_render.sh`. The startup script applies migrations, restores saved socket sessions, and starts Gunicorn. Configure a persistent PostgreSQL database, stable application/encryption keys, allowed hosts, and HTTPS origins. Render's liveness probe uses `/api/live/` without querying the database; `/api/health/` also checks database readiness.
+`render.yaml` uses `Dockerfile.render` and `start_render.sh`. The startup script applies migrations, restores saved socket sessions, and starts Gunicorn. WhatsApp socket workers restore both session credentials and any pending retry queue from the database, allowing unsent message bursts to survive Render instance replacement while using an encrypted local file for fast worker restarts. Configure a persistent PostgreSQL database, stable application/encryption keys, allowed hosts, and HTTPS origins. Render's liveness probe uses `/api/live/` without querying the database; `/api/health/` also checks database readiness.
 
 Configure an external scheduler to POST to `/api/internal/cron/tick/` every minute with `Authorization: Bearer <CUE_CRON_TOKEN>`. A `202 queued` response means the process accepted a tick; logs report whether it ran or skipped because another PostgreSQL-connected process held the cron lock. The hosted startup does not launch the general email/push worker, so the scheduler is required.
 

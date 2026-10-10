@@ -47,7 +47,14 @@ def read_json(path):
 def write_json(path, data):
     temporary = path.with_name(path.name + '.' + uuid.uuid4().hex + '.tmp')
     temporary.write_text(json.dumps(data), encoding='utf-8')
-    os.replace(temporary, path)
+    for attempt in range(5):
+        try:
+            os.replace(temporary, path)
+            return
+        except OSError:
+            if attempt == 4:
+                raise
+            time.sleep(0.02 * (attempt + 1))
 
 
 def _process_started_at(pid):
@@ -343,6 +350,8 @@ def link_session(user_id, action, phone=None, pairing=None):
             from dashboard.models import WhatsAppSocketSession
             WhatsAppSocketSession.objects.filter(user_id=user_id).delete()
             (path / 'socket.token').unlink(missing_ok=True)
+            (path / 'inbox.enc').unlink(missing_ok=True)
+            (path / 'inbox.key').unlink(missing_ok=True)
             if remote_unlinked:
                 detail = 'WhatsApp was disconnected and unlinked from your phone.'
             else:

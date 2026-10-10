@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { randomUUID, randomBytes, createCipheriv, createDecipheriv } from 'node:crypto';
+import { randomUUID, randomBytes, createCipheriv, createDecipheriv, createHash } from 'node:crypto';
 import { createInboxQueue } from './inbox.mjs';
 import makeWASocket, { Browsers, DisconnectReason } from '@whiskeysockets/baileys';
 import pino from 'pino';
@@ -22,6 +22,21 @@ const scanSinceFile=file('scan_since.txt');
 if(!fs.existsSync(scanSinceFile))fs.writeFileSync(scanSinceFile,String(Math.floor(started/1000)-300),{mode:0o600});
 const scanSince=Number(fs.readFileSync(scanSinceFile,'utf8')) || Math.floor(started/1000);
 const groups = new Map();
+let pendingQueueSave = Promise.resolve();
+let persistedQueueHash = null;
+
+function saveDurableQueue(rows) {
+  const write = pendingQueueSave.then(async () => {
+    const serialized = JSON.stringify(rows);
+    const hash = createHash('sha256').update(serialized).digest('hex');
+    if (hash === persistedQueueHash) return;
+    await api('PUT', { queue: rows });
+    persistedQueueHash = hash;
+  });
+  pendingQueueSave = write.catch(() => {});
+  return write;
+}
+
 // Local encrypted outbox survives worker restarts on this filesystem.
 const inboxKeyPath=file('inbox.key');
 if(!fs.existsSync(inboxKeyPath)) fs.writeFileSync(inboxKeyPath,randomBytes(32),{mode:0o600,flag:'wx'});
@@ -37,6 +52,7 @@ const inbox=createInboxQueue({
     const iv=randomBytes(12), cipher=createCipheriv('aes-256-gcm',inboxKey,iv);
     const bytes=Buffer.concat([cipher.update(JSON.stringify(rows)),cipher.final()]);
     write('inbox.enc',Buffer.concat([iv,cipher.getAuthTag(),bytes]));
+    void saveDurableQueue(rows);
   },
   async deliver(payload) {
     let group=payload.group;
@@ -185,9 +201,10 @@ async function open() {
   });
   activeSocket.ev.on('messages.upsert', ({ messages, type }) => {
     if (stopping || current !== generation) return;
-    for (const payload of incomingBatch(messages,type,scanSince,auth.contactNames,auth.contactLinks)) {
-      try { inbox.enqueue([payload]); }
-      catch { finish('Pending WhatsApp inbox is full or could not be saved. Existing queued messages are retained.',true);break; }
+    const batch = incomingBatch(messages, type, scanSince, auth.contactNames, auth.contactLinks);
+    if (batch.length) {
+      try { inbox.enqueue(batch); }
+      catch { finish('Pending WhatsApp inbox is full or could not be saved. Existing queued messages are retained.', true); }
     }
   });
   activeSocket.ev.on('contacts.upsert', contacts => {
@@ -217,6 +234,8 @@ const controlTimer = setInterval(() => {
         write('logout_complete.flag', 'done');
       } catch { write('logout_failed.flag', 'failed'); }
       remove('logout.flag');
+      remove('inbox.enc');
+      remove('inbox.key');
       return finish('WhatsApp disconnected.');
     }
     if (fs.existsSync(file('stop.flag'))) return finish('WhatsApp worker stopped.');
@@ -236,9 +255,13 @@ process.on('unhandledRejection', () => finish('WhatsApp worker failed. Retry lin
 status('initializing', 'Starting WhatsApp connection…');
 let startupStage = 'restore';
 try {
-  const { state } = await api('GET');
+  const { state, queue: restoredQueue } = await api('GET');
   startupStage = 'socket';
   auth = createAuth(state, state => api('PUT', { state }), changes => api('PATCH', changes));
+  persistedQueueHash = createHash('sha256').update(JSON.stringify(Array.isArray(restoredQueue) ? restoredQueue : [])).digest('hex');
+  if (Array.isArray(restoredQueue) && restoredQueue.length) {
+    inbox.enqueue(restoredQueue);
+  }
   await open();
 } catch (error) {
   console.error(`[WHATSAPP SOCKET] initialization_failed stage=${startupStage} http_status=${Number(error?.status) || 'none'}`);

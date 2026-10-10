@@ -13,7 +13,9 @@ from django.views.decorators.csrf import csrf_exempt
 from dashboard.models import MeetingNotification, WhatsAppSocketSession
 from dashboard.services import ingest_whatsapp_message
 from dashboard.whatsapp_linking import session_path
-from dashboard.whatsapp_socket_store import restore_state, save_snapshot, save_changes
+from dashboard.whatsapp_socket_store import (
+    restore_state, restore_queue, save_snapshot, save_changes, save_queue
+)
 
 
 logger = logging.getLogger(__name__)
@@ -65,29 +67,39 @@ def socket_event(request, user_id):
     if request.method == 'GET':
         try:
             state = restore_state(user_id)
+            queue = restore_queue(user_id)
         except ValueError:
             return JsonResponse({'error': 'Cannot restore saved WhatsApp keys.',
                                  'code': 'session_unreadable'}, status=503)
-        return JsonResponse({'state': state})
+        return JsonResponse({'state': state, 'queue': queue})
     if request.method == 'DELETE':
         WhatsAppSocketSession.objects.filter(user_id=user_id).delete()
         return JsonResponse({'success': True})
     if request.method not in ('PUT', 'PATCH', 'POST'):
         return JsonResponse({'error': 'method not allowed'}, status=405)
-    if len(request.body) > 2 * 1024 * 1024:
+    if len(request.body) > 5 * 1024 * 1024:
         return JsonResponse({'error': 'payload too large'}, status=413)
     try:
         data = json.loads(request.body)
         if not isinstance(data, dict):
             raise ValueError()
         if request.method == 'PUT':
-            state = data.get('state')
-            decoded = json.loads(state)
-            if not isinstance(decoded, dict) or not isinstance(decoded.get('creds'), dict) or not isinstance(decoded.get('keys'), dict):
+            if 'queue' in data:
+                queue = data['queue']
+                if not isinstance(queue, list) or len(queue) > 1000:
+                    raise ValueError()
+                if not save_queue(user_id, queue):
+                    return JsonResponse({'error': 'Session missing. Link WhatsApp again.'}, status=409)
+            if 'state' in data:
+                state = data.get('state')
+                decoded = json.loads(state)
+                if not isinstance(decoded, dict) or not isinstance(decoded.get('creds'), dict) or not isinstance(decoded.get('keys'), dict):
+                    raise ValueError()
+                # Do not retain unlinked login attempts for automatic restoration.
+                if decoded['creds'].get('registered'):
+                    save_snapshot(user_id, state)
+            if 'queue' not in data and 'state' not in data:
                 raise ValueError()
-            # Do not retain unlinked login attempts for automatic restoration.
-            if decoded['creds'].get('registered'):
-                save_snapshot(user_id, state)
         elif request.method == 'PATCH':
             if not save_changes(user_id, data):
                 return JsonResponse({'error': 'Session missing. Link WhatsApp again.'}, status=409)

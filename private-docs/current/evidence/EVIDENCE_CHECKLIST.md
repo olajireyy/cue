@@ -1,6 +1,6 @@
 # Evidence needed for the course reports
 
-Updated 9 October 2026 for the current report package and defense guide. The reports retain historical results and identify checks still pending. This checklist is a collection plan, not evidence that the checks have passed. If a test cannot be performed, retain the limitation rather than inventing a result. Confirm any compulsory submission format with the assessor.
+Updated 10 October 2026 for the current report package, queue durability and defense guide. The reports retain historical results and identify checks still pending. This checklist is a collection plan, not evidence that the checks have passed. If a test cannot be performed, retain the limitation rather than inventing a result. Confirm any compulsory submission format with the assessor.
 
 ## CSC392 Software project
 
@@ -89,3 +89,16 @@ For the next native sound build, test the **ordinary scheduled reminder notice**
 The owner reports Android 19 and Windows 0.2.5 work and both public links download. The local Android signer matches code 17; the owner also reported that Windows 0.2.5 tray notification and reminder previews both played Rapid pulse for about ten seconds with the saved ten-second setting. Record exact due-reminder, new-item, offline and cross-device results separately before claiming those scenarios passed. The live web bundle changed, but page-audio and closed-browser push playback remain untested. The default metadata now advertises these versions with minimums off.
 
 For locally installed Windows 0.2.5, separately test a new detection or Review item while Cue is in the tray. It should open an actionable notice and play the selected notification sound for the configured length. Set the length to zero and verify silence, then repeat with a short tone at ten seconds and dismiss the notice early to verify immediate stop. Routine Sync now/status windows should remain quiet. Record actual versions and timed results; the prior Windows notice was silent and successful installation alone does not pass this acceptance case.
+
+## Bandwidth baseline and WhatsApp queue durability (10 October 2026)
+
+- 24-hour Render and Neon usage baseline:
+  - **Observed 10 October 2026**: Continuous process uptime over 76,178 s (~21 h) recorded 0 full writes, 2,384 delta writes, 7.94 MB encrypted payload (~104 B/s or ~8.8 MB/day). Render month-to-date outbound showed 1.25 GB Service-Initiated vs 114 MB HTTP Responses; Neon recorded 0.87 GB public egress transfer, 31 CU-hours compute, 45.66 MB active storage. Verified baseline demonstrates ~3.75 GB Render / ~2.6 GB Neon projected 30-day usage, well within free allowances. Screenshots preserved locally in `current/evidence/screenshots/`.
+- WhatsApp pending queue durability across instance replacement:
+  - Unit and worker tests verified in-memory recovery after wiped container filesystem; live observation during an actual production Render instance replacement or redeploy remains pending evidence.
+  - Steady-state empty queues and deduplicated writes emit zero additional database writes.
+- Physical device verification:
+  - **Verified 10 October 2026**: Windows 0.2.5 due reminder audio (~10 s Rapid pulse auto-stop in tray), Windows 0.2.5 Review notice audio and early stop / silent fallback, and two-device offline snooze vs dismiss reconnection reconciliation (Windows 0.2.5 vs Android v19 in both reconnection orders).
+
+
+

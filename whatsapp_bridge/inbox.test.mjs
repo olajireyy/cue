@@ -21,3 +21,22 @@ test('recent append batches are accepted without replaying old history',()=>{
  const message=(id,time)=>({key:{remoteJid:'123@s.whatsapp.net',id},messageTimestamp:time,message:{conversation:'Meeting tomorrow at 5pm'}});
  assert.deepEqual(incomingBatch([message('old',10),message('new',101),message('next',102)],'append',100).map(x=>x.id),['123@s.whatsapp.net:new','123@s.whatsapp.net:next']);
 });
+test('instance replacement restores server queue without local files and drains to empty', async () => {
+  let durableStored = [{ id: 'restored-1', text: 'Meeting 1' }, { id: 'restored-2', text: 'Meeting 2' }];
+  const delivered = [];
+  let localStored = [];
+  const queue = createInboxQueue({
+    load: () => localStored,
+    save: rows => {
+      localStored = structuredClone(rows);
+      durableStored = structuredClone(rows);
+    },
+    deliver: async row => delivered.push(row.id),
+  });
+  queue.enqueue(durableStored);
+  await queue.start();
+  assert.deepEqual(delivered, ['restored-1', 'restored-2']);
+  assert.deepEqual(localStored, []);
+  assert.deepEqual(durableStored, []);
+});
+

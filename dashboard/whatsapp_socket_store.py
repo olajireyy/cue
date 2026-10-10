@@ -16,7 +16,7 @@ class WriteMetrics:
     def __init__(self):
         self.lock = threading.Lock()
         self.started = self.last_log = time.monotonic()
-        self.totals = {'full_writes': 0, 'delta_writes': 0, 'encrypted_payload_bytes': 0}
+        self.totals = {'full_writes': 0, 'delta_writes': 0, 'queue_writes': 0, 'encrypted_payload_bytes': 0}
 
     def record(self, mode, size):
         with self.lock:
@@ -101,3 +101,42 @@ def save_changes(user_id, changes):
     if rows:
         metrics.record('delta', sum(len(row.encrypted_record) for row in rows))
     return True
+
+
+def restore_queue(user_id):
+    saved = WhatsAppSocketSession.objects.filter(user_id=user_id).only('encrypted_queue').first()
+    if not saved or not saved.encrypted_queue:
+        return []
+    try:
+        raw = decrypt_bytes(saved.encrypted_queue).decode('utf-8')
+        decoded = json.loads(raw)
+        return decoded if isinstance(decoded, list) else []
+    except (ValueError, json.JSONDecodeError):
+        return []
+
+
+def save_queue(user_id, queue):
+    if not isinstance(queue, list):
+        raise ValueError('Invalid queue payload')
+    if len(queue) > 1000:
+        raise ValueError('Queue capacity exceeded')
+    for item in queue:
+        if not isinstance(item, dict) or 'id' not in item or 'text' not in item:
+            raise ValueError('Invalid queue item')
+    serialized = json.dumps(queue, separators=(',', ':')).encode('utf-8')
+    if len(serialized) > 4 * 1024 * 1024:
+        raise ValueError('Queue byte limit reached')
+    encrypted = encrypt_bytes(serialized) if queue else ''
+    with transaction.atomic():
+        saved = WhatsAppSocketSession.objects.select_for_update().only('id', 'encrypted_queue').filter(user_id=user_id).first()
+        if not saved:
+            return False
+        if not queue and not saved.encrypted_queue:
+            return True
+        WhatsAppSocketSession.objects.filter(pk=saved.pk).update(
+            encrypted_queue=encrypted,
+            updated_at=timezone.now(),
+        )
+    metrics.record('queue', len(encrypted))
+    return True
+

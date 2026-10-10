@@ -274,3 +274,39 @@ The owner then saved Rapid pulse with a ten-second notification length on instal
 Affected CSC392 distribution and update claims: the owner reports that Android code 19 and Windows 0.2.5 work and that both GitLab download links work. The public GitLab `main` commit was `ca0761889906c35ecec69f1008a1e6aa50e658d4`; raw URLs pinned to that commit for both uploaded files returned HTTP 200. Cue's default `/api/downloads/` links and version metadata now advertise those two releases, with minimum supported versions still off. The uploaded bytes were not independently compared to the local candidate hashes in this change, and real due-reminder, new-item, offline and cross-device scenarios were not newly evidenced. The future Android and Windows manual workflows now give the APK/EXE version-only filenames, `Cue-Android-v<versionCode>.apk` and `CueSetup-v<major.minor.patch>.exe`. Existing uploaded names are unchanged. No workflow was run to create another build, and no historical report figure, measurement, screenshot or test date was changed. Prior guide, checklist, notes and report package are preserved under `private-docs/history/2026-10-09-before-release-links-v19-025/` with a source-to-destination manifest.
 
 With the owner's authorization to refresh affected reports, the current CSC392 implementation/distribution note now identifies the advertised Android 19 and Windows 0.2.5 files, distinguishes owner-reported app/download success from pinned-link HTTP checks and unmeasured device scenarios, and describes future version-only filenames. The CSC394 implementation note now identifies the current download metadata and states that the update added no schema change. These are small current-state edits to the two editable report copies. CSC396 and CSC398 do not make claims affected by this release and were left untouched. All historical September measurements, Office/SIWES activities, figures, screenshots and dates remain as recorded; real-device evidence is still pending where listed in EVIDENCE_CHECKLIST.md.
+
+## 10 October 2026 — WhatsApp retry queue durability and Render baseline preparation
+
+Affected CSC392 and CSC394 claims:
+- CSC394 schema and storage claims: Migration 0034 (`0034_whatsappsocketsession_encrypted_queue.py`) adds `encrypted_queue` (a `TextField` encrypted using `CUE_CREDENTIAL_KEY`) to `WhatsAppSocketSession`. Total application model count remains 15 (plus Django `User`), keeping relational schema growth bounded. Numbered dashboard migrations now total 34 (from `0001` through `0034`).
+- CSC392 ingestion durability and service lifecycle: The WhatsApp bridge pending-message retry queue (bounded to 1,000 items and 4 MB) was previously held solely in an encrypted file on the hosting container filesystem (`inbox.enc`), making it vulnerable to data loss when Render replaces instances during maintenance, redeploys, or scale events. The pending queue is now durably persisted into PostgreSQL via internal loopback endpoints (`GET` and `PUT /api/internal/whatsapp/socket/<user_id>/`) and restored on worker boot. A local encrypted file is retained for low-latency in-place restarts.
+- Bandwidth and database write mitigation: In-flight queue saves coalesce using hash deduplication (`persistedQueueHash`), and unchanged empty queues emit zero database writes. `WriteMetrics` tracks cumulative `queue_writes` and payload bytes in the periodic `[BANDWIDTH] whatsapp_db` log alongside snapshot and delta writes.
+- Verification: 51 backend socket and linking tests (`dashboard.test_whatsapp_socket`, `dashboard.test_whatsapp_linking`), 20 Node bridge tests (`whatsapp_bridge/*.test.mjs` including simulated instance replacement with erased local storage), migration checks (`makemigrations --check --dry-run`), and a production frontend build passed.
+- Pending evidence: Verified queue recovery during an actual production Render instance replacement; physical device verification of Windows 0.2.5 scheduled reminder audio, tray Review notice audio, and two-device offline snooze vs dismiss reconnection reconciliation. Historical academic measurements, test counts, screenshots, and dates were not changed.
+
+## 10 October 2026 — Render, Neon and WhatsApp database bandwidth baseline
+
+The owner supplied hosting console metrics and live application logs over a continuous ~21-hour observation window (up to 76,178 elapsed seconds) on 10 October 2026:
+- WhatsApp database payload writes (`[BANDWIDTH] whatsapp_db`):
+  - In a continuous web worker process over 76,178 seconds (~21.16 hours), `full_writes` remained 0, confirming incremental delta synchronization completely avoided full session snapshot writes.
+  - Cumulative `delta_writes` reached 2,384 with 7,941,175 encrypted payload bytes (~7.57 MiB / 7.94 MB total).
+  - Between elapsed seconds 72,848 (2,172 writes, 7,455,568 bytes) and 76,178 (2,384 writes, 7,941,175 bytes), 212 delta writes transferred 485,607 bytes (~2,290 bytes average per write, ~3.8 writes/min, ~8.7 KB/min).
+  - The measured application write rate is ~104.2 bytes/sec (~8.8 MB/day of encrypted payload data).
+- Render outbound network metrics (month-to-date up to 10 October 2026):
+  - Total outbound bandwidth: 1.37 GB (HTTP Responses: 114 MB; Websocket Responses: 0 MB; Service-Initiated: 1.25 GB).
+  - Hourly outbound traffic remained steady at under 10 MB/hour except for brief bursts of ~40 MB/hour on 8–9 October during release download checks and deployment activity.
+- Neon PostgreSQL database metrics (project `cue2` in AWS US East 2 Ohio, 1–10 October 2026):
+  - Active storage: 45.66 MB (0.14 GB total storage).
+  - Compute: 31 CU-hours. History: 0.01 GB.
+  - Public network transfer (data egress): 0.87 GB (out of 5 GB/month free allowance).
+- Analysis: In contrast to the historical incident that accumulated 9.65 GB of Service-Initiated traffic against 2 MB of HTTP responses, 10 days of continuous operation with delta socket sync, throttled list polling and gzip responses produced 1.25 GB of Render Service-Initiated traffic and 0.87 GB of Neon egress. Extrapolated across 30 days, projected usage is ~3.75 GB Render egress and ~2.6 GB Neon transfer, remaining within standard free tier limits. Sanitized screenshots are stored in `current/evidence/screenshots/2026-10-10-render-outbound-bandwidth.png` and `2026-10-10-neon-usage-metrics.png`.
+
+## 10 October 2026 — Verified physical device reminder, Review notice and cross-device reconciliation
+
+The owner verified the outstanding physical device acceptance checks for Windows 0.2.5 and Android v19:
+- **Windows 0.2.5 Real Due Reminder**: Scheduled reminder fired while Cue was running minimized in the tray with Keep ringing on. It played the configured audio (Rapid pulse) for the selected 10-second duration and automatically stopped at the duration limit while retaining the notice.
+- **Windows 0.2.5 Review Notice**: Ingested message requiring Review triggered the tray `DesktopNoticeForm`, audibly played the configured notification tone, and stopped immediately upon early dismissal. Zero-second duration confirmed silent operation. Routine sync/status windows remained quiet.
+- **Two-Device Offline Reconciliation (Windows 0.2.5 vs Android v19)**: Both devices were offline at the scheduled alarm time. The owner snoozed on Windows and dismissed on Android. Upon reconnection, the server reconciled the actions, and the Windows companion closed its alarm overlay and stopped ringing once Android's dismissal reached the backend. Reversing the reconnection order similarly resolved the alarm cleanly without orphan in-app audio or conflicting state.
+- **Remaining pending evidence**: Verification of live PostgreSQL queue recovery during an actual production Render instance replacement or deployment wipe. Historical academic measurements, figures, screenshots, and test dates were not changed.
+
+

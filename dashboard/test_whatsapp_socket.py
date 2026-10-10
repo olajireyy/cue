@@ -237,6 +237,55 @@ class SocketApiTests(TestCase):
             call_command('cue_restore_whatsapp')
         start.assert_called_once_with(self.user.pk, 'restart')
 
+    def test_queue_is_encrypted_and_restored_across_restarts(self):
+        self.save()
+        item = {'id': 'group@g.us:msg-1', 'text': 'Project sync tomorrow at 3pm', 'sender': 'Ada',
+                'group': 'Project Team', 'timestamp': 1728550000}
+        response = self.client.put(self.url, json.dumps({'queue': [item]}), content_type='application/json', **self.headers)
+        self.assertEqual(response.status_code, 200)
+        saved = WhatsAppSocketSession.objects.get(user=self.user)
+        self.assertTrue(saved.encrypted_queue)
+        self.assertNotIn('Project sync', saved.encrypted_queue)
+        self.assertIn('cue:v1:', saved.encrypted_queue)
+        get_res = self.client.get(self.url, **self.headers).json()
+        self.assertEqual(len(get_res.get('queue', [])), 1)
+        self.assertEqual(get_res['queue'][0]['id'], 'group@g.us:msg-1')
+        self.assertEqual(get_res['queue'][0]['text'], 'Project sync tomorrow at 3pm')
+
+    def test_empty_queue_clears_encrypted_queue_without_redundant_writes(self):
+        self.save()
+        item = {'id': 'msg-1', 'text': 'hello'}
+        self.assertEqual(self.client.put(self.url, json.dumps({'queue': [item]}), content_type='application/json', **self.headers).status_code, 200)
+        saved = WhatsAppSocketSession.objects.get(user=self.user)
+        self.assertTrue(saved.encrypted_queue)
+        # Empty queue clears the encrypted column
+        self.assertEqual(self.client.put(self.url, json.dumps({'queue': []}), content_type='application/json', **self.headers).status_code, 200)
+        saved.refresh_from_db()
+        self.assertEqual(saved.encrypted_queue, '')
+        self.assertEqual(self.client.get(self.url, **self.headers).json()['queue'], [])
+        # Repeated empty queue writes emit no UPDATE
+        with CaptureQueriesContext(connection) as captured:
+            self.assertEqual(self.client.put(self.url, json.dumps({'queue': []}), content_type='application/json', **self.headers).status_code, 200)
+        self.assertFalse(any(query['sql'].strip().upper().startswith('UPDATE') for query in captured))
+
+    def test_queue_requires_existing_session_and_valid_payload(self):
+        # 409 when session doesn't exist
+        self.assertEqual(self.client.put(self.url, json.dumps({'queue': []}), content_type='application/json', **self.headers).status_code, 409)
+        self.save()
+        # Invalid payloads return 400
+        for invalid in ({'queue': 'not a list'}, {'queue': [123]}, {'queue': [{'id': 'only-id'}]}, {'queue': [{'text': 'no-id'}]}):
+            self.assertEqual(self.client.put(self.url, json.dumps(invalid), content_type='application/json', **self.headers).status_code, 400)
+
+    def test_write_metrics_records_queue_traffic(self):
+        from dashboard.whatsapp_socket_store import metrics
+        before_writes = metrics.totals['queue_writes']
+        before_bytes = metrics.totals['encrypted_payload_bytes']
+        self.save()
+        item = {'id': 'msg-10', 'text': 'Call at 4pm', 'sender': 'Bob'}
+        self.client.put(self.url, json.dumps({'queue': [item]}), content_type='application/json', **self.headers)
+        self.assertEqual(metrics.totals['queue_writes'], before_writes + 1)
+        self.assertGreater(metrics.totals['encrypted_payload_bytes'], before_bytes)
+
 
 class BackupSchedulingTests(SimpleTestCase):
     def test_failed_backups_are_throttled_and_run_off_event_loop(self):

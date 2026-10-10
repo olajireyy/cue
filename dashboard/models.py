@@ -830,6 +830,7 @@ class WhatsAppSocketSession(models.Model):
     """Encrypted linked-device keys for the browser-free WhatsApp worker."""
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='whatsapp_socket_session')
     encrypted_state = models.TextField()
+    encrypted_queue = models.TextField(blank=True, default='')
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
