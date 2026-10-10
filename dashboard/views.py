@@ -11,7 +11,7 @@ import json
 import base64
 import subprocess
 import re
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlparse
 import httpx
 from datetime import datetime, timedelta, timezone as datetime_timezone
 
@@ -54,6 +54,55 @@ def _get_request_json(request):
         except Exception:
             pass
     return request.POST
+
+
+def _resolve_frontend_url(request):
+    """
+    Resolve the canonical frontend base URL for client redirects and email action links.
+    Priority:
+    1. Request Origin header if valid HTTP(S) URL.
+    2. Request Referer header origin if valid HTTP(S) URL.
+    3. Explicit CUE_FRONTEND_URL from settings if not localhost.
+    4. Dynamically from request (Host + scheme, honoring proxy headers).
+    5. Fallback CUE_FRONTEND_URL setting or http://localhost:5173.
+    """
+    # 1. Check client Origin header
+    origin = (request.headers.get('Origin') or '').strip().rstrip('/')
+    if origin and (origin.startswith('http://') or origin.startswith('https://')):
+        parsed = urlparse(origin)
+        if parsed.scheme and parsed.netloc:
+            return f"{parsed.scheme}://{parsed.netloc}"
+
+    # 2. Check client Referer header
+    referer = (request.headers.get('Referer') or '').strip()
+    if referer and (referer.startswith('http://') or referer.startswith('https://')):
+        parsed = urlparse(referer)
+        if parsed.scheme and parsed.netloc:
+            return f"{parsed.scheme}://{parsed.netloc}"
+
+    # 3. Explicit CUE_FRONTEND_URL from settings if not localhost
+    configured = (getattr(django_settings, 'CUE_FRONTEND_URL', '') or '').strip().rstrip('/')
+    if configured and not any(h in configured.lower() for h in ('localhost', '127.0.0.1')):
+        return configured
+
+    # 4. Derive dynamically from current request
+    try:
+        scheme = 'https' if (
+            request.is_secure() or
+            request.headers.get('x-forwarded-proto', '').lower() == 'https' or
+            request.META.get('HTTP_X_FORWARDED_PROTO', '').lower() == 'https'
+        ) else getattr(request, 'scheme', 'http')
+        host = (
+            request.headers.get('Host') or
+            request.META.get('HTTP_HOST') or
+            getattr(request, 'get_host', lambda: '')()
+        )
+        if host and not any(h in host.lower() for h in ('localhost', '127.0.0.1', 'testserver')):
+            return f"{scheme}://{host}"
+    except Exception:
+        pass
+
+    return configured or 'http://localhost:5173'
 
 
 @require_GET
@@ -559,10 +608,7 @@ def api_password_reset_request(request):
     uid = urlsafe_base64_encode(force_bytes(user.pk))
     token = default_token_generator.make_token(user)
 
-    frontend_url = getattr(django_settings, 'CUE_FRONTEND_URL', '').rstrip('/')
-    if not frontend_url:
-        frontend_url = request.build_absolute_uri('/')[:-1]
-
+    frontend_url = _resolve_frontend_url(request)
     reset_link = f"{frontend_url}/reset-password?uid={uid}&token={token}"
     name = user.get_full_name() or user.username
     subject = "Reset your Cue password"
@@ -1125,7 +1171,7 @@ def settings_view(request):
         django_messages.success(request, 'Preferences updated successfully!')
         return redirect('settings')
 
-    return redirect(f"{django_settings.CUE_FRONTEND_URL}/settings")
+    return redirect(f"{_resolve_frontend_url(request)}/settings")
 
 
 # ============================================================

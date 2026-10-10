@@ -22,8 +22,12 @@ mimetypes.add_type('application/manifest+json', '.webmanifest')
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
-CUE_FRONTEND_URL = os.getenv('CUE_FRONTEND_URL', 'http://localhost:5173').rstrip('/')
+DEBUG = os.getenv('CUE_DEBUG', '1') == '1'
 CUE_SERVE_FRONTEND = os.getenv('CUE_SERVE_FRONTEND', '0') == '1'
+CUE_FRONTEND_URL = (
+    os.getenv('CUE_FRONTEND_URL') or
+    ('' if (CUE_SERVE_FRONTEND or not DEBUG) else 'http://localhost:5173')
+).rstrip('/')
 VAPID_PRIVATE_KEY = os.getenv('CUE_VAPID_PRIVATE_KEY', '')
 VAPID_PUBLIC_KEY = os.getenv('CUE_VAPID_PUBLIC_KEY', '')
 VAPID_SUBJECT = os.getenv('CUE_VAPID_SUBJECT', 'mailto:admin@cue.local')
@@ -39,7 +43,6 @@ GOOGLE_OAUTH_CLIENT_SECRET = os.getenv('GOOGLE_OAUTH_CLIENT_SECRET', '')
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
-DEBUG = os.getenv('CUE_DEBUG', '1') == '1'
 SECRET_KEY = os.getenv('CUE_SECRET_KEY', '')
 if not SECRET_KEY:
     if not DEBUG:

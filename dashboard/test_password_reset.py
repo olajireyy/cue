@@ -228,3 +228,21 @@ class HttpEmailBackendTests(SimpleTestCase):
             self.assertEqual(json_body['textContent'], 'Plain body content')
             self.assertEqual(json_body['sender'], {'name': 'Cue', 'email': 'cue.mails.cue@gmail.com'})
 
+    def test_resolve_frontend_url_prefers_origin_or_host(self):
+        from django.test import RequestFactory
+        from dashboard.views import _resolve_frontend_url
+        factory = RequestFactory()
+
+        # Origin header supplied by frontend (e.g. https://cue-nb8t.onrender.com)
+        req1 = factory.post('/api/auth/password-reset/', HTTP_ORIGIN='https://cue-nb8t.onrender.com')
+        self.assertEqual(_resolve_frontend_url(req1), 'https://cue-nb8t.onrender.com')
+
+        # Referer header supplied by browser
+        req2 = factory.post('/api/auth/password-reset/', HTTP_REFERER='https://cue-nb8t.onrender.com/forgot-password')
+        self.assertEqual(_resolve_frontend_url(req2), 'https://cue-nb8t.onrender.com')
+
+        # Host header matching secure proxy
+        req3 = factory.post('/api/auth/password-reset/', HTTP_HOST='cue-nb8t.onrender.com', HTTP_X_FORWARDED_PROTO='https')
+        self.assertEqual(_resolve_frontend_url(req3), 'https://cue-nb8t.onrender.com')
+
+

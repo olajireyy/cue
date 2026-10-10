@@ -159,7 +159,7 @@ The application reads operating-system environment variables. It does not includ
 | `CUE_CSRF_TRUSTED_ORIGINS` | HTTPS and native origins allowed for CSRF checks |
 | `CUE_CORS_ALLOWED_ORIGINS` | Credentialed browser/native origin allowlist |
 | `CUE_SERVE_FRONTEND` | `1` serves compiled assets in hosted deployment |
-| `CUE_FRONTEND_URL` | Frontend origin used by application routing; default localhost:5173 |
+| `CUE_FRONTEND_URL` | Frontend origin used by application routing and email links; dynamically resolves from request origin/host when hosted |
 | `CUE_NATIVE_SESSION_COOKIES` | `1` enables secure SameSite=None cookies for native clients; test permitted origins |
 | `CUE_WHATSAPP_TRANSPORT` | `socket` for Render; settings otherwise default to legacy `browser` |
 | `CUE_WHATSAPP_BROWSER_ENABLED` | `0` for the browser-free server image |
