@@ -471,4 +471,25 @@ Affected CSC392 authentication, security, and account management claims:
   - Full suite passed: 250/250 Django unit tests, 56/56 node tests across frontend and WhatsApp bridge, and clean TypeScript/Vite production build (`npm run build`).
   - Deliverables preserved in `private-docs/history/2026-10-10-before-password-reset/`. Historical report measurements, figures, screenshots, test dates, and SIWES placement records remain unaltered.
 
+## 10 October 2026 — Field-level message encryption with per-user key isolation
+
+Affected CSC392 security, privacy, and data protection claims; CSC394 schema and model field claims:
+- Cryptographic Multi-Tenant Isolation & Field-Level Encryption:
+  - Added `EncryptedTextField` (`dashboard/credential_crypto.py`) to model sensitive communications: `Message.body`, `Message.subject`, and `Meeting.original_message`.
+  - Added `get_user_fernet(user_id)` deriving deterministic 256-bit Fernet keys via HMAC-SHA256 (`cue:user-msg-key:{uid}`) rooted in `CUE_CREDENTIAL_KEY` (or `SECRET_KEY`).
+  - Stored ciphertext format: `cue:msg:v1:{user_id}:{token}`. Prevents token reuse across tenants: decrypting a message owned by User A with User B's cipher raises `InvalidToken`/`ValueError("Cross-user decryption forbidden")`.
+  - Transparent in-memory Python access via `EncryptedFieldDescriptor` and `from_db_value`: model instance attributes (`msg.body`, `msg.subject`, `meeting.original_message`) transparently evaluate to decrypted strings in memory without breaking downstream parsers, notifications, or API serializers.
+  - Backward compatibility: legacy plaintext strings stored prior to encryption continue to read without modification or failure.
+  - Double encryption guard: existing encrypted strings starting with `cue:msg:v1:` or legacy `cue:v1:` are returned unchanged on subsequent save operations.
+- Full-Text Search Over Encrypted Data:
+  - Updated `/api/search/` (`dashboard/views.py`) to query metadata in SQL (titles, locations, senders, channels) while matching decrypted message bodies and meeting excerpts in memory for the authenticated user, avoiding empty result sets caused by naive SQL `LIKE` queries against ciphertext.
+- Database Schema & Migration:
+  - Applied reversible Django data migration `0035_encrypt_messages_and_meetings.py` migrating existing unencrypted messages and meetings into per-user Fernet ciphertext.
+  - Model count remains 15 application models plus User; total dashboard migration count advances from 34 to 35.
+- Verification:
+  - Pure crypto and integration tests in `dashboard/test_message_encryption.py` (7/7 tests passed): verifying roundtrip encryption, cross-user isolation failure, legacy text passthrough, double-encryption prevention, database raw ciphertext verification, transparent ORM reloading, and `/api/search/` decrypted matching.
+  - Full automated suite regression testing: 55/55 pipeline and password reset tests, 47/47 notification and alarm tests passed.
+  - Deliverables preserved in `private-docs/history/2026-10-10-before-message-encryption/`. Historical report measurements, figures, screenshots, test dates, and SIWES placement records remain unaltered.
+
+
 

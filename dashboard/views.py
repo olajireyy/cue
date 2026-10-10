@@ -2871,16 +2871,26 @@ def api_global_search(request):
     user = request.user if (request.user and request.user.is_authenticated) else None
     user_filter = Q(user=user)
 
+    q_lower = q.lower()
+
     # 1. Search Meetings (Confirmed & Upcoming)
-    meetings_qs = Meeting.objects.filter(user_filter, status='confirmed').filter(
+    meetings_sql = list(Meeting.objects.filter(user_filter, status='confirmed').filter(
         Q(title__icontains=q) |
         Q(location__icontains=q) |
-        Q(original_message__icontains=q) |
         Q(source_message__sender__icontains=q)
-    ).order_by('-id')[:10]
+    ).order_by('-id')[:10])
+
+    seen_meeting_ids = {m.id for m in meetings_sql}
+    if len(meetings_sql) < 10:
+        candidates = Meeting.objects.filter(user_filter, status='confirmed').exclude(id__in=seen_meeting_ids).order_by('-id')[:30]
+        for m in candidates:
+            if q_lower in (m.original_message or '').lower():
+                meetings_sql.append(m)
+                if len(meetings_sql) >= 10:
+                    break
 
     meetings_data = []
-    for m in meetings_qs:
+    for m in meetings_sql:
         alarm = _display_alarm(m)
         meetings_data.append({
             'id': m.id,
@@ -2899,15 +2909,23 @@ def api_global_search(request):
         })
 
     # 2. Search Inbox (Pending items)
-    inbox_qs = Meeting.objects.filter(user_filter, status='pending').filter(
+    inbox_sql = list(Meeting.objects.filter(user_filter, status='pending').filter(
         Q(title__icontains=q) |
         Q(location__icontains=q) |
-        Q(original_message__icontains=q) |
         Q(source_message__sender__icontains=q)
-    ).order_by('-id')[:10]
+    ).order_by('-id')[:10])
+
+    seen_inbox_ids = {m.id for m in inbox_sql}
+    if len(inbox_sql) < 10:
+        candidates = Meeting.objects.filter(user_filter, status='pending').exclude(id__in=seen_inbox_ids).order_by('-id')[:30]
+        for m in candidates:
+            if q_lower in (m.original_message or '').lower():
+                inbox_sql.append(m)
+                if len(inbox_sql) >= 10:
+                    break
 
     inbox_data = []
-    for m in inbox_qs:
+    for m in inbox_sql:
         inbox_data.append({
             'id': m.id,
             'title': m.display_title,
@@ -2920,20 +2938,28 @@ def api_global_search(request):
         })
 
     # 3. Search Messages (Scan Logs)
-    logs_qs = Message.objects.filter(user_filter).filter(
-        Q(body__icontains=q) |
+    logs_sql = list(Message.objects.filter(user_filter).filter(
         Q(sender__icontains=q) |
         Q(source__icontains=q)
-    ).order_by('-id')[:10]
+    ).order_by('-id')[:10])
+
+    seen_msg_ids = {msg.id for msg in logs_sql}
+    if len(logs_sql) < 10:
+        candidates = Message.objects.filter(user_filter).exclude(id__in=seen_msg_ids).order_by('-id')[:50]
+        for msg in candidates:
+            if q_lower in (msg.body or '').lower() or q_lower in (msg.subject or '').lower():
+                logs_sql.append(msg)
+                if len(logs_sql) >= 10:
+                    break
 
     logs_data = []
-    for msg in logs_qs:
+    for msg in logs_sql:
         logs_data.append({
             'id': msg.id,
             'sender': msg.sender or 'Contact',
             'group_name': msg.group_name,
             'channel': msg.channel_display,
-            'body_snippet': msg.body[:120],
+            'body_snippet': (msg.body or '')[:120],
             'received_at_display': msg.received_at_display,
             'scanned_at_relative': msg.scanned_at_relative,
         })

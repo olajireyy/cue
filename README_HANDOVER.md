@@ -110,7 +110,7 @@ These are engineering heuristics, not calibrated probabilities. Cue does not inf
 | WhatsAppSocketRecord | Encrypted credential/key changes over the baseline; unique session/key_hash pair |
 | WhatsAppSessionBackup | One encrypted legacy Chromium archive per user |
 
-The application defines 15 models plus Django's User. There are 34 numbered dashboard migrations, from `0001` through `0034_whatsappsocketsession_encrypted_queue`. Do not delete historical migrations because the latest model file looks complete. They describe upgrades for existing installations.
+The application defines 15 models plus Django's User. There are 35 numbered dashboard migrations, from `0001` through `0035_encrypt_messages_and_meetings`. Do not delete historical migrations because the latest model file looks complete. They describe upgrades for existing installations.
 
 Deletion of a user cascades through owned data. Deletion of a source message sets a meeting's source reference to null; evidence linking that message is deleted. Deletion of a meeting cascades to its alarms, evidence, and discovery notification. Verify these consequences before implementing retention or bulk deletion.
 
@@ -191,7 +191,12 @@ The application reads operating-system environment variables. It does not includ
 | `VITE_CUE_API_ORIGIN` | Build-time HTTPS API origin for separately packaged clients |
 | `GOOGLE_SERVICES_JSON_BASE64` | GitHub Actions secret used by the Android debug build workflow |
 
-Keep `CUE_CREDENTIAL_KEY` unchanged across redeployments. Losing it makes encrypted integration data unreadable. Rotating it requires decrypting with the old key and re-encrypting with the new one; simply changing the variable is not a migration. VAPID changes require browser resubscription. Distinguish these keys from the Django session/signing secret.
+Keep `CUE_CREDENTIAL_KEY` unchanged across redeployments. Losing it makes encrypted integration data and stored user messages unreadable. Rotating it requires decrypting with the old key and re-encrypting with the new one; simply changing the variable is not a migration. VAPID changes require browser resubscription. Distinguish these keys from the Django session/signing secret.
+
+### Field-level message encryption at rest
+
+In addition to OAuth/IMAP credentials and WhatsApp session keys, Cue encrypts sensitive user communications at rest in the database (`Message.body`, `Message.subject`, and `Meeting.original_message`) via `EncryptedTextField`. Encryption uses a deterministic HMAC-SHA256 user-derived Fernet key formatted as `cue:msg:v1:{user_id}:{token}` rooted in `CUE_CREDENTIAL_KEY` (or `SECRET_KEY`). This enforces cryptographic multi-tenant isolation: User A cannot decrypt User B's ciphertext (`InvalidToken`/`ValueError`). In Python memory, `EncryptedFieldDescriptor` and `from_db_value` transparently provide decrypted text for business logic, meeting parsing, and API responses. The `/api/search/` endpoint evaluates search matches across decrypted bodies in memory for the requesting user rather than querying raw SQL `LIKE` on ciphertext. Legacy unencrypted rows continue to read seamlessly.
+
 
 ## Integrations
 

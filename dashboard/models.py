@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from django.db import models
 from django.utils import timezone
 from django.contrib.auth.models import User
+from dashboard.credential_crypto import EncryptedTextField
 
 
 def _to_naive_dt(dt_str):
@@ -207,8 +208,8 @@ class Message(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='messages', db_column='user_id')
     source = models.CharField(max_length=100)
     sender = models.CharField(max_length=200, blank=True, null=True)
-    subject = models.CharField(max_length=500, blank=True, null=True)
-    body = models.TextField()
+    subject = EncryptedTextField(blank=True, null=True)
+    body = EncryptedTextField()
     received_at = models.DateTimeField()
     processed = models.BooleanField(default=False)
     review_dismissed_at = models.DateTimeField(null=True, blank=True)
@@ -355,7 +356,7 @@ class Meeting(models.Model):
     ends_at = models.DateTimeField(blank=True, null=True)
     location = models.CharField(max_length=300, blank=True, null=True)
     source = models.CharField(max_length=100)
-    original_message = models.TextField(blank=True, null=True)
+    original_message = EncryptedTextField(blank=True, null=True)
     status = models.CharField(max_length=20, default='pending')  # pending, confirmed, dismissed
     source_message = models.ForeignKey(
         Message, on_delete=models.SET_NULL,

@@ -29,9 +29,9 @@ def scan_account(account):
         if not Message.objects.filter(ingestion_key=key).exists():
             legacy = Message.objects.filter(user_id=account.user_id,
                 source=f'email:{account.name}', sender=raw.sender,
-                subject=raw.subject, body=raw.body, ingestion_key__isnull=True)
+                ingestion_key__isnull=True)
             for saved in legacy:
-                if _to_naive_dt(saved.received_at) == _to_naive_dt(raw.received_at):
+                if (saved.subject or '') == (raw.subject or '') and (saved.body or '') == (raw.body or '') and _to_naive_dt(saved.received_at) == _to_naive_dt(raw.received_at):
                     Message.objects.filter(pk=saved.pk, ingestion_key__isnull=True).update(ingestion_key=key)
                     break
         result = ingest_message(user=account.user, source=f'email:{account.pk}',
