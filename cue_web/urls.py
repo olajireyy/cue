@@ -39,8 +39,15 @@ urlpatterns = [
 ]
 
 if settings.CUE_SERVE_FRONTEND:
-    for route in ('', 'login', 'register', 'download', 'inbox', 'schedule', 'upcoming', 'alarms',
-                  'logs', 'history', 'rules', 'integrations', 'settings', 'setup', 'scan'):
+    spa_routes = (
+        '', 'login', 'register', 'forgot-password', 'reset-password', 'download',
+        'inbox', 'schedule', 'upcoming', 'alarms', 'logs', 'history', 'rules',
+        'integrations', 'settings', 'setup', 'scan',
+    )
+    for route in spa_routes:
         urlpatterns.append(path(route, spa_view, name=f'spa_{route or "home"}'))
+        if route:
+            urlpatterns.append(path(f"{route}/", spa_view, name=f'spa_{route}_slash'))
+
 
 urlpatterns.append(path('', include('dashboard.urls')))
