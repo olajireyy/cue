@@ -100,5 +100,16 @@ For locally installed Windows 0.2.5, separately test a new detection or Review i
 - Physical device verification:
   - **Verified 10 October 2026**: Windows 0.2.5 due reminder audio (~10 s Rapid pulse auto-stop in tray), Windows 0.2.5 Review notice audio and early stop / silent fallback, and two-device offline snooze vs dismiss reconnection reconciliation (Windows 0.2.5 vs Android v19 in both reconnection orders).
 
+## Native build candidates (Windows 0.2.6 & Android code 20)
+
+- Trigger manual workflows on GitHub Actions:
+  - `build-android-apk.yml` (`workflow_dispatch`), producing `Cue-Android-v<run_number>.apk` (targeting code 20) with the persistent v2 keystore.
+  - `build-windows-companion.yml` (`workflow_dispatch`), producing `CueSetup-v0.2.6.exe` with WebView2 bootstrapper.
+- Verify binary identity:
+  - Record GitHub run IDs, exact byte sizes, SHA-256 hashes, and verify Android v2 signer SHA-256 matches public release `5ABB8301D2C1E5746B3129E8F34D9799ED74FEE280F4533AFFC70ACFED384B83`.
+  - Verify local Windows installer execution, installed version 0.2.6.0, and tray launch.
+  - Public `/api/downloads/` and download page remain pinned to Android 19 and Windows 0.2.5 until the candidate binaries are published to GitLab and checked on devices.
+
+
 
 

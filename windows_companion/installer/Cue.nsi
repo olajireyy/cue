@@ -49,7 +49,7 @@ Section "Cue" Main
   CreateShortcut "$SMPROGRAMS\Cue\Cue.lnk" "$INSTDIR\Cue.exe"
   CreateShortcut "$SMPROGRAMS\Cue\Uninstall Cue.lnk" "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Cue" "DisplayName" "Cue"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Cue" "DisplayVersion" "0.2.5"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Cue" "DisplayVersion" "0.2.6"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Cue" "Publisher" "Jibril Olajuwon Olajire"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Cue" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Cue" "NoModify" 1

@@ -320,9 +320,18 @@ With the owner's authorization, the current editable report documents and submis
   - Added Chapter 2 implementation note documenting migration 0034 (`encrypted_queue` on `WhatsAppSocketSession`), loopback API serialization, in-flight deduplication, and zero-write handling for empty queues.
   - Updated the migration chain to run from `0001` through `0034` across 15 application models (plus Django User).
   - Recorded the empirical database write baseline (7.94 MB payload across 2,384 delta writes over 76,178 seconds, correlating with 0.87 GB Neon egress across 10 days).
-- **Repackaging**:
+- Repackaging:
   - The four current Word reports and blank evidence files were repackaged into `Corrected_Course_Reports_Updated_2026-10-10.zip`. The previous 9 October ZIP was preserved in dated local history with a source-to-destination manifest.
   - CSC396 and CSC398 were left untouched as their Office practical and SIWES placement records are historical. All September measurements, figures, and dates remain intact.
+
+## 10 October 2026 — Native candidate source preparation (Windows 0.2.6 & Android code 20)
+
+Affected CSC392 distribution and release claims:
+- Windows source version is prepared as 0.2.6 in `Cue.Companion.csproj`, `CueWindow.cs`, and `installer/Cue.nsi`. The manual workflow `build-windows-companion.yml` is configured to package `CueSetup-v0.2.6.exe` with the WebView2 bootstrapper and version-only naming convention.
+- The Android manual workflow `build-android-apk.yml` is configured to package `Cue-Android-v<github.run_number>.apk` (targeting version code 20) signed with the persistent keystore.
+- The public download API (`/api/downloads/`) and `/download` page continue advertising the verified Android 19 and Windows 0.2.5 releases with minimum supported versions set to off, until new workflow binaries are compiled, verified, and published.
+- Workflow outcomes, binary hashes, GitLab hosting, and device acceptance remain pending. Historical academic measurements, screenshots, test dates, and SIWES placement activities were not changed.
+
 
 
 
