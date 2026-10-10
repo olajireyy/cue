@@ -156,18 +156,22 @@ class ReminderApiTests(TestCase):
     def test_scan_creates_pending_then_confirm_creates_alarm(self):
         self.client.force_login(self.owner)
         UserPreference.objects.create(user=self.owner, trigger_keywords='defense', auto_alarm=False)
-        response = self.client.post('/scan/message/',
-            {'message_text': 'Defense tomorrow at 3pm', 'sender_name': 'Supervisor'},
-            content_type='application/json')
-        self.assertEqual(response.status_code, 200)
-        created = Meeting.objects.get(id=response.json()['meetings'][0]['id'])
-        self.assertEqual(created.user, self.owner)
-        self.assertEqual(created.status, 'pending')
-        self.assertEqual(created.alarms.count(), 0)
-        for _ in range(2):
-            response = self.client.post(f'/api/inbox/confirm/{created.id}/')
-        self.assertEqual(created.alarms.filter(kind='alarm').count(), 1)
-        self.assertEqual(created.alarms.count(), 5)
+        from dashboard.services import local_now
+        morning = local_now().replace(hour=9, minute=0, second=0, microsecond=0)
+        from unittest.mock import patch
+        with patch('dashboard.services.local_now', return_value=morning):
+            response = self.client.post('/scan/message/',
+                {'message_text': 'Defense tomorrow at 3pm', 'sender_name': 'Supervisor'},
+                content_type='application/json')
+            self.assertEqual(response.status_code, 200)
+            created = Meeting.objects.get(id=response.json()['meetings'][0]['id'])
+            self.assertEqual(created.user, self.owner)
+            self.assertEqual(created.status, 'pending')
+            self.assertEqual(created.alarms.count(), 0)
+            for _ in range(2):
+                response = self.client.post(f'/api/inbox/confirm/{created.id}/')
+            self.assertEqual(created.alarms.filter(kind='alarm').count(), 1)
+            self.assertEqual(created.alarms.count(), 5)
 
     def test_keyword_only_message_is_kept_without_invented_alarm(self):
         self.client.force_login(self.owner)

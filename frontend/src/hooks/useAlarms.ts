@@ -112,9 +112,10 @@ export function useAlarms(pollInterval = 10000) {
     if (permission === 'granted') {
       const kind = alarm.kind || 'alarm';
       const title = `${kind !== 'alarm' ? eventCountdown(alarm.event_at) : 'Alarm now'} · ${alarm.title}`;
+      const excerpt = alarm.source_excerpt ? ` · “${alarm.source_excerpt.length > 85 ? alarm.source_excerpt.slice(0, 84).trimEnd() + '…' : alarm.source_excerpt}”` : '';
       const options = {
         silent: alarm.alarm_options?.sound_enabled === false || (kind === 'reminder' && alarm.alarm_options?.notification_duration_seconds === 0),
-        body: `${alarm.starts_at_display}${alarm.location ? ` · ${alarm.location}` : ''}. ${kind === 'reminder' ? 'Open for details or cancel the remaining alarm.' : kind === 'heads_up' ? 'Got it acknowledges this alert; your alarm stays set.' : 'Open to snooze or dismiss.'}`,
+        body: `${alarm.starts_at_display}${alarm.location ? ` · ${alarm.location}` : ''}${excerpt}. ${kind === 'reminder' ? 'Open for details or cancel the remaining alarm.' : kind === 'heads_up' ? 'Got it acknowledges this alert; your alarm stays set.' : 'Open to snooze or dismiss.'}`,
         icon: '/icon-192.png',
       };
       try {

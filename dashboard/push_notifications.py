@@ -61,11 +61,15 @@ def _payload(alarm):
     pref = UserPreference.objects.filter(user=meeting.user).first()
     starts_at = meeting.starts_at_dt
     minutes = max(0, int((starts_at - local_now()).total_seconds() / 60)) if starts_at else 0
+    from dashboard.discovery_notifications import meeting_excerpt, _short
+    excerpt = meeting_excerpt(meeting, 85)
+    quote = f' · “{excerpt}”' if excerpt else ''
+    body = (meeting.source_caption + ' · ' if meeting.source_caption else '') + meeting.starts_at_display + (f' · {meeting.location}' if meeting.location else '') + quote
     return json.dumps({
         'alarm_id': alarm.pk,
         'notification_type': alarm.kind,
         'title': f"{event_countdown(meeting.starts_at) if alarm.kind != 'alarm' else 'Alarm now'} · {meeting.display_title}",
-        'body': (meeting.source_caption + ' · ' if meeting.source_caption else '') + meeting.starts_at_display + (f' · {meeting.location}' if meeting.location else ''),
+        'body': _short(body, 280),
         'url': f'/schedule?meeting={meeting.pk}',
         'tag': f'cue-alarm-{alarm.pk}',
         'minutes_before': minutes,

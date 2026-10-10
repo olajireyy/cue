@@ -47,14 +47,27 @@ def actionable(update, now):
         return meeting.status == 'confirmed' and meeting.alarms.filter(triggered=False).exists()
     return meeting.status == 'pending'
 
+def meeting_excerpt(meeting, limit=85):
+    """A bounded quote from the meeting's source message or original text."""
+    if not meeting:
+        return ''
+    source = getattr(meeting, 'source_message', None)
+    raw = (source.body if source and source.body else getattr(meeting, 'original_message', '')) or ''
+    return _short(raw, limit)
+
+
 def content(update):
     if update.message_id:
         title, body = review_notice(update.message)
         return title, body, f'/inbox?tab=review&message={update.message_id}'
     meeting = update.meeting
+    excerpt = meeting_excerpt(meeting, 85)
+    quote = f' · “{excerpt}”' if excerpt else ''
     if update.kind == 'alarm_set':
-        return (f'Alarm set · {meeting.display_title}', f'{meeting.source_caption + " · " if meeting.source_caption else ""}{meeting.starts_at_display}.', f'/schedule?meeting={meeting.pk}')
-    return (f'Detected · {meeting.display_title}', f'{meeting.source_caption + " · " if meeting.source_caption else ""}{meeting.starts_at_display}. Approve to set an alarm.', f'/inbox?meeting={meeting.pk}')
+        body = f'{meeting.source_caption + " · " if meeting.source_caption else ""}{meeting.starts_at_display}.{quote}'
+        return (f'Alarm set · {meeting.display_title}', _short(body, 280), f'/schedule?meeting={meeting.pk}')
+    body = f'{meeting.source_caption + " · " if meeting.source_caption else ""}{meeting.starts_at_display}. Approve to set an alarm.{quote}'
+    return (f'Detected · {meeting.display_title}', _short(body, 280), f'/inbox?meeting={meeting.pk}')
 
 
 REPEAT_CHOICES = ('off', 'auto', '30m', '1h', '6h', '12h', '1d', '7d')

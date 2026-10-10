@@ -59,8 +59,10 @@ def send_native_push(device, alarm, pref):
     raw = (source.body if source and source.body else alarm.meeting.original_message) or ''
     cleaned = ' '.join(raw.split())
     excerpt = cleaned[:420].rstrip() + ('…' if len(cleaned) > 420 else '')
+    from dashboard.discovery_notifications import meeting_excerpt, _short
+    quote = f' · “{meeting_excerpt(alarm.meeting, 85)}”' if meeting_excerpt(alarm.meeting, 85) else ''
     title = f"{event_countdown(alarm.meeting.starts_at) if alarm.kind != 'alarm' else 'Alarm now'} · {alarm.meeting.display_title}"
-    body = (alarm.meeting.source_caption + ' · ' if alarm.meeting.source_caption else '') + alarm.meeting.starts_at_display + (f' · {alarm.meeting.location}' if alarm.meeting.location else '')
+    body = _short((alarm.meeting.source_caption + ' · ' if alarm.meeting.source_caption else '') + alarm.meeting.starts_at_display + (f' · {alarm.meeting.location}' if alarm.meeting.location else '') + quote, 280)
     options = effective_options(alarm.meeting, pref)
     sound_key = options['notification_sound' if reminder else 'alarm_sound']
     sound = (f'cue_{sound_key}.wav' if sound_key in SOUNDS else 'default') if options['sound_enabled'] and (not reminder or options['notification_duration_seconds']>0) else None

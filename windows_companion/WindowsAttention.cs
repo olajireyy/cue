@@ -29,6 +29,24 @@ internal static class WindowsAttention
     [DllImport("user32.dll")]
     private static extern bool FlashWindowEx(ref FlashInfo info);
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LastInputInfo
+    {
+        public uint Size;
+        public uint Time;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetLastInputInfo(ref LastInputInfo plii);
+
+    public static TimeSpan GetIdleTime()
+    {
+        var info = new LastInputInfo { Size = (uint)Marshal.SizeOf<LastInputInfo>() };
+        if (!GetLastInputInfo(ref info)) return TimeSpan.Zero;
+        uint currentTick = (uint)Environment.TickCount;
+        return TimeSpan.FromMilliseconds(unchecked(currentTick - info.Time));
+    }
+
     public static void Show(Form form)
     {
         form.BringToFront();

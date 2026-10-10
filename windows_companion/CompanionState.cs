@@ -27,10 +27,17 @@ internal sealed class AlarmEntry
 internal sealed class AlarmSnapshot
 {
     [JsonPropertyName("owner")] public long Owner { get; set; }
+    [JsonPropertyName("version")] public string Version { get; set; } = "";
     [JsonPropertyName("preferences")] public AlarmPlaybackPreferences Preferences { get; set; } = new();
     [JsonPropertyName("alarms")] public List<AlarmEntry> Alarms { get; set; } = [];
     [JsonPropertyName("active_notifications")] public List<long> ActiveNotifications { get; set; } = [];
     [JsonPropertyName("notification_previews")] public List<NotificationPreview> NotificationPreviews { get; set; } = [];
+}
+
+internal sealed class SyncCheckResult
+{
+    [JsonPropertyName("changed")] public bool Changed { get; set; }
+    [JsonPropertyName("version")] public string Version { get; set; } = "";
 }
 
 internal sealed class AlarmPlaybackPreferences

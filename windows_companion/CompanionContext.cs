@@ -25,6 +25,10 @@ internal sealed class CompanionContext : ApplicationContext
     private volatile bool wakeSync;
     private bool revertingStartup;
     private bool actionWarningShown;
+    private string currentVersion = "";
+    private DateTime nextCheck = DateTime.MinValue;
+    private DateTime nextFullSync = DateTime.MinValue;
+    private bool checking;
 
     public CompanionContext()
     {
@@ -32,14 +36,14 @@ internal sealed class CompanionContext : ApplicationContext
         api.Restore(state);
         window = new CueWindow(state);
         window.SessionChanged += OnBrowserSessionChangedAsync;
-        window.SyncRequested += () => { nextSync = DateTime.MinValue; _ = SyncAsync(); };
+        window.SyncRequested += () => { currentVersion = ""; nextCheck = DateTime.MinValue; nextSync = DateTime.MinValue; _ = SyncAsync(); };
         window.PreviewRequested += (kind, options) => { if (kind == "heads_up") ShowTestAdvance(options); else ShowTestAlarm(options); };
         startupItem = new ToolStripMenuItem("Start when I sign in to Windows") { CheckOnClick = true, Checked = IsStartupEnabled() };
         startupItem.CheckedChanged += (_, _) => { if (!revertingStartup) SetStartup(startupItem.Checked); };
         var menu = new ContextMenuStrip();
         menu.Items.Add("Open Cue", null, (_, _) => window.ShowCue());
         menu.Items.Add("Open in browser", null, (_, _) => CueWindow.OpenInBrowser());
-        menu.Items.Add("Sync now", null, async (_, _) => await SyncAsync(true));
+        menu.Items.Add("Sync now", null, async (_, _) => { currentVersion = ""; await SyncAsync(true); });
         menu.Items.Add("Test notification window", null, (_, _) => ShowNotice("Cue test notice", "Windows alert windows are ready while Cue runs in the tray.", withSound: true));
         menu.Items.Add("Test alarm window", null, (_, _) => ShowTestAlarm());
         menu.Items.Add("Test advance alert", null, (_, _) => ShowTestAdvance());
@@ -52,7 +56,7 @@ internal sealed class CompanionContext : ApplicationContext
         tray.BalloonTipClicked += (_, _) => window.ShowCue();
         timer.Tick += async (_, _) =>
         {
-            if (wakeSync) { wakeSync = false; nextSync = DateTime.MinValue; }
+            if (wakeSync) { wakeSync = false; currentVersion = ""; nextCheck = DateTime.MinValue; nextSync = DateTime.MinValue; }
             if (!browserSessionPending) FireDue();
             if (windows.Count > 0 || reminderWindows.Count > 0)
             {
@@ -62,7 +66,7 @@ internal sealed class CompanionContext : ApplicationContext
                     await SyncAsync();
                 }
             }
-            else if (DateTime.UtcNow >= nextSync) await SyncAsync();
+            else if (DateTime.UtcNow >= nextCheck || DateTime.UtcNow >= nextSync) await CheckOrSyncAsync();
         };
         timer.Start();
         NetworkChange.NetworkAvailabilityChanged += OnNetworkChanged;
@@ -112,6 +116,9 @@ internal sealed class CompanionContext : ApplicationContext
         nextActionRetry = DateTime.MinValue;
         actionFailureCount = 0;
         actionWarningShown = false;
+        currentVersion = "";
+        nextCheck = DateTime.MinValue;
+        nextFullSync = DateTime.MinValue;
     }
 
     private void SignOutLocal()
@@ -121,6 +128,46 @@ internal sealed class CompanionContext : ApplicationContext
         state.Owner = 0;
         SecureStore.Save(state);
         api.Restore(state);
+    }
+
+    private async Task CheckOrSyncAsync()
+    {
+        if (checking || syncing || browserSessionPending || state.SessionId.Length == 0) return;
+        int interval = WindowsAttention.GetIdleTime() > TimeSpan.FromMinutes(5) ? 60 : 15;
+        nextCheck = DateTime.UtcNow.AddSeconds(interval);
+
+        if (string.IsNullOrEmpty(currentVersion) || DateTime.UtcNow >= nextFullSync)
+        {
+            await SyncAsync();
+            return;
+        }
+
+        checking = true;
+        try
+        {
+            var result = await api.CheckSyncAsync(currentVersion);
+            if (result.Changed)
+            {
+                await SyncAsync();
+            }
+            else
+            {
+                if (!string.IsNullOrEmpty(result.Version)) currentVersion = result.Version;
+            }
+        }
+        catch (Exception error)
+        {
+            nextCheck = DateTime.UtcNow.AddSeconds(15);
+            if (error is UnauthorizedAccessException && !sessionWarningShown)
+            {
+                ShowNotice("Cue sync delayed", "Sign in to Cue again to sync. Saved alarms can still ring offline.");
+                sessionWarningShown = true;
+            }
+        }
+        finally
+        {
+            checking = false;
+        }
     }
 
     private async Task SyncAsync(bool showResult = false)
@@ -154,6 +201,10 @@ internal sealed class CompanionContext : ApplicationContext
             if (snapshot.Owner != state.Owner) throw new InvalidOperationException("The server account differs from the saved Cue account. Sign out before switching users.");
             state.Alarms = snapshot.Alarms;
             state.PlaybackPreferences = (snapshot.Preferences ?? new()).Safe();
+            if (!string.IsNullOrEmpty(snapshot.Version)) currentVersion = snapshot.Version;
+            nextFullSync = DateTime.UtcNow.AddMinutes(10);
+            int checkInterval = WindowsAttention.GetIdleTime() > TimeSpan.FromMinutes(5) ? 60 : 15;
+            nextCheck = DateTime.UtcNow.AddSeconds(checkInterval);
             // A delayed action must not restore an alarm that this PC already dismissed or snoozed.
             foreach (var pending in state.PendingActions)
             {
@@ -402,12 +453,12 @@ internal sealed class CompanionContext : ApplicationContext
 
     private void OnNetworkChanged(object? sender, NetworkAvailabilityEventArgs args)
     {
-        if (args.IsAvailable) wakeSync = true;
+        if (args.IsAvailable) { wakeSync = true; currentVersion = ""; nextCheck = DateTime.MinValue; }
     }
 
     private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs args)
     {
-        if (args.Mode == PowerModes.Resume) wakeSync = true;
+        if (args.Mode == PowerModes.Resume) { wakeSync = true; currentVersion = ""; nextCheck = DateTime.MinValue; }
     }
 
     protected override void ExitThreadCore()

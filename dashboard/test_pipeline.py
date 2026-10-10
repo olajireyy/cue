@@ -603,7 +603,8 @@ class EmailScanTests(TestCase):
         self.pref = UserPreference.objects.create(user=self.user, trigger_keywords='defense', auto_alarm=True)
         self.account = EmailAccount.objects.create(user=self.user, name='Personal', host='imap.example.test',
             email='test@example.test', password='test-only', imap_uid_validity='123', imap_last_uid=5)
-        self.raw = RawEmail('Supervisor', 'Defense', 'Tomorrow at 3pm', local_now(), '123:6')
+        self.morning = local_now().replace(hour=9, minute=0, second=0, microsecond=0)
+        self.raw = RawEmail('Supervisor', 'Defense', 'Tomorrow at 3pm', self.morning, '123:6')
         self.batch = EmailBatch('123', 6, [self.raw])
 
     def test_password_is_encrypted_at_rest_and_decrypts_for_imap(self):
@@ -613,7 +614,8 @@ class EmailScanTests(TestCase):
         self.assertEqual(self.account.decrypted_password, 'test-only')
 
     def test_cursor_and_idempotency(self):
-        with patch('dashboard.email_scanner.fetch_email_batch', return_value=self.batch):
+        with patch('dashboard.services.local_now', return_value=self.morning), \
+             patch('dashboard.email_scanner.fetch_email_batch', return_value=self.batch):
             self.assertEqual(scan_account(self.account), 1)
             self.account.refresh_from_db()
             self.assertEqual(self.account.imap_last_uid, 6)
@@ -631,18 +633,20 @@ class EmailScanTests(TestCase):
         self.assertIsNone(self.account.last_scanned_at)
 
     def test_retry_after_partially_committed_batch(self):
-        another = RawEmail('Supervisor', 'Defense', 'Tomorrow at 4pm', local_now(), '123:7')
+        another = RawEmail('Supervisor', 'Defense', 'Tomorrow at 4pm', self.morning, '123:7')
         batch = EmailBatch('123', 7, [self.raw, another])
         def failing_ingest(**kwargs):
             if kwargs['external_id'] == '123:7':
                 raise RuntimeError('interrupted')
             return ingest_message(**kwargs)
-        with patch('dashboard.email_scanner.fetch_email_batch', return_value=batch), \
+        with patch('dashboard.services.local_now', return_value=self.morning), \
+             patch('dashboard.email_scanner.fetch_email_batch', return_value=batch), \
              patch('dashboard.email_scanner.ingest_message', side_effect=failing_ingest):
             with self.assertRaises(RuntimeError):
                 scan_account(self.account)
         self.assertEqual(Message.objects.count(), 1)
-        with patch('dashboard.email_scanner.fetch_email_batch', return_value=batch):
+        with patch('dashboard.services.local_now', return_value=self.morning), \
+             patch('dashboard.email_scanner.fetch_email_batch', return_value=batch):
             self.assertEqual(scan_account(self.account), 1)
         self.assertEqual((Message.objects.count(), Meeting.objects.count(), Alarm.objects.filter(kind='alarm').count()), (2, 2, 2))
         self.assertEqual(Alarm.objects.count(), 10)

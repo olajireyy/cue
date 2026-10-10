@@ -390,6 +390,22 @@ Affected CSC392 distribution and release claims:
   - The public download API (`/api/downloads/`) and `/download` page continue advertising verified releases Android 19 and Windows 0.2.5 with minimum supported versions set to off, until GitLab raw links are pinned.
   - Physical Android in-place upgrade, notification audio, and real due-reminder checks on 0.2.7 remain pending evidence. Historical measurements, screenshots, test dates, and SIWES placement activities were not changed.
 
+## 10 October 2026 — Windows companion conditional version polling & notification excerpt parity
+
+Affected CSC392 delivery, notification, and companion claims:
+- Windows Companion Delivery Latency (Option 2):
+  - To resolve the window where newly detected items and schedule updates could wait up to 5 minutes for the legacy polling cycle without imposing database or server load on Neon/Render, the companion implements lightweight conditional version polling via `GET /api/native/sync-check/?v=<version>`.
+  - Polling occurs every 15 seconds during active user keyboard/mouse activity (`GetLastInputInfo` idle time < 5 minutes) and backs off to 60 seconds when idle (> 5 minutes). A 10-minute safety fallback full sync is retained.
+  - The server computes a 16-character SHA-1 state version (`_user_sync_version`) from upcoming confirmed alarms, active actionable discovery notifications, and user preference update timestamps.
+  - When a version mismatch occurs (e.g. new message detected or schedule modified), the companion immediately triggers a full `/api/native/alarm-state/` synchronization, delivering updates in ~10–15 seconds. Active ringing alarms maintain 2-second accelerated sync.
+- Notification & Due Alarm Message Context Quotations:
+  - Parity with Review notification context: detected items (`detected`), auto-scheduled confirmations (`alarm_set`), and ringing/due alarms across Web push (`_payload`), native mobile push (`send_native_push`), Windows Companion (`native_alarm_state_api`), and React browser system notifications now include a bounded source-message excerpt in quotation marks (`· “{excerpt}”`).
+- Verification:
+  - Full test suites passed: 24 targeted tests in `dashboard.test_meeting_notifications` and `dashboard.test_native_alarm_actions`, 240/240 Django unit tests, 36/36 frontend service tests, and 20/20 WhatsApp bridge tests.
+  - C# compilation: `dotnet build windows_companion/Cue.Companion.csproj` succeeded in Debug and Release mode with 0 errors and 0 warnings.
+  - Historical report measurements, figures, screenshots, test dates, and SIWES placement records remain unaltered. Deliverables preserved in `private-docs/history/2026-10-10-before-companion-sync-and-excerpt-parity/`.
+
+
 
 
 

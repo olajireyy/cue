@@ -139,3 +139,66 @@ class MeetingNotificationDeliveryTests(TestCase):
                 _queue_new_notices(IngestionResult(message, []))
             worker.return_value.start.assert_called_once()
             self.assertEqual(worker.call_args.kwargs['args'], ([notice.pk],))
+
+    def test_confirm_alarm_and_detected_notifications_include_message_excerpt(self):
+        message = Message.objects.create(
+            user=self.user, source='WhatsApp @ Project Team', sender='Ada',
+            body='Let us discuss the quarterly roadmap tomorrow at 2pm in the conference room.',
+            received_at=timezone.now(),
+        )
+        self.meeting.source_message = message
+        self.meeting.save(update_fields=['source_message'])
+
+        detected_update = MeetingNotification.objects.create(meeting=self.meeting, kind='detected')
+        title_det, body_det, _ = content(detected_update)
+        self.assertIn('Detected', title_det)
+        self.assertIn('Approve to set an alarm.', body_det)
+        self.assertIn('“Let us discuss the quarterly roadmap', body_det)
+
+        self.meeting.status = 'confirmed'
+        self.meeting.save(update_fields=['status'])
+        detected_update.kind = 'alarm_set'
+        detected_update.save(update_fields=['kind'])
+        title_set, body_set, _ = content(detected_update)
+        self.assertIn('Alarm set', title_set)
+        self.assertIn('“Let us discuss the quarterly roadmap', body_set)
+
+    def test_due_alarm_payload_and_native_state_include_message_excerpt(self):
+        message = Message.objects.create(
+            user=self.user, source='WhatsApp @ Project Team', sender='Ada',
+            body='Sprint retrospective starts at 4pm in room B.', received_at=timezone.now(),
+        )
+        self.meeting.source_message = message
+        self.meeting.status = 'confirmed'
+        self.meeting.save(update_fields=['source_message', 'status'])
+        alarm = Alarm.objects.create(meeting=self.meeting, remind_at=self.meeting.starts_at)
+
+        from dashboard.push_notifications import _payload
+        web_payload = json.loads(_payload(alarm))
+        self.assertIn('“Sprint retrospective starts at 4pm', web_payload['body'])
+
+        self.client.force_login(self.user)
+        res = self.client.get('/api/native/alarm-state/').json()
+        self.assertTrue(res['version'])
+        alarm_row = res['alarms'][0]
+        self.assertIn('“Sprint retrospective starts at 4pm', alarm_row['body'])
+
+    def test_native_sync_check_detects_changes_and_returns_version(self):
+        self.client.force_login(self.user)
+        initial_res = self.client.get('/api/native/alarm-state/').json()
+        version = initial_res['version']
+        self.assertTrue(version)
+
+        check_same = self.client.get(f'/api/native/sync-check/?v={version}').json()
+        self.assertFalse(check_same['changed'])
+        self.assertEqual(check_same['version'], version)
+
+        check_diff = self.client.get('/api/native/sync-check/?v=outdated123').json()
+        self.assertTrue(check_diff['changed'])
+        self.assertEqual(check_diff['version'], version)
+
+        # Triggering a change (e.g. creating a notification) causes sync-check to report changed
+        MeetingNotification.objects.create(meeting=self.meeting, kind='detected')
+        check_after = self.client.get(f'/api/native/sync-check/?v={version}').json()
+        self.assertTrue(check_after['changed'])
+        self.assertNotEqual(check_after['version'], version)

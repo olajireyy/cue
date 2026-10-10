@@ -1514,6 +1514,39 @@ def native_alarm_action_api(request):
     return JsonResponse({'success': True, 'applied': True})
 
 
+def _user_sync_version(user, cutoff=None):
+    if cutoff is None:
+        cutoff = timezone.now() - timedelta(minutes=2)
+    import hashlib
+    alarm_rows = list(Alarm.objects.filter(
+        meeting__user=user, meeting__status='confirmed',
+        triggered=False, remind_at__gte=cutoff
+    ).order_by('remind_at').values_list('id', 'remind_at')[:60])
+    alarms_sig = ','.join(f'{aid}:{int(rt.timestamp())}' for aid, rt in alarm_rows)
+
+    from dashboard.discovery_notifications import actionable
+    notif_ids = [u.pk for u in MeetingNotification.objects.filter(
+        Q(meeting__user=user) | Q(message__user=user)
+    ).select_related('meeting', 'message').prefetch_related(
+        'message__extracted_meetings', 'message__meeting_evidence'
+    ).order_by('-id')[:200] if actionable(u, datetime.now())]
+    notifs_sig = ','.join(str(nid) for nid in notif_ids)
+
+    pref = UserPreference.objects.filter(user=user).first()
+    pref_sig = int(pref.updated_at.timestamp()) if pref and pref.updated_at else 0
+
+    combined = f'{pref_sig}|{alarms_sig}|{notifs_sig}'
+    return hashlib.sha1(combined.encode('utf-8')).hexdigest()[:16]
+
+
+def native_sync_check_api(request):
+    if not request.user.is_authenticated:
+        return JsonResponse({'error': 'Unauthorized'}, status=401)
+    version = _user_sync_version(request.user)
+    client_version = request.GET.get('v', '').strip()
+    return JsonResponse({'changed': client_version != version, 'version': version})
+
+
 def native_alarm_state_api(request):
     pref = _get_or_create_user_prefs(request.user)
     cutoff = timezone.now() - timedelta(minutes=2)
@@ -1521,8 +1554,8 @@ def native_alarm_state_api(request):
                          triggered=False, remind_at__lt=cutoff).update(triggered=True)
     rows = Alarm.objects.filter(meeting__user=request.user, meeting__status='confirmed',
                                 triggered=False, remind_at__gte=cutoff).select_related('meeting', 'meeting__source_message').order_by('remind_at')[:60]
-    from dashboard.discovery_notifications import actionable, review_notice
-    active_updates = [u for u in MeetingNotification.objects.filter(Q(meeting__user=request.user) | Q(message__user=request.user)).select_related('meeting', 'message').prefetch_related('message__extracted_meetings', 'message__meeting_evidence').order_by('-id')[:200] if actionable(u, datetime.now())]
+    from dashboard.discovery_notifications import actionable, review_notice, meeting_excerpt, _short
+    active_updates = [u for u in MeetingNotification.objects.filter(Q(meeting__user=request.user) | Q(message__user=request.user)).select_related('meeting', 'message', 'meeting__source_message').prefetch_related('message__extracted_meetings', 'message__meeting_evidence').order_by('-id')[:200] if actionable(u, datetime.now())]
     def notice_preview(update):
         meeting, message = update.meeting, update.message
         if message:
@@ -1534,12 +1567,14 @@ def native_alarm_state_api(request):
         return {'id': update.pk, 'title': title[:100], 'kind': update.kind,
                 'body': cleaned[:180].rstrip() + ('…' if len(cleaned) > 180 else '')}
 
-    return JsonResponse({'owner': request.user.pk, 'preferences': effective_options(None,pref),
+    version = _user_sync_version(request.user, cutoff=cutoff)
+    return JsonResponse({'owner': request.user.pk, 'version': version, 'preferences': effective_options(None,pref),
                          'active_notifications': [u.pk for u in active_updates],
                          'notification_previews': [notice_preview(u) for u in active_updates[:12]], 'alarms': [
         {'id': a.pk, 'kind': a.kind, 'event_at': int(a.meeting.starts_at.timestamp()*1000), 'at': int(a.remind_at.timestamp()*1000), 'meeting': a.meeting_id,
          'title': a.meeting.display_title, 'source_caption': a.meeting.source_caption,
-         'body': a.meeting.starts_at_display, 'location': a.meeting.location or '',
+         'body': _short(a.meeting.starts_at_display + (f' · {a.meeting.location}' if a.meeting.location else '') + (f' · “{meeting_excerpt(a.meeting, 85)}”' if meeting_excerpt(a.meeting, 85) else ''), 280),
+         'location': a.meeting.location or '',
          'details': _alarm_source_excerpt(a.meeting),
          'sound': effective_options(a.meeting, pref)['notification_sound' if a.kind == 'reminder' else 'alarm_sound'] if effective_options(a.meeting, pref)['sound_enabled'] else 'silent', 'snooze': effective_options(a.meeting, pref)['snooze_minutes'],
          'immersive': a.kind != 'reminder' and effective_options(a.meeting, pref)['immersive_alarm'],

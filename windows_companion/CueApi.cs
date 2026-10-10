@@ -59,6 +59,14 @@ internal sealed class CueApi : IDisposable
         return json.RootElement.GetProperty("user").GetProperty("id").GetInt64();
     }
 
+    public async Task<SyncCheckResult> CheckSyncAsync(string version)
+    {
+        using var response = await client.GetAsync($"api/native/sync-check/?v={Uri.EscapeDataString(version)}");
+        if (response.StatusCode == HttpStatusCode.Unauthorized) throw new UnauthorizedAccessException("Sign in again to synchronize Cue.");
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<SyncCheckResult>() ?? new SyncCheckResult { Changed = true };
+    }
+
     public async Task<AlarmSnapshot> GetAlarmsAsync()
     {
         using var response = await client.GetAsync("api/native/alarm-state/");
