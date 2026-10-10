@@ -43,6 +43,7 @@ public class CueMessagingService extends FirebaseMessagingService {
                 long remoteAt=Long.parseLong(data.getOrDefault("cue_alarm_at","0"));
                 if (local!=null && local.optLong("at")>=remoteAt &&
                     (local.optBoolean("armed") || !"waiting".equals(local.optString("state")))) return;
+                if (remoteAt < System.currentTimeMillis() - 60_000L) return;
                 if(remoteAt>0 && data.containsKey("cue_user_id")) {
                     org.json.JSONObject row=new org.json.JSONObject().put("duration",Integer.parseInt(data.getOrDefault("duration","60"))).put("notification_duration",Integer.parseInt(data.getOrDefault("notification_duration","3"))).put("max_retries",Integer.parseInt(data.getOrDefault("max_retries","2"))).put("vibrate",!"false".equals(data.get("vibrate")))
                         .put("kind",type).put("event_at",Long.parseLong(data.getOrDefault("cue_event_at","0"))).put("id",alarmId).put("at",remoteAt)

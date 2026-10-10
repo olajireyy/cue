@@ -347,6 +347,33 @@ Affected CSC392 distribution and release claims:
 - Updated `test_dashboard_omits_ended_events_from_active_timeline` in `test_pipeline.py` to match the schedule-state architecture, verifying that ended events are omitted from the active dashboard timeline (`schedule_completed=0`) and surfaced in the completed schedule section (`/api/upcoming/?section=completed`).
 - Full Django test suite across `dashboard` and `cue` completed cleanly: 291 of 291 tests passed in 227.9s with 0 errors and 0 failures, confirming 100% precision across 4,560 generative non-meeting scenarios and 100% recall across 2,400 positive meeting scenarios.
 
+## 10 October 2026 — Ringing snooze stepper, 2-second cross-device dismissal reconciliation, and past-due reconnect alarm suppression
+
+Affected CSC392 claims: alarm ringing interaction semantics, cross-device multi-client dismissal latency, and offline/reconnection alarm reconciliation behavior.
+
+- **Ringing overlay snooze adjustment**:
+  - Web (`AlarmModal.tsx` & `useAlarms.ts`): added inline `[-]` and `[+]` duration stepper buttons, quick minute chips (`1m`, `5m`, `10m`, `15m`, `30m`), and a custom duration slider directly inside the ringing action row, allowing users to increase or decrease snooze minutes while the alarm is ringing before tapping Snooze.
+  - Windows desktop companion (`AlarmForm.cs`): added inline `[-]` and `[+]` stepper buttons directly beside the Snooze button (`Zzz {mins}m`) to adjust snooze minutes from 1 to 1440 minutes while ringing.
+  - Android native app (`CueAlarmActivity.java`, `CueAlarmStore.java`): added an interactive `[ − ] Snooze X min [ + ]` stepper pill directly above the action buttons, passing the custom snooze minutes to `CueAlarmStore.act()` to schedule the precise delay.
+- **Cross-device dismissal synchronization (2-second accelerated poll)**:
+  - Web: `useAlarms.ts` initiates a 2-second due-alarm poll while any alarm is actively ringing (`isRinging=true`), closing the ringing modal and halting web audio within two seconds if dismissed on Android or desktop.
+  - Windows companion: `CompanionContext.cs` checks the server every two seconds while an alarm or reminder window is open, closing `AlarmForm` and stopping `SoundPlayer` audio within two seconds if dismissed remotely.
+  - Android native: `CueAlarmService.java` reduces its ringing snapshot reconcile poll from 15 seconds to two seconds, stopping playback and vibration within two seconds when another device dismisses the alarm.
+- **Past-due alarm suppression on reconnect**:
+  - Windows companion: in `FireDue()`, if an alarm's scheduled time passed by more than 60 seconds (`now - alarm.At > 60_000`) while offline, sleeping, or closed, the companion suppresses the ringing window and audio playback, automatically queueing a `missed` action for server sync.
+  - Android native: `CueAlarmStore.schedule()`, `claim()`, and `receiveRemote()` reject playback and mark alarms handled/missed if the timestamp is more than 60 seconds in the past (`at < System.currentTimeMillis() - 60_000L`).
+  - Backend API: `dashboard/views.py` updates stale cutoff from 15 minutes to 2 minutes in `alarms_due_api` and auto-resolves unhandled alarms older than 2 minutes in `native_alarm_state_api` (`remind_at__gte=timezone.now() - timedelta(minutes=2)`), ensuring reconnecting devices do not receive obsolete alarms.
+- **Verification**:
+  - Django test suite: 237 tests pass, including new `test_past_due_alarms_are_suppressed_on_reconnect` in `dashboard/test_native_alarm_actions.py`.
+  - Frontend services tests: 36 tests pass (`node --test frontend\src\services\*.test.mjs`).
+  - WhatsApp bridge tests: 20 tests pass (`node --test whatsapp_bridge\*.test.mjs`).
+  - Native build compilation: C# `dotnet build windows_companion/Cue.Companion.csproj` passed with 0 warnings and 0 errors; frontend `npm run build` (`tsc && vite build`) passed with 0 errors.
+- **Pending evidence**:
+  - Physical multi-device verification of simultaneous ringing dismissal within 2 seconds across Android, Windows companion, and web browser.
+  - Physical test of reconnecting an offline phone/PC after an alarm has passed to confirm silent transition to missed state without ringing.
+  - Historical report measurements, figures, screenshots, test dates, and SIWES placement records remain unaltered.
+
+
 
 
 

@@ -145,3 +145,25 @@ class NativeAlarmActionTests(TestCase):
         self.assertEqual(preview['title'], 'Interview with Ayo')
         self.assertTrue(preview['body'].startswith('Interview details:'))
         self.assertLessEqual(len(preview['body']), 181)
+
+    def test_past_due_alarms_are_suppressed_on_reconnect(self):
+        # When a device reconnects after being disconnected/offline, alarms whose
+        # scheduled time has already passed (> 2 minutes ago) must not ring.
+        past_meeting = Meeting.objects.create(user=self.user, title='Passed standup', status='confirmed',
+                                             starts_at=timezone.now() - timedelta(minutes=10))
+        past_alarm = Alarm.objects.create(meeting=past_meeting, remind_at=timezone.now() - timedelta(minutes=5))
+        
+        # Native alarm snapshot must not include the past-due alarm to ring
+        state = self.client.get('/api/native/alarm-state/').json()
+        alarm_ids = [a['id'] for a in state['alarms']]
+        self.assertNotIn(past_alarm.pk, alarm_ids)
+        self.assertIn(self.alarm.pk, alarm_ids)
+
+        # The passed alarm is resolved/marked triggered so it won't ring later
+        past_alarm.refresh_from_db()
+        self.assertTrue(past_alarm.triggered)
+
+        # Web due alarms endpoint also suppresses the passed alarm
+        due = self.client.get('/api/alarms/due/').json()
+        due_ids = [a['alarm_id'] for a in due['due_alarms']]
+        self.assertNotIn(past_alarm.pk, due_ids)

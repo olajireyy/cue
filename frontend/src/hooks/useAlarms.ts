@@ -263,6 +263,15 @@ export function useAlarms(pollInterval = 10000) {
     };
   }, [desktopCompanion, fetchAlarms, checkDue, pollInterval]);
 
+  // While an alarm is actively ringing, poll frequently (every 2s) so that
+  // dismissing the alarm on another device (Android / Windows) silences and
+  // closes this modal promptly.
+  useEffect(() => {
+    if (desktopCompanion || !activeDueAlarm || activeDueAlarm.is_preview) return;
+    const fastPoll = window.setInterval(checkDue, 2000);
+    return () => window.clearInterval(fastPoll);
+  }, [desktopCompanion, activeDueAlarm?.alarm_id, activeDueAlarm?.remind_at, checkDue]);
+
   useEffect(() => {
     if (!activeDueAlarm || !alarmOptions.sound_enabled) return stopContinuousAlarmSound;
     const seconds=alarmOptions.alarm_duration_seconds ?? 60;

@@ -10,12 +10,13 @@ internal sealed class CompanionContext : ApplicationContext
     private readonly CueApi api = new();
     private readonly CueWindow window;
     private readonly NotifyIcon tray;
-    private readonly System.Windows.Forms.Timer timer = new() { Interval = 5000 };
+    private readonly System.Windows.Forms.Timer timer = new() { Interval = 1000 };
     private readonly ToolStripMenuItem startupItem;
     private readonly List<AlarmForm> windows = [];
     private readonly List<ReminderNoticeForm> reminderWindows = [];
     private DesktopNoticeForm? notice;
     private DateTime nextSync = DateTime.MinValue;
+    private DateTime nextRingingCheck = DateTime.MinValue;
     private DateTime nextActionRetry = DateTime.MinValue;
     private int actionFailureCount;
     private bool syncing;
@@ -53,7 +54,15 @@ internal sealed class CompanionContext : ApplicationContext
         {
             if (wakeSync) { wakeSync = false; nextSync = DateTime.MinValue; }
             if (!browserSessionPending) FireDue();
-            if (DateTime.UtcNow >= nextSync) await SyncAsync();
+            if (windows.Count > 0 || reminderWindows.Count > 0)
+            {
+                if (DateTime.UtcNow >= nextRingingCheck)
+                {
+                    nextRingingCheck = DateTime.UtcNow.AddSeconds(2);
+                    await SyncAsync();
+                }
+            }
+            else if (DateTime.UtcNow >= nextSync) await SyncAsync();
         };
         timer.Start();
         NetworkChange.NetworkAvailabilityChanged += OnNetworkChanged;
@@ -319,7 +328,13 @@ internal sealed class CompanionContext : ApplicationContext
             if (alarm.At > now || state.FiredRevisions.Contains(revision)) continue;
             state.FiredRevisions.Add(revision);
             SecureStore.Save(state);
-            if (now - alarm.At > TimeSpan.FromMinutes(15).TotalMilliseconds) continue;
+            // If this alert was scheduled more than 60 seconds ago (e.g. while the PC was disconnected,
+            // asleep, or offline), do not ring it upon reconnecting/waking. Mark missed to resolve the schedule.
+            if (now - alarm.At > 60_000)
+            {
+                QueueAction(alarm, "missed");
+                continue;
+            }
             if (alarm.Kind == "reminder")
             {
                 ShowReminder(alarm, true);

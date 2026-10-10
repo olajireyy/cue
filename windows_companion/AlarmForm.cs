@@ -162,11 +162,37 @@ internal sealed class AlarmForm : Form
         }
         else
         {
-            var snooze = MakeAction("Zzz", $"Snooze for {alarm.Snooze} minutes", false);
+            int currentSnooze = Math.Clamp(alarm.Snooze > 0 ? alarm.Snooze : 5, 1, 1440);
+            var snoozeMinus = MakeAction("−", "Decrease snooze duration", false);
+            snoozeMinus.Font = new Font("Segoe UI", 18, FontStyle.Bold);
+            var snoozeButton = MakeAction($"Zzz {currentSnooze}m", $"Snooze for {currentSnooze} minutes", false);
+            snoozeButton.Font = new Font("Segoe UI", 15, FontStyle.Bold);
+            var snoozePlus = MakeAction("+", "Increase snooze duration", false);
+            snoozePlus.Font = new Font("Segoe UI", 18, FontStyle.Bold);
             var dismiss = MakeAction("×", "Dismiss alarm", true);
-            snooze.Click += (_, _) => Finish("snooze");
+
+            var tip = new ToolTip();
+            snoozeMinus.Click += (_, _) =>
+            {
+                currentSnooze = currentSnooze <= 5 ? Math.Max(1, currentSnooze - 1) : currentSnooze - 5;
+                snoozeButton.Text = $"Zzz {currentSnooze}m";
+                snoozeButton.AccessibleName = $"Snooze for {currentSnooze} minutes";
+                tip.SetToolTip(snoozeButton, $"Snooze for {currentSnooze} minutes");
+            };
+            snoozePlus.Click += (_, _) =>
+            {
+                currentSnooze = currentSnooze < 5 ? currentSnooze + 1 : Math.Min(1440, currentSnooze + 5);
+                snoozeButton.Text = $"Zzz {currentSnooze}m";
+                snoozeButton.AccessibleName = $"Snooze for {currentSnooze} minutes";
+                tip.SetToolTip(snoozeButton, $"Snooze for {currentSnooze} minutes");
+            };
+            snoozeButton.Click += (_, _) =>
+            {
+                alarm.Snooze = currentSnooze;
+                Finish("snooze");
+            };
             dismiss.Click += (_, _) => Finish("dismiss");
-            actions.Controls.AddRange([snooze, dismiss]);
+            actions.Controls.AddRange([snoozeMinus, snoozeButton, snoozePlus, dismiss]);
         }
 
         Controls.Add(surface);
@@ -261,15 +287,40 @@ internal sealed class AlarmForm : Form
         detailText.SetBounds(inset, detailsTop + 44, contentWidth, 112);
         actions.SetBounds(inset, height - 96, contentWidth, 70);
         int gap = 12;
-        int buttonWidth = (contentWidth - gap) / 2;
-        for (int i = 0; i < actions.Controls.Count; i++)
+        int halfWidth = (contentWidth - gap) / 2;
+        if (actions.Controls.Count <= 2)
         {
-            var button = actions.Controls[i];
-            button.SetBounds(i * (buttonWidth + gap), 3, buttonWidth, 62);
-            using var buttonPath = RoundedRectangle(new Rectangle(0, 0, button.Width, button.Height), 16);
-            var old = button.Region;
-            button.Region = new Region(buttonPath);
-            old?.Dispose();
+            for (int i = 0; i < actions.Controls.Count; i++)
+            {
+                var button = actions.Controls[i];
+                button.SetBounds(i * (halfWidth + gap), 3, halfWidth, 62);
+                using var buttonPath = RoundedRectangle(new Rectangle(0, 0, button.Width, button.Height), 16);
+                var old = button.Region;
+                button.Region = new Region(buttonPath);
+                old?.Dispose();
+            }
+        }
+        else if (actions.Controls.Count >= 4)
+        {
+            var btnMinus = actions.Controls[0];
+            var btnSnooze = actions.Controls[1];
+            var btnPlus = actions.Controls[2];
+            var btnDismiss = actions.Controls[3];
+            int stepWidth = 46;
+            int stepGap = 6;
+            int snoozeWidth = halfWidth - (stepWidth * 2 + stepGap * 2);
+            btnMinus.SetBounds(0, 3, stepWidth, 62);
+            btnSnooze.SetBounds(stepWidth + stepGap, 3, snoozeWidth, 62);
+            btnPlus.SetBounds(stepWidth + stepGap + snoozeWidth + stepGap, 3, stepWidth, 62);
+            btnDismiss.SetBounds(halfWidth + gap, 3, halfWidth, 62);
+            for (int i = 0; i < actions.Controls.Count; i++)
+            {
+                var button = actions.Controls[i];
+                using var buttonPath = RoundedRectangle(new Rectangle(0, 0, button.Width, button.Height), 16);
+                var old = button.Region;
+                button.Region = new Region(buttonPath);
+                old?.Dispose();
+            }
         }
     }
 

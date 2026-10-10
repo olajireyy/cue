@@ -26,7 +26,7 @@ public class CueAlarmService extends Service {
         catch(Exception e) { android.util.Log.e("CueAlarm","Could not save missed alarm",e); }
     };
     private final Runnable reconcile=new Runnable() { public void run() {
-        CueAlarmSync.request(CueAlarmService.this); handler.postDelayed(this,15000);
+        CueAlarmSync.request(CueAlarmService.this); handler.postDelayed(this,2000);
     }};
 
     public static void refresh(Context c) {

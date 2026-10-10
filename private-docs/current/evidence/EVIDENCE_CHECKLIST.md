@@ -110,7 +110,11 @@ For locally installed Windows 0.2.5, separately test a new detection or Review i
 - Public GitLab distribution:
   - Public `/api/downloads/` and download page remain pinned to Android 19 and Windows 0.2.5 until candidate binaries are uploaded to GitLab and raw URLs are pinned.
 
+## Ringing snooze stepper, 2-second cross-device dismissal, and past-due reconnect suppression (10 October 2026)
 
-
-
-
+- Ringing overlay snooze stepper:
+  - Verify that while an alarm is actively ringing on Web, Android, and Windows companion, the user can adjust snooze duration (`[-]` and `[+]`) directly on the ringing surface before triggering snooze.
+- Real-time cross-device dismissal:
+  - Schedule an alarm. When ringing simultaneously on Android, Windows Companion, and Web, dismiss on one client (e.g. Android) and verify that the other active ringing surfaces (Windows `AlarmForm` and Web modal) close and stop audio within 2 seconds. Reverse test by dismissing on Windows or Web.
+- Past-due alarm suppression on reconnect:
+  - Disconnect device (or close companion / turn off network) before an alarm is due. Reconnect 2+ minutes after the scheduled alarm time. Confirm no ringing audio or alert modal is fired, and device records a `missed` status cleanly.

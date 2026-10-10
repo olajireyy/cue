@@ -130,7 +130,53 @@ public class CueAlarmActivity extends Activity {
             gotIt.setTextSize(17); gotIt.setTextColor(Color.WHITE); gotIt.setBackground(surface("#0B9587",18));
             actions.addView(gotIt,new LinearLayout.LayoutParams(-1,dp(60)));
             gotIt.setOnClickListener(view -> {try {CueAlarmStore.act(this,row.optInt("id"),row.optLong("at"),false);draw();} catch(Exception e) {Toast.makeText(this,"Please try again",Toast.LENGTH_SHORT).show();}});
-        } else { actionButton(actions,row,true); actionButton(actions,row,false); }
+        } else {
+            int initialSnooze=row.optInt("snooze",5);
+            if(initialSnooze<=0) initialSnooze=5;
+            final int[] snoozeMins=new int[]{initialSnooze};
+
+            LinearLayout stepper=new LinearLayout(this);
+            stepper.setOrientation(LinearLayout.HORIZONTAL);
+            stepper.setGravity(Gravity.CENTER);
+            stepper.setBackground(surface("#FFFFFF",20));
+            LinearLayout.LayoutParams stepperParams=new LinearLayout.LayoutParams(-2,dp(42));
+            stepperParams.gravity=Gravity.CENTER_HORIZONTAL;
+            stepperParams.bottomMargin=dp(12);
+            content.addView(stepper,content.indexOfChild(actions),stepperParams);
+
+            TextView minus=new TextView(this);
+            minus.setText("−"); minus.setTextSize(22); minus.setTextColor(Color.parseColor("#087F73"));
+            minus.setGravity(Gravity.CENTER); minus.setPadding(dp(16),0,dp(14),0);
+            minus.setTypeface(android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.BOLD));
+            minus.setContentDescription("Decrease snooze minutes");
+            stepper.addView(minus,new LinearLayout.LayoutParams(-2,-1));
+
+            TextView snoozeLabel=new TextView(this);
+            snoozeLabel.setText("Snooze "+snoozeMins[0]+" min");
+            snoozeLabel.setTextSize(14); snoozeLabel.setTextColor(Color.parseColor("#173C3A"));
+            snoozeLabel.setGravity(Gravity.CENTER); snoozeLabel.setPadding(dp(4),0,dp(4),0);
+            snoozeLabel.setTypeface(android.graphics.Typeface.create("sans-serif-medium",0));
+            stepper.addView(snoozeLabel,new LinearLayout.LayoutParams(-2,-1));
+
+            TextView plus=new TextView(this);
+            plus.setText("+"); plus.setTextSize(22); plus.setTextColor(Color.parseColor("#087F73"));
+            plus.setGravity(Gravity.CENTER); plus.setPadding(dp(14),0,dp(16),0);
+            plus.setTypeface(android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.BOLD));
+            plus.setContentDescription("Increase snooze minutes");
+            stepper.addView(plus,new LinearLayout.LayoutParams(-2,-1));
+
+            minus.setOnClickListener(v -> {
+                snoozeMins[0] = snoozeMins[0] <= 5 ? Math.max(1, snoozeMins[0] - 1) : snoozeMins[0] - 5;
+                snoozeLabel.setText("Snooze "+snoozeMins[0]+" min");
+            });
+            plus.setOnClickListener(v -> {
+                snoozeMins[0] = snoozeMins[0] < 5 ? snoozeMins[0] + 1 : Math.min(1440, snoozeMins[0] + 5);
+                snoozeLabel.setText("Snooze "+snoozeMins[0]+" min");
+            });
+
+            actionButton(actions,row,true,snoozeMins);
+            actionButton(actions,row,false,null);
+        }
         ScrollView scroll=new ScrollView(this); scroll.setBackground(gradient("#E3F4EC","#F8EFE1",0)); scroll.setFillViewport(true); scroll.setClipToPadding(false); scroll.addView(content); setContentView(scroll);
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(scroll,(view,insets)-> {
             androidx.core.graphics.Insets bars=insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
@@ -138,7 +184,7 @@ public class CueAlarmActivity extends Activity {
         });
         androidx.core.view.ViewCompat.requestApplyInsets(scroll);
     }
-    private void actionButton(LinearLayout parent,JSONObject row,boolean snooze) {
+    private void actionButton(LinearLayout parent,JSONObject row,boolean snooze,final int[] customMinutes) {
         View button=new View(this) {
             private final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
             @Override protected void onDraw(android.graphics.Canvas canvas) {
@@ -152,13 +198,18 @@ public class CueAlarmActivity extends Activity {
             }
             @Override public CharSequence getAccessibilityClassName() { return Button.class.getName(); }
         };
-        button.setContentDescription(snooze?"Snooze alarm for "+row.optInt("snooze",5)+" minutes":"Dismiss alarm");
+        int mins=customMinutes!=null&&customMinutes.length>0?customMinutes[0]:row.optInt("snooze",5);
+        button.setContentDescription(snooze?"Snooze alarm for "+mins+" minutes":"Dismiss alarm");
         button.setFocusable(true); button.setClickable(true);
         button.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Color.parseColor("#40808080")),
             surface(snooze?"#FFFFFF":"#0B9587",40),null));
         LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(dp(80),dp(80)); params.setMargins(dp(20),0,dp(20),dp(16)); parent.addView(button,params);
         button.setOnClickListener(view -> {
-            try { CueAlarmStore.act(this,row.optInt("id"),row.optLong("at"),snooze); draw(); }
+            try {
+                int chosen=customMinutes!=null&&customMinutes.length>0?customMinutes[0]:0;
+                CueAlarmStore.act(this,row.optInt("id"),row.optLong("at"),snooze,chosen);
+                draw();
+            }
             catch(Exception e) { Toast.makeText(this,"Could not save the alarm action. Please retry.",Toast.LENGTH_LONG).show(); }
         });
     }

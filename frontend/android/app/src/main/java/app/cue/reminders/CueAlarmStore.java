@@ -42,7 +42,15 @@ public final class CueAlarmStore {
     }
     static void schedule(Context c, JSONObject row) {
         int id = row.optInt("id"); long at = row.optLong("at");
-        if (!"waiting".equals(row.optString("state")) || at < System.currentTimeMillis()-15*60_000L) return;
+        if (!"waiting".equals(row.optString("state"))) return;
+        if (at < System.currentTimeMillis() - 60_000L) {
+            try {
+                row.put("state", "handled");
+                row.put("status", "missed");
+                row.put("armed", false);
+            } catch(Exception ignored) {}
+            return;
+        }
         long deliveryAt=Math.max(at,System.currentTimeMillis()+1000);
         AlarmManager manager = (AlarmManager)c.getSystemService(Context.ALARM_SERVICE);
         PendingIntent alarm = pending(c, id, at);
@@ -117,18 +125,21 @@ public final class CueAlarmStore {
         JSONObject old=rows.optJSONObject(String.valueOf(row.getInt("id")));
         if(old!=null && old.optLong("at")>=row.getLong("at") &&
            (old.optBoolean("armed") || !"waiting".equals(old.optString("state")))) return false;
-        if(row.getLong("at")<System.currentTimeMillis()-15*60_000L || row.getLong("at")>System.currentTimeMillis()+1000) return false;
+        if(row.getLong("at")<System.currentTimeMillis()-60_000L || row.getLong("at")>System.currentTimeMillis()+1000) return false;
         row.put("state","waiting"); rows.put(String.valueOf(row.getInt("id")),row); state.put("alarms",rows); save(c,state);
         return true;
     }
     public static synchronized boolean claim(Context c, int id, long at) throws Exception {
         JSONObject state=read(c), row=records(state).optJSONObject(String.valueOf(id));
         if (row == null || row.optLong("at") != at || !"waiting".equals(row.optString("state"))) return false;
-        if (at > System.currentTimeMillis()+1000 || System.currentTimeMillis()-at > 15*60_000L) return false;
+        if (at > System.currentTimeMillis()+1000 || System.currentTimeMillis()-at > 60_000L) return false;
         row.put("state", "ringing"); row.put("delivered_at",System.currentTimeMillis()); row.put("late_ms",Math.max(0,System.currentTimeMillis()-at)); save(c,state); return true;
     }
     public static synchronized void act(Context c, int id, long expected, boolean snooze) throws Exception {
-        act(c,id,expected,snooze?"snooze":"dismiss");
+        act(c,id,expected,snooze?"snooze":"dismiss",0);
+    }
+    public static synchronized void act(Context c, int id, long expected, boolean snooze, int customMinutes) throws Exception {
+        act(c,id,expected,snooze?"snooze":"dismiss",customMinutes);
     }
     public static synchronized void cancelEvent(Context c,int id,long expected) throws Exception {
         JSONObject state=read(c), rows=records(state), source=rows.optJSONObject(String.valueOf(id));
@@ -150,17 +161,19 @@ public final class CueAlarmStore {
     }
     public static synchronized void timeout(Context c,int id,long expected) throws Exception {
         JSONObject row=get(c,id); if(row==null) return;
-        act(c,id,expected,"heads_up".equals(row.optString("kind"))?"missed":row.optInt("retries")<row.optInt("max_retries",2)?"auto_snooze":"missed");
+        act(c,id,expected,"heads_up".equals(row.optString("kind"))?"missed":row.optInt("retries")<row.optInt("max_retries",2)?"auto_snooze":"missed",0);
     }
-    private static void act(Context c,int id,long expected,String kind) throws Exception {
+    private static void act(Context c,int id,long expected,String kind,int customMinutes) throws Exception {
         boolean snooze="snooze".equals(kind)||"auto_snooze".equals(kind);
         JSONObject state=read(c), row=records(state).optJSONObject(String.valueOf(id));
         if (row==null || row.optLong("at")!=expected || !"ringing".equals(row.optString("state"))) return;
-        long target=snooze ? System.currentTimeMillis()+Math.max(1, Math.min(1440,row.optInt("snooze",5)))*60_000L : expected;
+        int mins=customMinutes>0?customMinutes:row.optInt("snooze",5);
+        long target=snooze ? System.currentTimeMillis()+Math.max(1, Math.min(1440,mins))*60_000L : expected;
         JSONArray queue=actions(state);
         queue.put(new JSONObject().put("uuid",UUID.randomUUID().toString()).put("alarm_id",id)
             .put("expected_at",expected).put("action",kind).put("target_at",target));
         state.put("actions",queue);
+        row.put("snooze",mins);
         row.put("retries","auto_snooze".equals(kind)?row.optInt("retries")+1:"snooze".equals(kind)?0:row.optInt("retries"));
         row.put("status",snooze?"snoozed":"missed".equals(kind)?"missed":"dismissed");
         row.put("state",snooze?"waiting":"handled"); row.put("at",target); row.put("armed",false); save(c,state);

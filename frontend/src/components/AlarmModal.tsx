@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { BellRing, Check, ChevronDown, Clock3, ExternalLink, MapPin, X } from 'lucide-react';
+import { BellRing, Check, ChevronDown, Clock3, ExternalLink, MapPin, Minus, Plus, X } from 'lucide-react';
 import { DueAlarm } from '../types';
 import { AlarmOptions } from '../hooks/useAlarms';
 import { CueLogo } from './CueLogo';
@@ -17,7 +17,7 @@ interface AlarmModalProps {
 export const AlarmModal: React.FC<AlarmModalProps> = ({ alarm, options, onDismiss, onCancelAlarm, onSnooze }) => {
   const [showDetails, setShowDetails] = useState(false);
   const [showSnoozeChoices, setShowSnoozeChoices] = useState(false);
-  const [customSnooze, setCustomSnooze] = useState(1);
+  const [customSnooze, setCustomSnooze] = useState(() => options.snooze_minutes || 5);
   const [now, setNow] = useState(() => new Date());
   const primaryRef = useRef<HTMLButtonElement>(null);
 
@@ -34,9 +34,10 @@ export const AlarmModal: React.FC<AlarmModalProps> = ({ alarm, options, onDismis
     document.title = `Alarm · ${alarm.title} · Cue`;
     setShowDetails(false);
     setShowSnoozeChoices(false);
+    setCustomSnooze(options.snooze_minutes || 5);
     primaryRef.current?.focus({ preventScroll: true });
     return () => { document.body.style.overflow = previousOverflow; document.title = previousTitle; };
-  }, [alarm?.alarm_id, alarm?.remind_at]);
+  }, [alarm?.alarm_id, alarm?.remind_at, options.snooze_minutes]);
 
   if (!alarm) return null;
   const headsUp = alarm.kind === 'heads_up';
@@ -89,19 +90,90 @@ export const AlarmModal: React.FC<AlarmModalProps> = ({ alarm, options, onDismis
             {!alarm.source_excerpt && !alarm.location && <p>No other details were saved for this event.</p>}
           </div>}
 
-          <div className="mt-4 flex items-center justify-center gap-12 sm:justify-start sm:gap-3">
+          <div className="mt-4 flex items-center justify-center gap-3 sm:justify-start">
             {!headsUp && (
-              <div className="flex h-20 w-20 overflow-hidden rounded-full border border-[#cfe4dd] bg-white shadow-sm sm:h-16 sm:w-auto sm:flex-1 sm:rounded-2xl">
-                <button type="button" onClick={() => onSnooze(defaultSnooze)} aria-label={`Snooze alarm for ${defaultSnooze} minutes`} title={`Snooze ${defaultSnooze} minutes`} className="flex min-w-0 flex-1 items-center justify-center text-xl font-extrabold italic tracking-[-.07em] text-[#087f73] transition hover:bg-[#e8f5ef]">Zzz</button>
-                <button type="button" onClick={() => { if (!showSnoozeChoices) setCustomSnooze(defaultSnooze); setShowSnoozeChoices((open) => !open); }} aria-label="Choose snooze duration" aria-expanded={showSnoozeChoices} className="hidden w-14 items-center justify-center border-l border-[#e1eee8] text-[#087f73] transition hover:bg-[#e8f5ef] sm:flex"><ChevronDown className="h-5 w-5" /></button>
+              <div className="flex h-20 items-center overflow-hidden rounded-2xl border border-[#cfe4dd] bg-white shadow-sm sm:h-16 sm:flex-1">
+                <button
+                  type="button"
+                  onClick={() => setCustomSnooze((prev) => Math.max(1, prev <= 5 ? prev - 1 : prev - 5))}
+                  aria-label="Decrease snooze duration"
+                  title="Decrease snooze time"
+                  className="flex h-full w-14 items-center justify-center border-r border-[#e1eee8] text-[#087f73] transition hover:bg-[#e8f5ef]"
+                >
+                  <Minus className="h-5 w-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSnooze(customSnooze)}
+                  aria-label={`Snooze alarm for ${customSnooze} minutes`}
+                  title={`Snooze ${customSnooze} minutes`}
+                  className="flex min-w-0 flex-1 flex-col items-center justify-center px-3 py-1 text-center transition hover:bg-[#e8f5ef]"
+                >
+                  <span className="text-xl font-extrabold italic tracking-[-.05em] text-[#087f73]">Zzz</span>
+                  <span className="text-xs font-bold text-[#49635f]">{customSnooze} min</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCustomSnooze((prev) => Math.min(1440, prev < 5 ? prev + 1 : prev + 5))}
+                  aria-label="Increase snooze duration"
+                  title="Increase snooze time"
+                  className="flex h-full w-14 items-center justify-center border-l border-[#e1eee8] text-[#087f73] transition hover:bg-[#e8f5ef]"
+                >
+                  <Plus className="h-5 w-5" />
+                </button>
               </div>
             )}
-            <button ref={primaryRef} type="button" onClick={onDismiss} aria-label={headsUp ? 'Got it' : 'Dismiss alarm'} title={headsUp ? 'Got it' : 'Dismiss'} className={`flex h-20 items-center justify-center gap-2 bg-[#0b9587] px-6 text-base font-bold text-white shadow-[0_12px_28px_rgba(11,149,135,.2)] transition hover:bg-[#087f73] sm:h-16 sm:rounded-2xl ${headsUp ? 'rounded-2xl' : 'w-20 rounded-full sm:w-auto sm:flex-1'}`}>
-              {headsUp ? <Check className="h-7 w-7" aria-hidden="true" /> : <X className="h-8 w-8" aria-hidden="true" />}{headsUp && <span>Got it</span>}
+            <button
+              ref={primaryRef}
+              type="button"
+              onClick={onDismiss}
+              aria-label={headsUp ? 'Got it' : 'Dismiss alarm'}
+              title={headsUp ? 'Got it' : 'Dismiss'}
+              className={`flex h-20 items-center justify-center gap-2 bg-[#0b9587] px-6 text-base font-bold text-white shadow-[0_12px_28px_rgba(11,149,135,.2)] transition hover:bg-[#087f73] sm:h-16 sm:rounded-2xl ${headsUp ? 'w-full rounded-2xl sm:flex-1' : 'w-24 rounded-2xl sm:w-auto sm:flex-1'}`}
+            >
+              {headsUp ? <Check className="h-7 w-7" aria-hidden="true" /> : <X className="h-8 w-8" aria-hidden="true" />}
+              {headsUp && <span>Got it</span>}
             </button>
           </div>
-          {!headsUp && <button type="button" onClick={() => { if (!showSnoozeChoices) setCustomSnooze(defaultSnooze); setShowSnoozeChoices((open) => !open); }} aria-expanded={showSnoozeChoices} className="mt-3 block w-full text-center text-sm font-semibold text-[#087f73] sm:hidden">{showSnoozeChoices ? 'Hide snooze options' : `Snooze ${defaultSnooze} min · Change`}</button>}
-          {showSnoozeChoices && !headsUp && <div className="mt-4 rounded-2xl border border-[#dceae5] bg-white p-4" aria-label="Snooze choices"><DurationSlider label="Snooze" min={1} max={1440} value={customSnooze} onChange={setCustomSnooze}/><button type="button" onClick={() => onSnooze(customSnooze)} className="mt-3 w-full rounded-xl bg-[#0b9587] px-4 py-3 font-bold text-white">Snooze {customSnooze} min</button></div>}
+          {!headsUp && (
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5 sm:justify-start">
+              <span className="text-xs font-semibold text-[#60736f]">Snooze:</span>
+              {[1, 5, 10, 15, 30].map((mins) => (
+                <button
+                  key={mins}
+                  type="button"
+                  onClick={() => setCustomSnooze(mins)}
+                  className={`rounded-full px-2.5 py-1 text-xs font-bold transition ${
+                    customSnooze === mins
+                      ? 'bg-[#0b9587] text-white shadow-sm'
+                      : 'bg-[#e8f5ef] text-[#087f73] hover:bg-[#d8efe5]'
+                  }`}
+                >
+                  {mins}m
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setShowSnoozeChoices((open) => !open)}
+                aria-expanded={showSnoozeChoices}
+                className="ml-auto text-xs font-semibold text-[#087f73] hover:underline"
+              >
+                {showSnoozeChoices ? 'Hide slider' : 'Custom slider'}
+              </button>
+            </div>
+          )}
+          {showSnoozeChoices && !headsUp && (
+            <div className="mt-4 rounded-2xl border border-[#dceae5] bg-white p-4" aria-label="Snooze choices">
+              <DurationSlider label="Snooze" min={1} max={1440} value={customSnooze} onChange={setCustomSnooze} />
+              <button
+                type="button"
+                onClick={() => onSnooze(customSnooze)}
+                className="mt-3 w-full rounded-xl bg-[#0b9587] px-4 py-3 font-bold text-white"
+              >
+                Snooze {customSnooze} min
+              </button>
+            </div>
+          )}
 
         </div>
       </motion.section>
