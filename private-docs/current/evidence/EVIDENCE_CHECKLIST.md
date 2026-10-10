@@ -69,7 +69,7 @@ Use a simple register: evidence ID, report section, claim/test, date, app commit
 
 ## Package changes
 
-CSC392 and CSC394 have current 9 October implementation notes for native downloads and migration 0033. The Android 19/Windows 0.2.5 release wording was updated in those two reports without changing historical measurements, figures, screenshots or test dates. CSC396 and CSC398 were left unchanged; all four reports earlier had bibliography sections and screenshot source labels removed at the owner's request. Earlier report files and ZIPs are in dated history. September test totals and the March–August SIWES placement remain historical. No new live-test success or training activity has been invented.
+CSC392 and CSC394 have current 10 October implementation notes for the 24-hour hosting bandwidth baseline, migration 0034 (WhatsApp queue durability across Render replacement), verified Windows 0.2.5 / Android v19 device acceptance, and explicit capture placeholders for Figures 4.7 and 4.8. The four current reports and blank evidence templates were repackaged into Corrected_Course_Reports_Updated_2026-10-10.zip without changing historical measurements, figures, screenshots or test dates. CSC396 and CSC398 were left unchanged. Earlier report files and ZIPs are in dated history. September test totals and the March–August SIWES placement remain historical. No new live-test success or training activity has been invented.
 
 ## Current download and update acceptance
 

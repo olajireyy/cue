@@ -309,4 +309,20 @@ The owner verified the outstanding physical device acceptance checks for Windows
 - **Two-Device Offline Reconciliation (Windows 0.2.5 vs Android v19)**: Both devices were offline at the scheduled alarm time. The owner snoozed on Windows and dismissed on Android. Upon reconnection, the server reconciled the actions, and the Windows companion closed its alarm overlay and stopped ringing once Android's dismissal reached the backend. Reversing the reconnection order similarly resolved the alarm cleanly without orphan in-app audio or conflicting state.
 - **Remaining pending evidence**: Verification of live PostgreSQL queue recovery during an actual production Render instance replacement or deployment wipe. Historical academic measurements, figures, screenshots, and test dates were not changed.
 
+## 10 October 2026 — Current report refresh (CSC392 & CSC394) and repackaging
+
+With the owner's authorization, the current editable report documents and submission package were refreshed:
+- **CSC392 (Software Project Report)**:
+  - Added the 10 October implementation and baseline note documenting migration 0034, durable WhatsApp queue recovery across instance replacement, and the empirical 24-hour hosting bandwidth baseline (Render 1.25 GB Service-Initiated vs 114 MB HTTP Responses, Neon 0.87 GB transfer, WhatsApp DB 0 full / 2,384 delta writes / 7.94 MB payload over 76,178 s).
+  - Documented the owner's verified physical device evidence for Windows 0.2.5 due reminder audio (~10s auto-stop), tray Review notice audio with immediate dismissal silence / 0s mute fallback, and two-device offline snooze vs dismiss reconnection reconciliation.
+  - Figure 4.7 and Figure 4.8 were configured with explicit placeholders (`DesktopAlarmForm` and `AlarmActivity`) and dedicated screenshot capture specifications in the body text detailing the required visual state and controls to capture for future replacement.
+- **CSC394 (Database Project Report)**:
+  - Added Chapter 2 implementation note documenting migration 0034 (`encrypted_queue` on `WhatsAppSocketSession`), loopback API serialization, in-flight deduplication, and zero-write handling for empty queues.
+  - Updated the migration chain to run from `0001` through `0034` across 15 application models (plus Django User).
+  - Recorded the empirical database write baseline (7.94 MB payload across 2,384 delta writes over 76,178 seconds, correlating with 0.87 GB Neon egress across 10 days).
+- **Repackaging**:
+  - The four current Word reports and blank evidence files were repackaged into `Corrected_Course_Reports_Updated_2026-10-10.zip`. The previous 9 October ZIP was preserved in dated local history with a source-to-destination manifest.
+  - CSC396 and CSC398 were left untouched as their Office practical and SIWES placement records are historical. All September measurements, figures, and dates remain intact.
+
+
 
