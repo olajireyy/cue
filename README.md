@@ -12,6 +12,7 @@ Cue turns meeting and event details in messages into reviewable reminders. It co
 - Approve, edit, dismiss, search, and manage events; optionally enable Auto-confirm for eligible future detections.
 - Deliver in-app alarms, browser push, Windows desktop alerts, and supported native Android/iOS notifications.
 - Store account-specific rules, onboarding progress, encrypted integration credentials, and delivery state.
+- User authentication with registration, session sign-in, and secure token-based password reset via email.
 
 Cue does not use a trained AI model. A notification accepted by a push provider is not proof that a device displayed it. The WhatsApp integration uses an unofficial linked-device library, not the WhatsApp Business Cloud API.
 

@@ -17,6 +17,9 @@ urlpatterns = [
     path('api/auth/login/', views.login_view, name='api_auth_login'),
     path('api/auth/register/', views.register_view, name='api_auth_register'),
     path('api/auth/logout/', views.logout_view, name='api_auth_logout'),
+    path('api/auth/password-reset/', views.api_password_reset_request, name='api_auth_password_reset'),
+    path('api/auth/password-reset/verify/', views.api_password_reset_verify, name='api_auth_password_reset_verify'),
+    path('api/auth/password-reset/confirm/', views.api_password_reset_confirm, name='api_auth_password_reset_confirm'),
 
     # Main dashboard pages
     path('', views.dashboard_view, name='dashboard'),

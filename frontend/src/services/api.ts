@@ -133,7 +133,26 @@ export const api = {
       body: JSON.stringify(data),
     });
   },
+  async requestPasswordReset(email: string): Promise<{ success: boolean; message: string }> {
+    return request('/api/auth/password-reset/', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    });
+  },
+  async verifyPasswordResetToken(uid: string, token: string): Promise<{ valid: boolean; username?: string; error?: string }> {
+    return request('/api/auth/password-reset/verify/', {
+      method: 'POST',
+      body: JSON.stringify({ uid, token }),
+    });
+  },
+  async confirmPasswordReset(payload: { uid: string; token: string; new_password: string }): Promise<{ success: boolean; message: string }> {
+    return request('/api/auth/password-reset/confirm/', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
   async logout(): Promise<{ success: boolean }> {
+
     let subscription: PushSubscription | null = null;
     try {
       const registration = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration('/') : undefined;

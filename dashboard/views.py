@@ -29,6 +29,13 @@ from django.db import transaction
 from django.conf import settings as django_settings
 from django.utils import timezone
 from django.core.signing import BadSignature, SignatureExpired
+from django.contrib.auth.tokens import default_token_generator
+from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
+from django.utils.encoding import force_bytes, force_str
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
+from django.core.mail import send_mail
+
 
 def _is_api_request(request):
     """Check if the incoming request expects a JSON API response."""
@@ -474,6 +481,139 @@ def logout_view(request):
         return JsonResponse({'success': True, 'message': 'You have been logged out.'})
     django_messages.info(request, 'You have been logged out.')
     return redirect('login')
+
+
+@csrf_exempt
+@require_POST
+def api_password_reset_request(request):
+    """Initiate password reset by sending a one-time link to user's email."""
+    data = _get_request_json(request)
+    identifier = (data.get('email') or data.get('username') or '').strip()
+    if not identifier:
+        return JsonResponse({'success': False, 'error': 'Enter your email address or username.'}, status=400)
+
+    # To prevent account enumeration, return this same success response regardless
+    generic_success = {
+        'success': True,
+        'message': 'If an account exists with that email address, password reset instructions have been sent.'
+    }
+
+    user = User.objects.filter(
+        Q(email__iexact=identifier) | Q(username__iexact=identifier),
+        is_active=True
+    ).first()
+
+    if not user or not user.email:
+        return JsonResponse(generic_success)
+
+    uid = urlsafe_base64_encode(force_bytes(user.pk))
+    token = default_token_generator.make_token(user)
+
+    frontend_url = getattr(django_settings, 'CUE_FRONTEND_URL', '').rstrip('/')
+    if not frontend_url:
+        frontend_url = request.build_absolute_uri('/')[:-1]
+
+    reset_link = f"{frontend_url}/reset-password?uid={uid}&token={token}"
+    name = user.get_full_name() or user.username
+    subject = "Reset your Cue password"
+    message_text = (
+        f"Hello {name},\n\n"
+        f"We received a request to reset your password for your Cue account.\n\n"
+        f"Click the link below to set a new password:\n"
+        f"{reset_link}\n\n"
+        f"This link is valid for a limited time and can only be used once. "
+        f"If you did not request a password reset, you can safely ignore this email.\n\n"
+        f"— The Cue Team\n"
+    )
+    html_message = (
+        f"<!DOCTYPE html>\n<html>\n"
+        f"<body style=\"font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1e293b; background-color: #f8fafc; padding: 24px;\">\n"
+        f"  <div style=\"max-width: 520px; margin: 0 auto; background: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; padding: 32px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);\">\n"
+        f"    <h2 style=\"margin-top: 0; color: #0f172a; font-size: 20px; font-weight: 700;\">Reset your Cue password</h2>\n"
+        f"    <p style=\"font-size: 14px; line-height: 1.6; color: #334155;\">Hello {name},</p>\n"
+        f"    <p style=\"font-size: 14px; line-height: 1.6; color: #334155;\">We received a request to reset your password for your Cue account. Click the button below to choose a new password:</p>\n"
+        f"    <div style=\"margin: 28px 0; text-align: center;\">\n"
+        f"      <a href=\"{reset_link}\" style=\"background-color: #0d9488; color: #ffffff; padding: 12px 24px; border-radius: 10px; text-decoration: none; font-size: 14px; font-weight: 600; display: inline-block;\">Reset Password</a>\n"
+        f"    </div>\n"
+        f"    <p style=\"font-size: 12px; line-height: 1.6; color: #64748b;\">Or copy and paste this link into your browser:<br><a href=\"{reset_link}\" style=\"color: #0d9488; word-break: break-all;\">{reset_link}</a></p>\n"
+        f"    <p style=\"font-size: 12px; line-height: 1.6; color: #64748b; margin-top: 24px; border-top: 1px solid #f1f5f9; padding-top: 16px;\">This link is valid for a limited time and can only be used once. If you did not make this request, you can safely ignore this message.</p>\n"
+        f"  </div>\n</body>\n</html>"
+    )
+
+    try:
+        send_mail(
+            subject=subject,
+            message=message_text,
+            from_email=django_settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[user.email],
+            html_message=html_message,
+            fail_silently=False,
+        )
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).exception("Failed to send password reset email: %s", exc)
+
+    return JsonResponse(generic_success)
+
+
+@csrf_exempt
+@require_POST
+def api_password_reset_verify(request):
+    """Verify that a password reset uid and token are currently valid."""
+    data = _get_request_json(request)
+    uid = data.get('uid', '').strip()
+    token = data.get('token', '').strip()
+    if not uid or not token:
+        return JsonResponse({'valid': False, 'error': 'Missing reset token or user id.'}, status=400)
+
+    try:
+        user_id = force_str(urlsafe_base64_decode(uid))
+        user = User.objects.filter(pk=user_id, is_active=True).first()
+    except Exception:
+        user = None
+
+    if user and default_token_generator.check_token(user, token):
+        return JsonResponse({'valid': True, 'username': user.username})
+
+    return JsonResponse({'valid': False, 'error': 'This password reset link is invalid or has expired.'}, status=400)
+
+
+@csrf_exempt
+@require_POST
+def api_password_reset_confirm(request):
+    """Confirm password reset with valid token and new password."""
+    data = _get_request_json(request)
+    uid = data.get('uid', '').strip()
+    token = data.get('token', '').strip()
+    new_password = data.get('new_password', '').strip()
+
+    if not uid or not token:
+        return JsonResponse({'success': False, 'error': 'Missing reset token or user id.'}, status=400)
+    if not new_password:
+        return JsonResponse({'success': False, 'error': 'Enter a new password.'}, status=400)
+
+    try:
+        user_id = force_str(urlsafe_base64_decode(uid))
+        user = User.objects.filter(pk=user_id, is_active=True).first()
+    except Exception:
+        user = None
+
+    if not user or not default_token_generator.check_token(user, token):
+        return JsonResponse({'success': False, 'error': 'This password reset link is invalid or has expired.'}, status=400)
+
+    try:
+        validate_password(new_password, user)
+    except ValidationError as err:
+        return JsonResponse({'success': False, 'error': '; '.join(err.messages)}, status=400)
+
+    user.set_password(new_password)
+    user.save()
+
+    return JsonResponse({
+        'success': True,
+        'message': 'Password has been reset successfully. You can now log in with your new password.'
+    })
+
 
 
 def _onboarding_state(pref):

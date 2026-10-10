@@ -4,7 +4,11 @@ from django.http import JsonResponse
 class DashboardAccessMiddleware:
     """Apply the same access rules to SPA endpoints and their legacy aliases."""
 
-    public_views = {'login_view', 'register_view', 'api_auth_me', 'api_auth_csrf', 'api_downloads', 'google_email_callback_view'}
+    public_views = {
+        'login_view', 'register_view', 'api_auth_me', 'api_auth_csrf',
+        'api_downloads', 'google_email_callback_view',
+        'api_password_reset_request', 'api_password_reset_verify', 'api_password_reset_confirm',
+    }
     post_views = {
         'logout_view', 'confirm_view', 'dismiss_view', 'clear_history_view',
         'reset_all_data_view', 'delete_message_view', 'quick_scan_message_view',
@@ -15,7 +19,9 @@ class DashboardAccessMiddleware:
         'api_meeting_update_location', 'api_scan_text', 'push_subscribe_api',
         'push_unsubscribe_api', 'push_test_api', 'native_device_register_api',
         'native_device_sync_api', 'native_device_unregister_api',
+        'api_password_reset_request', 'api_password_reset_verify', 'api_password_reset_confirm',
     }
+
 
     def __init__(self, get_response):
         self.get_response = get_response

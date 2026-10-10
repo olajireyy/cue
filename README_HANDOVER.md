@@ -125,7 +125,7 @@ Useful indexes include user/status/start time on meetings, user/processing/recei
 | Wrong extraction or review explanation | `cue/extractor/meeting_parser.py`, `date_parser.py`, `patterns.py`, `cleaner.py` |
 | Duplicate, reschedule, source evidence | `dashboard/services.py`, `dashboard/test_pipeline.py` |
 | Data fields, constraints, migration | `dashboard/models.py`, `dashboard/migrations/` |
-| Login, API response, ownership | `dashboard/views.py`, `dashboard/middleware.py`, `frontend/src/services/api.ts` |
+| Login, password reset, API response, ownership | `dashboard/views.py`, `dashboard/middleware.py`, `frontend/src/services/api.ts`, `frontend/src/pages/ForgotPasswordPage.tsx`, `frontend/src/pages/ResetPasswordPage.tsx` |
 | Onboarding | `SetupPage.tsx`, `useAuth.tsx`, `api_onboarding`, migration 0022 |
 | WhatsApp socket lifecycle | `dashboard/whatsapp_runtime.py`, `whatsapp_socket_api.py`, `whatsapp_bridge/worker.mjs` |
 | Encrypted socket persistence | `dashboard/whatsapp_socket_store.py`, `dashboard/whatsapp_socket_api.py`, `dashboard/credential_crypto.py`, `whatsapp_bridge/persistence.mjs`, `whatsapp_bridge/session.mjs` |
@@ -169,7 +169,17 @@ The application reads operating-system environment variables. It does not includ
 | `CUE_ANDROID_DOWNLOAD_URL` / `CUE_WINDOWS_DOWNLOAD_URL` | Optional public HTTPS file URLs for the web download banner; keep binary traffic off Render |
 | `CUE_ANDROID_MIN_SUPPORTED_VERSION_CODE` / `CUE_WINDOWS_MIN_SUPPORTED_VERSION` | Optional native client-side required-update threshold; leave unset until a compatible newer build and its upgrade path are verified |
 | `CUE_EMAIL_SCAN_INTERVAL_SECONDS` | Cron email interval; default 300, minimum 60 |
+| `CUE_EMAIL_BACKEND` | Optional Django email backend; defaults to SMTP when `CUE_EMAIL_HOST_USER` is set, otherwise console backend |
+| `CUE_EMAIL_HOST` | Outbound SMTP host; default `smtp.gmail.com` |
+| `CUE_EMAIL_PORT` | SMTP port; default `587` |
+| `CUE_EMAIL_USE_TLS` | `1` enables STARTTLS (default `1`) |
+| `CUE_EMAIL_USE_SSL` | `1` enables SSL; default `0` |
+| `CUE_EMAIL_HOST_USER` | SMTP username or service email address |
+| `CUE_EMAIL_HOST_PASSWORD` | SMTP password or Google App Password |
+| `CUE_DEFAULT_FROM_EMAIL` | Sender address for transactional emails (e.g. password resets); default `Cue <noreply@cue.app>` |
+| `CUE_EMAIL_TIMEOUT` | SMTP socket timeout in seconds; default `10` |
 | `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` | Google OAuth application credentials |
+
 | `CUE_VAPID_PUBLIC_KEY` / `CUE_VAPID_PRIVATE_KEY` / `CUE_VAPID_SUBJECT` | Stable browser-push identity and contact |
 | `CUE_FIREBASE_SERVICE_ACCOUNT_JSON` / `GOOGLE_APPLICATION_CREDENTIALS` | Android backend service-account configuration |
 | `CUE_APNS_KEY_PATH`, `CUE_APNS_KEY_ID`, `CUE_APNS_TEAM_ID` | APNs signing material and identifiers |
