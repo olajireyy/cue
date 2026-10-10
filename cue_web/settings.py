@@ -227,17 +227,22 @@ LOGIN_REDIRECT_URL = 'dashboard'
 LOGOUT_REDIRECT_URL = 'login'
 
 # Email Configuration
+EMAIL_HOST_USER = (os.getenv('CUE_EMAIL_HOST_USER') or os.getenv('EMAIL_HOST_USER') or '').strip()
+EMAIL_HOST_PASSWORD = (os.getenv('CUE_EMAIL_HOST_PASSWORD') or os.getenv('EMAIL_HOST_PASSWORD') or '').strip()
 EMAIL_BACKEND = os.getenv(
     'CUE_EMAIL_BACKEND',
-    'django.core.mail.backends.smtp.EmailBackend' if os.getenv('CUE_EMAIL_HOST_USER') else 'django.core.mail.backends.console.EmailBackend'
+    'django.core.mail.backends.smtp.EmailBackend' if EMAIL_HOST_USER else 'django.core.mail.backends.console.EmailBackend'
 )
-EMAIL_HOST = os.getenv('CUE_EMAIL_HOST', 'smtp.gmail.com')
-EMAIL_PORT = int(os.getenv('CUE_EMAIL_PORT', '587'))
-EMAIL_USE_TLS = os.getenv('CUE_EMAIL_USE_TLS', '1') == '1'
-EMAIL_USE_SSL = os.getenv('CUE_EMAIL_USE_SSL', '0') == '1'
-EMAIL_HOST_USER = os.getenv('CUE_EMAIL_HOST_USER', '')
-EMAIL_HOST_PASSWORD = os.getenv('CUE_EMAIL_HOST_PASSWORD', '')
-DEFAULT_FROM_EMAIL = os.getenv('CUE_DEFAULT_FROM_EMAIL', os.getenv('CUE_EMAIL_HOST_USER') or 'Cue <noreply@cue.app>')
-EMAIL_TIMEOUT = int(os.getenv('CUE_EMAIL_TIMEOUT', '10'))
+EMAIL_HOST = (os.getenv('CUE_EMAIL_HOST') or os.getenv('EMAIL_HOST') or 'smtp.gmail.com').strip()
+EMAIL_PORT = int(os.getenv('CUE_EMAIL_PORT') or os.getenv('EMAIL_PORT') or '587')
+EMAIL_USE_TLS = (os.getenv('CUE_EMAIL_USE_TLS') or os.getenv('EMAIL_USE_TLS') or '1') == '1'
+EMAIL_USE_SSL = (os.getenv('CUE_EMAIL_USE_SSL') or os.getenv('EMAIL_USE_SSL') or '0') == '1'
+DEFAULT_FROM_EMAIL = (
+    os.getenv('CUE_DEFAULT_FROM_EMAIL') or
+    os.getenv('DEFAULT_FROM_EMAIL') or
+    (f"Cue <{EMAIL_HOST_USER}>" if EMAIL_HOST_USER else 'Cue <noreply@cue.app>')
+).strip()
+EMAIL_TIMEOUT = int(os.getenv('CUE_EMAIL_TIMEOUT') or os.getenv('EMAIL_TIMEOUT') or '10')
+
 
 

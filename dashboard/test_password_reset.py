@@ -21,7 +21,8 @@ class PasswordResetTests(TestCase):
         self.assertEqual(response.status_code, 200)
         data = response.json()
         self.assertTrue(data['success'])
-        self.assertIn('password reset instructions have been sent', data['message'])
+        self.assertIn('Password reset link has been sent', data['message'])
+
 
         self.assertEqual(len(mail.outbox), 1)
         sent_email = mail.outbox[0]
@@ -51,14 +52,23 @@ class PasswordResetTests(TestCase):
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn('resetuser@example.com', mail.outbox[0].to)
 
-    def test_password_reset_nonexistent_account_returns_success_without_email(self):
+    def test_password_reset_nonexistent_account_returns_404(self):
         response = self.client.post('/api/auth/password-reset/', {
             'email': 'nonexistent@example.com',
         }, content_type='application/json')
+        self.assertEqual(response.status_code, 404)
+        data = response.json()
+        self.assertFalse(data['success'])
+        self.assertIn('No account found', data['error'])
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_password_reset_status_endpoint(self):
+        response = self.client.get('/api/auth/password-reset/status/')
         self.assertEqual(response.status_code, 200)
         data = response.json()
-        self.assertTrue(data['success'])
-        self.assertEqual(len(mail.outbox), 0)
+        self.assertIn('configured', data)
+        self.assertIn('backend', data)
+
 
     def test_password_reset_empty_input_returns_400(self):
         response = self.client.post('/api/auth/password-reset/', {

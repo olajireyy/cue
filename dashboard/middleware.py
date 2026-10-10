@@ -8,6 +8,7 @@ class DashboardAccessMiddleware:
         'login_view', 'register_view', 'api_auth_me', 'api_auth_csrf',
         'api_downloads', 'google_email_callback_view',
         'api_password_reset_request', 'api_password_reset_verify', 'api_password_reset_confirm',
+        'api_password_reset_status',
     }
     post_views = {
         'logout_view', 'confirm_view', 'dismiss_view', 'clear_history_view',

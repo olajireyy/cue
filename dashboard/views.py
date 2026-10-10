@@ -484,6 +484,30 @@ def logout_view(request):
 
 
 @csrf_exempt
+@require_GET
+def api_password_reset_status(request):
+    """Diagnostic check to inspect outbound email configuration without exposing secrets."""
+    host_user = getattr(django_settings, 'EMAIL_HOST_USER', '')
+    masked_user = ''
+    if host_user and '@' in host_user:
+        parts = host_user.split('@')
+        masked_user = f"{parts[0][:2]}***@{parts[1]}"
+    elif host_user:
+        masked_user = f"{host_user[:2]}***"
+
+    backend = getattr(django_settings, 'EMAIL_BACKEND', '')
+    return JsonResponse({
+        'configured': bool(host_user),
+        'backend': backend.split('.')[-1],
+        'host': getattr(django_settings, 'EMAIL_HOST', ''),
+        'port': getattr(django_settings, 'EMAIL_PORT', 587),
+        'user_configured': masked_user,
+        'tls': getattr(django_settings, 'EMAIL_USE_TLS', True),
+        'default_from': getattr(django_settings, 'DEFAULT_FROM_EMAIL', ''),
+    })
+
+
+@csrf_exempt
 @require_POST
 def api_password_reset_request(request):
     """Initiate password reset by sending a one-time link to user's email."""
@@ -492,19 +516,31 @@ def api_password_reset_request(request):
     if not identifier:
         return JsonResponse({'success': False, 'error': 'Enter your email address or username.'}, status=400)
 
-    # To prevent account enumeration, return this same success response regardless
-    generic_success = {
-        'success': True,
-        'message': 'If an account exists with that email address, password reset instructions have been sent.'
-    }
-
     user = User.objects.filter(
         Q(email__iexact=identifier) | Q(username__iexact=identifier),
         is_active=True
     ).first()
 
-    if not user or not user.email:
-        return JsonResponse(generic_success)
+    if not user:
+        return JsonResponse({
+            'success': False,
+            'error': 'No account found with that email address or username.'
+        }, status=404)
+
+    if not user.email:
+        return JsonResponse({
+            'success': False,
+            'error': f'Account "{user.username}" does not have an email address associated with it.'
+        }, status=400)
+
+    # Check whether server has outbound email credentials configured
+    backend = getattr(django_settings, 'EMAIL_BACKEND', '')
+    is_test = 'locmem' in backend
+    if not django_settings.EMAIL_HOST_USER and not is_test:
+        return JsonResponse({
+            'success': False,
+            'error': 'Outbound email is not yet configured on the server. Please add CUE_EMAIL_HOST_USER and CUE_EMAIL_HOST_PASSWORD in your Render environment variables.'
+        }, status=503)
 
     uid = urlsafe_base64_encode(force_bytes(user.pk))
     token = default_token_generator.make_token(user)
@@ -552,8 +588,16 @@ def api_password_reset_request(request):
     except Exception as exc:
         import logging
         logging.getLogger(__name__).exception("Failed to send password reset email: %s", exc)
+        return JsonResponse({
+            'success': False,
+            'error': f'Failed to send email: {exc}'
+        }, status=500)
 
-    return JsonResponse(generic_success)
+    return JsonResponse({
+        'success': True,
+        'message': f'Password reset link has been sent to {user.email}. Please check your inbox (and spam folder).'
+    })
+
 
 
 @csrf_exempt
