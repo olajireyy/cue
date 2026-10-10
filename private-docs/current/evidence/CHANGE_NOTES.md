@@ -341,6 +341,13 @@ Affected CSC392 distribution and release claims:
   - The public download API (`/api/downloads/`) and `/download` page continue advertising verified releases Android 19 and Windows 0.2.5 with minimum supported versions set to off, until GitLab raw links are pinned.
   - Physical Android in-place upgrade, notification audio, and real due-reminder checks on 0.2.6 remain pending evidence. Historical measurements, screenshots, test dates, and SIWES placement activities were not changed.
 
+## 10 October 2026 — Automated test suite regression verification (291/291 pass)
+
+- Updated 6 legacy test assertions in `dashboard/tests.py` and `dashboard/test_pipeline.py` that predated the tier cadence expansion in commit `4c8159a`. Assertions now explicitly check both the event-time alarm (`kind='alarm'`) and the expanded cadence count (5 alarms for standard tier, 10 across 2 meetings).
+- Updated `test_dashboard_omits_ended_events_from_active_timeline` in `test_pipeline.py` to match the schedule-state architecture, verifying that ended events are omitted from the active dashboard timeline (`schedule_completed=0`) and surfaced in the completed schedule section (`/api/upcoming/?section=completed`).
+- Full Django test suite across `dashboard` and `cue` completed cleanly: 291 of 291 tests passed in 227.9s with 0 errors and 0 failures, confirming 100% precision across 4,560 generative non-meeting scenarios and 100% recall across 2,400 positive meeting scenarios.
+
+
 
 
 

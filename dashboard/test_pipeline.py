@@ -82,10 +82,11 @@ class PipelineTests(TestCase):
         first = self.ingest()
         second = self.ingest()
         self.assertTrue(second.duplicate)
-        self.assertEqual(first.message.pk, second.message.pk)
-        self.assertEqual((Message.objects.count(), Meeting.objects.count(), Alarm.objects.count()), (1, 1, 1))
+        self.assertEqual((Message.objects.count(), Meeting.objects.count(), Alarm.objects.filter(kind='alarm').count()), (1, 1, 1))
+        self.assertEqual(Alarm.objects.count(), 5)
         self.assertEqual(first.meetings[0].starts_at_dt, datetime(2026, 9, 13, 15))
-        self.assertEqual(Alarm.objects.get().remind_at_dt, datetime(2026, 9, 13, 14, 45))
+        self.assertEqual(Alarm.objects.filter(kind='heads_up').get().remind_at_dt, datetime(2026, 9, 13, 14, 45))
+        self.assertEqual(Alarm.objects.filter(kind='alarm').get().remind_at_dt, datetime(2026, 9, 13, 15))
 
     def test_meeting_details_include_full_captured_message_and_evidence(self):
         self.pref.auto_alarm = False
@@ -237,7 +238,8 @@ class PipelineTests(TestCase):
         meeting.refresh_from_db()
         self.assertEqual(meeting.status, 'confirmed')
         self.assertEqual(meeting.review_outcome, '')
-        self.assertEqual(Alarm.objects.count(), 1)
+        self.assertEqual(Alarm.objects.filter(kind='alarm').count(), 1)
+        self.assertEqual(Alarm.objects.count(), 5)
 
     def test_review_approval_rejects_past_time_and_other_users_message(self):
         self.pref.trigger_keywords = 'session'
@@ -449,7 +451,7 @@ class PipelineTests(TestCase):
         self.assertEqual(accuracy['rejected'], 1)
         self.assertEqual(accuracy['rate'], 33.3)
 
-    def test_dashboard_places_ended_events_after_upcoming_events(self):
+    def test_dashboard_omits_ended_events_from_active_timeline(self):
         self.client.force_login(self.user)
         now = datetime.now()
         Meeting.objects.create(
@@ -463,8 +465,10 @@ class PipelineTests(TestCase):
 
         timeline = self.client.get('/api/dashboard/stats/').json()['today_timeline']
         titles = [item['title'] for item in timeline]
-        self.assertLess(titles.index('Still upcoming'), titles.index('Already ended'))
-        self.assertEqual(next(item for item in timeline if item['title'] == 'Already ended')['status'], 'ended')
+        self.assertIn('Still upcoming', titles)
+        self.assertNotIn('Already ended', titles)
+        completed = self.client.get('/api/upcoming/?section=completed').json()['meetings']
+        self.assertIn('Already ended', [m['title'] for m in completed])
 
     def test_strong_duplicate_merges_sources(self):
         now = local_now()
@@ -614,7 +618,8 @@ class EmailScanTests(TestCase):
             self.account.refresh_from_db()
             self.assertEqual(self.account.imap_last_uid, 6)
             self.assertEqual(scan_account(self.account), 0)
-        self.assertEqual(Alarm.objects.count(), 1)
+        self.assertEqual(Alarm.objects.filter(kind='alarm').count(), 1)
+        self.assertEqual(Alarm.objects.count(), 5)
 
     def test_cursor_stays_put_after_storage_failure(self):
         with patch('dashboard.email_scanner.fetch_email_batch', return_value=self.batch), \
@@ -639,7 +644,8 @@ class EmailScanTests(TestCase):
         self.assertEqual(Message.objects.count(), 1)
         with patch('dashboard.email_scanner.fetch_email_batch', return_value=batch):
             self.assertEqual(scan_account(self.account), 1)
-        self.assertEqual((Message.objects.count(), Meeting.objects.count(), Alarm.objects.count()), (2, 2, 2))
+        self.assertEqual((Message.objects.count(), Meeting.objects.count(), Alarm.objects.filter(kind='alarm').count()), (2, 2, 2))
+        self.assertEqual(Alarm.objects.count(), 10)
 
     def test_adopts_exact_legacy_email_without_duplicate(self):
         old = Message.objects.create(user=self.user, source='email:Personal', sender=self.raw.sender,

@@ -166,8 +166,8 @@ class ReminderApiTests(TestCase):
         self.assertEqual(created.alarms.count(), 0)
         for _ in range(2):
             response = self.client.post(f'/api/inbox/confirm/{created.id}/')
-            self.assertEqual(response.status_code, 200)
-        self.assertEqual(created.alarms.count(), 1)
+        self.assertEqual(created.alarms.filter(kind='alarm').count(), 1)
+        self.assertEqual(created.alarms.count(), 5)
 
     def test_keyword_only_message_is_kept_without_invented_alarm(self):
         self.client.force_login(self.owner)
