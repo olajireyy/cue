@@ -324,13 +324,23 @@ With the owner's authorization, the current editable report documents and submis
   - The four current Word reports and blank evidence files were repackaged into `Corrected_Course_Reports_Updated_2026-10-10.zip`. The previous 9 October ZIP was preserved in dated local history with a source-to-destination manifest.
   - CSC396 and CSC398 were left untouched as their Office practical and SIWES placement records are historical. All September measurements, figures, and dates remain intact.
 
-## 10 October 2026 — Native candidate source preparation (Windows 0.2.6 & Android code 20)
+## 10 October 2026 — Native candidate builds and local installation (Windows 0.2.6 & Android code 20)
 
 Affected CSC392 distribution and release claims:
-- Windows source version is prepared as 0.2.6 in `Cue.Companion.csproj`, `CueWindow.cs`, and `installer/Cue.nsi`. The manual workflow `build-windows-companion.yml` is configured to package `CueSetup-v0.2.6.exe` with the WebView2 bootstrapper and version-only naming convention.
-- The Android manual workflow `build-android-apk.yml` is configured to package `Cue-Android-v<github.run_number>.apk` (targeting version code 20) signed with the persistent keystore.
-- The public download API (`/api/downloads/`) and `/download` page continue advertising the verified Android 19 and Windows 0.2.5 releases with minimum supported versions set to off, until new workflow binaries are compiled, verified, and published.
-- Workflow outcomes, binary hashes, GitLab hosting, and device acceptance remain pending. Historical academic measurements, screenshots, test dates, and SIWES placement activities were not changed.
+- Manual workflows completed on GitHub Actions:
+  - Android workflow run `38044853178` generated `Cue-Android-v20.apk` (17,304,334 bytes; SHA-256 `C368061A005F5D3CF9E57EE3C9F7D52D26B5EC8C50F7D3F184280488126BB791`). Inspection via `verify_apk_signature.py` confirmed `versionCode=20` and persistent v2 signer certificate SHA-256 `5ABB8301D2C1E5746B3129E8F34D9799ED74FEE280F4533AFFC70ACFED384B83` (identical to builds 13, 14, 15, 17, and 19).
+  - Windows workflow run `38044828241` generated `CueSetup-v0.2.6.exe` (36,009,750 bytes; SHA-256 `4E767B7F843A1E27DAFCC3EEFD0E02CC8193E7C668846954632FF862684111B4`).
+- Local Windows 0.2.6 in-place upgrade verification:
+  - Prior to installation, the running 0.2.5 executable (122,877,026 bytes) was archived in dated local history (`private-docs/history/2026-10-10-before-installing-026/`) with a manifest.
+  - The silent installer (`CueSetup-v0.2.6.exe /S`) completed with exit code 0.
+  - The installed executable reports FileVersion `0.2.6.0` and ProductVersion `0.2.6+78f102d9a355ecfea0e461e202992cc4994b13c1`.
+  - Windows registry uninstall entry (`HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Cue`) records `DisplayVersion` `0.2.6`.
+  - The companion restarted cleanly and is active in the Windows notification tray.
+- Public GitLab hosting and live download advertising:
+  - The candidate binaries remain local in `private-docs/qa/native-builds/` pending owner upload to the public GitLab repository (`cue-downloads`).
+  - The public download API (`/api/downloads/`) and `/download` page continue advertising verified releases Android 19 and Windows 0.2.5 with minimum supported versions set to off, until GitLab raw links are pinned.
+  - Physical Android in-place upgrade, notification audio, and real due-reminder checks on 0.2.6 remain pending evidence. Historical measurements, screenshots, test dates, and SIWES placement activities were not changed.
+
 
 
 

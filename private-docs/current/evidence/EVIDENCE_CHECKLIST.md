@@ -103,12 +103,13 @@ For locally installed Windows 0.2.5, separately test a new detection or Review i
 ## Native build candidates (Windows 0.2.6 & Android code 20)
 
 - Trigger manual workflows on GitHub Actions:
-  - `build-android-apk.yml` (`workflow_dispatch`), producing `Cue-Android-v<run_number>.apk` (targeting code 20) with the persistent v2 keystore.
-  - `build-windows-companion.yml` (`workflow_dispatch`), producing `CueSetup-v0.2.6.exe` with WebView2 bootstrapper.
-- Verify binary identity:
-  - Record GitHub run IDs, exact byte sizes, SHA-256 hashes, and verify Android v2 signer SHA-256 matches public release `5ABB8301D2C1E5746B3129E8F34D9799ED74FEE280F4533AFFC70ACFED384B83`.
-  - Verify local Windows installer execution, installed version 0.2.6.0, and tray launch.
-  - Public `/api/downloads/` and download page remain pinned to Android 19 and Windows 0.2.5 until the candidate binaries are published to GitLab and checked on devices.
+  - **Verified 10 October 2026**: Android workflow run `38044853178` (`workflow_dispatch`) produced `Cue-Android-v20.apk` (17,304,334 bytes; SHA-256 `C368061A005F5D3CF9E57EE3C9F7D52D26B5EC8C50F7D3F184280488126BB791`), `versionCode=20`, v2 signer SHA-256 `5ABB8301D2C1E5746B3129E8F34D9799ED74FEE280F4533AFFC70ACFED384B83` (confirmed match).
+  - **Verified 10 October 2026**: Windows workflow run `38044828241` (`workflow_dispatch`) produced `CueSetup-v0.2.6.exe` (36,009,750 bytes; SHA-256 `4E767B7F843A1E27DAFCC3EEFD0E02CC8193E7C668846954632FF862684111B4`).
+- Local Windows installer verification:
+  - **Verified 10 October 2026**: Preserved running 0.2.5 executable in dated local history; executed silent installer `CueSetup-v0.2.6.exe /S` with exit code 0. Confirmed FileVersion `0.2.6.0`, ProductVersion `0.2.6+78f102d...`, and registry `DisplayVersion` `0.2.6`. Restarted Cue successfully in tray.
+- Public GitLab distribution:
+  - Public `/api/downloads/` and download page remain pinned to Android 19 and Windows 0.2.5 until candidate binaries are uploaded to GitLab and raw URLs are pinned.
+
 
 
 
