@@ -176,7 +176,8 @@ The application reads operating-system environment variables. It does not includ
 | `CUE_EMAIL_USE_SSL` | `1` enables SSL; default `0` |
 | `CUE_EMAIL_HOST_USER` | SMTP username or service email address |
 | `CUE_EMAIL_HOST_PASSWORD` | SMTP password or Google App Password |
-| `CUE_EMAIL_TIMEOUT` | SMTP / HTTP socket timeout in seconds; default `10` |
+| `CUE_BREVO_API_KEY` / `BREVO_API_KEY` | Brevo (Sendinblue) API key for sending outbound emails via HTTPS (port 443) to any recipient without requiring a custom domain |
+| `CUE_BREVO_FROM_EMAIL` | Optional sender email address verified in Brevo (defaults to `CUE_EMAIL_HOST_USER` or `cue.mails.cue@gmail.com`) |
 | `CUE_RESEND_API_KEY` / `RESEND_API_KEY` | Resend API key for sending outbound emails via HTTPS (port 443), avoiding cloud platform SMTP port blocks |
 | `CUE_SENDGRID_API_KEY` / `SENDGRID_API_KEY` | Optional SendGrid API key for HTTPS email delivery |
 | `CUE_RESEND_FROM_EMAIL` | Optional custom sender address for Resend; defaults to `Cue <onboarding@resend.dev>` for testing |

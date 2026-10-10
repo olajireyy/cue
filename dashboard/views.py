@@ -488,10 +488,11 @@ def logout_view(request):
 def api_password_reset_status(request):
     """Diagnostic check to inspect outbound email configuration without exposing secrets."""
     host_user = getattr(django_settings, 'EMAIL_HOST_USER', '')
+    brevo_key = getattr(django_settings, 'CUE_BREVO_API_KEY', '')
     resend_key = getattr(django_settings, 'CUE_RESEND_API_KEY', '')
     sendgrid_key = getattr(django_settings, 'CUE_SENDGRID_API_KEY', '')
-    has_api = bool(resend_key or sendgrid_key)
-    api_provider = 'resend' if resend_key else ('sendgrid' if sendgrid_key else '')
+    has_api = bool(brevo_key or resend_key or sendgrid_key)
+    api_provider = 'brevo' if brevo_key else ('resend' if resend_key else ('sendgrid' if sendgrid_key else ''))
 
     masked_user = ''
     if host_user and '@' in host_user:
@@ -542,12 +543,16 @@ def api_password_reset_request(request):
     # Check whether server has outbound email credentials configured
     backend = getattr(django_settings, 'EMAIL_BACKEND', '')
     is_test = 'locmem' in backend
-    has_http_api = bool(getattr(django_settings, 'CUE_RESEND_API_KEY', '') or getattr(django_settings, 'CUE_SENDGRID_API_KEY', ''))
+    has_http_api = bool(
+        getattr(django_settings, 'CUE_BREVO_API_KEY', '') or
+        getattr(django_settings, 'CUE_RESEND_API_KEY', '') or
+        getattr(django_settings, 'CUE_SENDGRID_API_KEY', '')
+    )
     has_smtp = bool(django_settings.EMAIL_HOST_USER)
     if not has_http_api and not has_smtp and not is_test:
         return JsonResponse({
             'success': False,
-            'error': 'Outbound email is not yet configured on the server. Please set CUE_RESEND_API_KEY in your Render environment variables.'
+            'error': 'Outbound email is not yet configured on the server. Please set CUE_BREVO_API_KEY or CUE_RESEND_API_KEY in your Render environment variables.'
         }, status=503)
 
 

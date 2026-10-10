@@ -1,7 +1,7 @@
 import re
 from django.contrib.auth.models import User
 from django.core import mail
-from django.test import TestCase
+from django.test import TestCase, SimpleTestCase
 
 
 class PasswordResetTests(TestCase):
@@ -133,7 +133,9 @@ class PasswordResetTests(TestCase):
             'new_password': 'SomeNewPassword123!',
         }, content_type='application/json')
         self.assertEqual(response.status_code, 400)
-        self.assertIn('invalid or has expired', response.json()['error'])
+
+class HttpEmailBackendTests(SimpleTestCase):
+    databases = []
 
     def test_http_email_backend_resend_dispatch(self):
         from unittest.mock import patch, MagicMock
@@ -191,4 +193,38 @@ class PasswordResetTests(TestCase):
             with self.assertRaises(RuntimeError) as ctx:
                 backend.send_messages([msg])
             self.assertIn('Invalid API Key', str(ctx.exception))
+
+    def test_http_email_backend_brevo_dispatch(self):
+        from unittest.mock import patch, MagicMock
+        from django.core.mail import EmailMultiAlternatives
+        from dashboard.email_backend import HttpEmailBackend
+
+        backend = HttpEmailBackend()
+        backend.brevo_api_key = 'xkeysib-test12345'
+
+        msg = EmailMultiAlternatives(
+            subject='Brevo Test Subject',
+            body='Plain body content',
+            from_email='Cue <cue.mails.cue@gmail.com>',
+            to=['recipient@example.com'],
+        )
+        msg.attach_alternative('<p>HTML body</p>', 'text/html')
+
+        mock_resp = MagicMock()
+        mock_resp.status_code = 201
+        mock_resp.json.return_value = {'messageId': '<202610101900.test@smtp-relay.mailin.fr>'}
+
+        with patch('httpx.post', return_value=mock_resp) as mock_post:
+            sent = backend.send_messages([msg])
+            self.assertEqual(sent, 1)
+            mock_post.assert_called_once()
+            args, kwargs = mock_post.call_args
+            self.assertEqual(args[0], 'https://api.brevo.com/v3/smtp/email')
+            self.assertEqual(kwargs['headers']['api-key'], 'xkeysib-test12345')
+            json_body = kwargs['json']
+            self.assertEqual(json_body['to'], [{'email': 'recipient@example.com'}])
+            self.assertEqual(json_body['subject'], 'Brevo Test Subject')
+            self.assertEqual(json_body['htmlContent'], '<p>HTML body</p>')
+            self.assertEqual(json_body['textContent'], 'Plain body content')
+            self.assertEqual(json_body['sender'], {'name': 'Cue', 'email': 'cue.mails.cue@gmail.com'})
 

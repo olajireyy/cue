@@ -21,12 +21,16 @@ def _parse_email_address(full_from):
         name = match.group(1).strip().strip('"\'')
         email = match.group(2).strip()
         return name, email
-    return "Cue", full_from.strip()
+    return "", full_from.strip()
 
 
 class HttpEmailBackend(BaseEmailBackend):
     def __init__(self, fail_silently=False, **kwargs):
         super().__init__(fail_silently=fail_silently, **kwargs)
+        self.brevo_api_key = (
+            os.getenv('CUE_BREVO_API_KEY') or
+            os.getenv('BREVO_API_KEY') or ''
+        ).strip()
         self.resend_api_key = (
             os.getenv('CUE_RESEND_API_KEY') or
             os.getenv('RESEND_API_KEY') or ''
@@ -43,13 +47,15 @@ class HttpEmailBackend(BaseEmailBackend):
         sent_count = 0
         for msg in email_messages:
             try:
-                if self.resend_api_key:
+                if self.brevo_api_key:
+                    self._send_brevo(msg)
+                elif self.resend_api_key:
                     self._send_resend(msg)
                 elif self.sendgrid_api_key:
                     self._send_sendgrid(msg)
                 else:
                     raise ValueError(
-                        "No HTTP email API key configured. Please set CUE_RESEND_API_KEY or CUE_SENDGRID_API_KEY."
+                        "No HTTP email API key configured. Please set CUE_BREVO_API_KEY, CUE_RESEND_API_KEY, or CUE_SENDGRID_API_KEY."
                     )
                 sent_count += 1
             except Exception as exc:
@@ -58,6 +64,7 @@ class HttpEmailBackend(BaseEmailBackend):
                     raise exc
 
         return sent_count
+
 
     def _extract_html(self, message):
         """Extract HTML content from an EmailMultiAlternatives or EmailMessage instance."""
@@ -104,7 +111,65 @@ class HttpEmailBackend(BaseEmailBackend):
                 err_msg = data.get('message') or data.get('error') or response.text
             except Exception:
                 pass
+            if response.status_code == 403 and 'testing emails' in err_msg.lower():
+                err_msg = (
+                    f"Resend is in testing mode: {err_msg} "
+                    "To send to any email address without a custom domain, you can configure CUE_BREVO_API_KEY in Render, "
+                    "or verify a custom domain at resend.com/domains."
+                )
             raise RuntimeError(f"Resend API error ({response.status_code}): {err_msg}")
+
+    def _send_brevo(self, message):
+        html_content = self._extract_html(message)
+        from_email = (
+            getattr(message, 'from_email', '') or
+            getattr(settings, 'CUE_BREVO_FROM_EMAIL', '') or
+            getattr(settings, 'DEFAULT_FROM_EMAIL', '')
+        )
+        name, addr = _parse_email_address(from_email or 'Cue <cue.mails.cue@gmail.com>')
+        if not addr or 'onboarding@resend.dev' in addr.lower():
+            addr = (
+                getattr(settings, 'CUE_BREVO_FROM_EMAIL', '') or
+                getattr(settings, 'EMAIL_HOST_USER', '') or
+                'cue.mails.cue@gmail.com'
+            )
+
+        to_list = []
+        for recipient in message.to:
+            r_name, r_addr = _parse_email_address(recipient)
+            entry = {"email": r_addr}
+            if r_name:
+                entry["name"] = r_name
+            to_list.append(entry)
+
+        payload = {
+            "sender": {"name": name or "Cue", "email": addr},
+            "to": to_list,
+            "subject": message.subject,
+            "textContent": message.body,
+        }
+        if html_content:
+            payload["htmlContent"] = html_content
+
+        response = httpx.post(
+            "https://api.brevo.com/v3/smtp/email",
+            headers={
+                "api-key": self.brevo_api_key,
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+            json=payload,
+            timeout=float(getattr(settings, 'EMAIL_TIMEOUT', 15.0)),
+        )
+
+        if response.status_code not in (200, 201, 202):
+            err_msg = response.text
+            try:
+                data = response.json()
+                err_msg = data.get('message') or data.get('error') or response.text
+            except Exception:
+                pass
+            raise RuntimeError(f"Brevo API error ({response.status_code}): {err_msg}")
 
     def _send_sendgrid(self, message):
         html_content = self._extract_html(message)
