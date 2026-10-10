@@ -176,9 +176,12 @@ The application reads operating-system environment variables. It does not includ
 | `CUE_EMAIL_USE_SSL` | `1` enables SSL; default `0` |
 | `CUE_EMAIL_HOST_USER` | SMTP username or service email address |
 | `CUE_EMAIL_HOST_PASSWORD` | SMTP password or Google App Password |
-| `CUE_DEFAULT_FROM_EMAIL` | Sender address for transactional emails (e.g. password resets); default `Cue <noreply@cue.app>` |
-| `CUE_EMAIL_TIMEOUT` | SMTP socket timeout in seconds; default `10` |
+| `CUE_EMAIL_TIMEOUT` | SMTP / HTTP socket timeout in seconds; default `10` |
+| `CUE_RESEND_API_KEY` / `RESEND_API_KEY` | Resend API key for sending outbound emails via HTTPS (port 443), avoiding cloud platform SMTP port blocks |
+| `CUE_SENDGRID_API_KEY` / `SENDGRID_API_KEY` | Optional SendGrid API key for HTTPS email delivery |
+| `CUE_RESEND_FROM_EMAIL` | Optional custom sender address for Resend; defaults to `Cue <onboarding@resend.dev>` for testing |
 | `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` | Google OAuth application credentials |
+
 
 | `CUE_VAPID_PUBLIC_KEY` / `CUE_VAPID_PRIVATE_KEY` / `CUE_VAPID_SUBJECT` | Stable browser-push identity and contact |
 | `CUE_FIREBASE_SERVICE_ACCOUNT_JSON` / `GOOGLE_APPLICATION_CREDENTIALS` | Android backend service-account configuration |

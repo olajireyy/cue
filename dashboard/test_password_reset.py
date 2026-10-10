@@ -134,3 +134,61 @@ class PasswordResetTests(TestCase):
         }, content_type='application/json')
         self.assertEqual(response.status_code, 400)
         self.assertIn('invalid or has expired', response.json()['error'])
+
+    def test_http_email_backend_resend_dispatch(self):
+        from unittest.mock import patch, MagicMock
+        from django.core.mail import EmailMultiAlternatives
+        from dashboard.email_backend import HttpEmailBackend
+
+        backend = HttpEmailBackend()
+        backend.resend_api_key = 're_test_12345'
+
+        msg = EmailMultiAlternatives(
+            subject='Test Subject',
+            body='Plain body',
+            from_email='Cue <noreply@cue.app>',
+            to=['target@example.com'],
+        )
+        msg.attach_alternative('<p>HTML body</p>', 'text/html')
+
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {'id': 'msg_123'}
+
+        with patch('httpx.post', return_value=mock_resp) as mock_post:
+            sent = backend.send_messages([msg])
+            self.assertEqual(sent, 1)
+            mock_post.assert_called_once()
+            args, kwargs = mock_post.call_args
+            self.assertEqual(args[0], 'https://api.resend.com/emails')
+            self.assertEqual(kwargs['headers']['Authorization'], 'Bearer re_test_12345')
+            json_body = kwargs['json']
+            self.assertEqual(json_body['to'], ['target@example.com'])
+            self.assertEqual(json_body['subject'], 'Test Subject')
+            self.assertEqual(json_body['html'], '<p>HTML body</p>')
+
+    def test_http_email_backend_error_surfaces_message(self):
+        from unittest.mock import patch, MagicMock
+        from django.core.mail import EmailMessage
+        from dashboard.email_backend import HttpEmailBackend
+
+        backend = HttpEmailBackend(fail_silently=False)
+        backend.resend_api_key = 're_invalid'
+
+        msg = EmailMessage(
+            subject='Subject',
+            body='Body',
+            from_email='Cue <noreply@cue.app>',
+            to=['target@example.com'],
+        )
+
+        mock_resp = MagicMock()
+        mock_resp.status_code = 401
+        mock_resp.json.return_value = {'message': 'Invalid API Key'}
+        mock_resp.text = '{"message": "Invalid API Key"}'
+
+        with patch('httpx.post', return_value=mock_resp):
+            with self.assertRaises(RuntimeError) as ctx:
+                backend.send_messages([msg])
+            self.assertIn('Invalid API Key', str(ctx.exception))
+

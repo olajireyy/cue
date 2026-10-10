@@ -459,11 +459,14 @@ Affected CSC392 authentication, security, and account management claims:
   - Token is automatically invalidated upon password change (`user.set_password`), preventing link reuse.
   - New password validation enforces Django password validator requirements (`validate_password`).
   - Added `DashboardAccessMiddleware` exceptions for public password reset endpoints in `public_views` and `post_views`.
-- Email Configuration:
+- Email Configuration & HTTPS API Delivery:
   - Standard Django email settings added to `cue_web/settings.py` configurable via `CUE_EMAIL_HOST`, `CUE_EMAIL_PORT`, `CUE_EMAIL_USE_TLS`, `CUE_EMAIL_USE_SSL`, `CUE_EMAIL_HOST_USER`, `CUE_EMAIL_HOST_PASSWORD`, `CUE_DEFAULT_FROM_EMAIL`, `CUE_EMAIL_BACKEND`, and `CUE_EMAIL_TIMEOUT`.
-  - Graceful fallback to `console.EmailBackend` when SMTP credentials are not configured in local development.
+  - Added `HttpEmailBackend` (`dashboard/email_backend.py`) for outbound delivery over HTTPS (port 443) via Resend or SendGrid REST API (`CUE_RESEND_API_KEY`, `CUE_SENDGRID_API_KEY`), bypassing cloud platform SMTP port blocks on Render Free tier (`[Errno 101] Network is unreachable`).
+  - Added diagnostic endpoint `GET /api/auth/password-reset/status/` reporting provider, host, and configuration state safely.
+  - Graceful fallback to `console.EmailBackend` when credentials are not configured in local development.
 - Verification:
-  - Full automated test suite in `dashboard/test_password_reset.py` testing email dispatch, token verification, password update, token invalidation upon reuse, account enumeration protection, and invalid token rejection.
-  - Full suite passed: 246/246 Django unit tests, 56/56 node tests across frontend and WhatsApp bridge, and clean TypeScript/Vite production build (`npm run build`).
+  - Full automated test suite in `dashboard/test_password_reset.py` testing email dispatch, token verification, password update, token invalidation upon reuse, account enumeration protection, invalid token rejection, and HttpEmailBackend Resend dispatch and error reporting.
+  - Full suite passed: 249/249 Django unit tests, 56/56 node tests across frontend and WhatsApp bridge, and clean TypeScript/Vite production build (`npm run build`).
   - Deliverables preserved in `private-docs/history/2026-10-10-before-password-reset/`. Historical report measurements, figures, screenshots, test dates, and SIWES placement records remain unaltered.
+
 

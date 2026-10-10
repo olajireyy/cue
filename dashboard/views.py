@@ -488,6 +488,11 @@ def logout_view(request):
 def api_password_reset_status(request):
     """Diagnostic check to inspect outbound email configuration without exposing secrets."""
     host_user = getattr(django_settings, 'EMAIL_HOST_USER', '')
+    resend_key = getattr(django_settings, 'CUE_RESEND_API_KEY', '')
+    sendgrid_key = getattr(django_settings, 'CUE_SENDGRID_API_KEY', '')
+    has_api = bool(resend_key or sendgrid_key)
+    api_provider = 'resend' if resend_key else ('sendgrid' if sendgrid_key else '')
+
     masked_user = ''
     if host_user and '@' in host_user:
         parts = host_user.split('@')
@@ -497,8 +502,9 @@ def api_password_reset_status(request):
 
     backend = getattr(django_settings, 'EMAIL_BACKEND', '')
     return JsonResponse({
-        'configured': bool(host_user),
+        'configured': bool(has_api or host_user),
         'backend': backend.split('.')[-1],
+        'api_provider': api_provider,
         'host': getattr(django_settings, 'EMAIL_HOST', ''),
         'port': getattr(django_settings, 'EMAIL_PORT', 587),
         'user_configured': masked_user,
@@ -536,11 +542,14 @@ def api_password_reset_request(request):
     # Check whether server has outbound email credentials configured
     backend = getattr(django_settings, 'EMAIL_BACKEND', '')
     is_test = 'locmem' in backend
-    if not django_settings.EMAIL_HOST_USER and not is_test:
+    has_http_api = bool(getattr(django_settings, 'CUE_RESEND_API_KEY', '') or getattr(django_settings, 'CUE_SENDGRID_API_KEY', ''))
+    has_smtp = bool(django_settings.EMAIL_HOST_USER)
+    if not has_http_api and not has_smtp and not is_test:
         return JsonResponse({
             'success': False,
-            'error': 'Outbound email is not yet configured on the server. Please add CUE_EMAIL_HOST_USER and CUE_EMAIL_HOST_PASSWORD in your Render environment variables.'
+            'error': 'Outbound email is not yet configured on the server. Please set CUE_RESEND_API_KEY in your Render environment variables.'
         }, status=503)
+
 
     uid = urlsafe_base64_encode(force_bytes(user.pk))
     token = default_token_generator.make_token(user)

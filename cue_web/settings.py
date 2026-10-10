@@ -227,12 +227,22 @@ LOGIN_REDIRECT_URL = 'dashboard'
 LOGOUT_REDIRECT_URL = 'login'
 
 # Email Configuration
+CUE_RESEND_API_KEY = (os.getenv('CUE_RESEND_API_KEY') or os.getenv('RESEND_API_KEY') or '').strip()
+CUE_SENDGRID_API_KEY = (os.getenv('CUE_SENDGRID_API_KEY') or os.getenv('SENDGRID_API_KEY') or '').strip()
+CUE_RESEND_FROM_EMAIL = (os.getenv('CUE_RESEND_FROM_EMAIL') or '').strip()
+
 EMAIL_HOST_USER = (os.getenv('CUE_EMAIL_HOST_USER') or os.getenv('EMAIL_HOST_USER') or '').strip()
 EMAIL_HOST_PASSWORD = (os.getenv('CUE_EMAIL_HOST_PASSWORD') or os.getenv('EMAIL_HOST_PASSWORD') or '').strip()
-EMAIL_BACKEND = os.getenv(
-    'CUE_EMAIL_BACKEND',
-    'django.core.mail.backends.smtp.EmailBackend' if EMAIL_HOST_USER else 'django.core.mail.backends.console.EmailBackend'
-)
+
+if os.getenv('CUE_EMAIL_BACKEND'):
+    EMAIL_BACKEND = os.getenv('CUE_EMAIL_BACKEND')
+elif CUE_RESEND_API_KEY or CUE_SENDGRID_API_KEY:
+    EMAIL_BACKEND = 'dashboard.email_backend.HttpEmailBackend'
+elif EMAIL_HOST_USER:
+    EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+else:
+    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+
 EMAIL_HOST = (os.getenv('CUE_EMAIL_HOST') or os.getenv('EMAIL_HOST') or 'smtp.gmail.com').strip()
 EMAIL_PORT = int(os.getenv('CUE_EMAIL_PORT') or os.getenv('EMAIL_PORT') or '587')
 EMAIL_USE_TLS = (os.getenv('CUE_EMAIL_USE_TLS') or os.getenv('EMAIL_USE_TLS') or '1') == '1'
@@ -240,9 +250,10 @@ EMAIL_USE_SSL = (os.getenv('CUE_EMAIL_USE_SSL') or os.getenv('EMAIL_USE_SSL') or
 DEFAULT_FROM_EMAIL = (
     os.getenv('CUE_DEFAULT_FROM_EMAIL') or
     os.getenv('DEFAULT_FROM_EMAIL') or
-    (f"Cue <{EMAIL_HOST_USER}>" if EMAIL_HOST_USER else 'Cue <noreply@cue.app>')
+    (f"Cue <{EMAIL_HOST_USER}>" if EMAIL_HOST_USER else 'Cue <onboarding@resend.dev>' if (CUE_RESEND_API_KEY or CUE_SENDGRID_API_KEY) else 'Cue <noreply@cue.app>')
 ).strip()
 EMAIL_TIMEOUT = int(os.getenv('CUE_EMAIL_TIMEOUT') or os.getenv('EMAIL_TIMEOUT') or '10')
+
 
 
 
