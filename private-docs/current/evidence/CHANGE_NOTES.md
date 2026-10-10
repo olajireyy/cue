@@ -373,6 +373,23 @@ Affected CSC392 claims: alarm ringing interaction semantics, cross-device multi-
   - Physical test of reconnecting an offline phone/PC after an alarm has passed to confirm silent transition to missed state without ringing.
   - Historical report measurements, figures, screenshots, test dates, and SIWES placement records remain unaltered.
 
+## 10 October 2026 — Native candidate builds and local installation (Windows 0.2.7 & Android code 21)
+
+Affected CSC392 distribution and release claims:
+- Manual workflows completed on GitHub Actions:
+  - Android workflow produced `Cue-Android-v21.apk` (17,304,538 bytes; SHA-256 `643588DE4454F635F82B6D7B75036185EC103C404306550C1755374BAF72B45D`). Inspection via `verify_apk_signature.py` confirmed `versionCode=21` and persistent v2 signer certificate SHA-256 `5ABB8301D2C1E5746B3129E8F34D9799ED74FEE280F4533AFFC70ACFED384B83` (matching builds 13, 14, 15, 17, 19, and 20).
+  - Windows workflow produced `CueSetup-v0.2.7.exe` (36,006,204 bytes; SHA-256 `59F2AD0A6DC632CEE728D0A8F27BFF6CF6EE551054989623ABE11C92D50789B9`).
+- Local Windows 0.2.7 in-place upgrade verification:
+  - Prior to installation, the running 0.2.6 executable was archived in dated local history (`private-docs/history/2026-10-10-before-installing-027/`) with a manifest.
+  - The silent installer (`CueSetup-v0.2.7.exe /S`) completed with exit code 0.
+  - The installed executable reports FileVersion `0.2.7.0` and ProductVersion `0.2.7+543b26afd91a639f664fbd82ce1ed365eb3d45f5`.
+  - Windows registry uninstall entry (`HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Cue`) records `DisplayVersion` `0.2.7`.
+  - The companion restarted cleanly (process ID 23840) and is active in the Windows notification tray.
+- Public GitLab hosting and live download advertising:
+  - The candidate binaries remain local in `private-docs/qa/native-builds/` pending owner upload to the public GitLab repository (`cue-downloads`).
+  - The public download API (`/api/downloads/`) and `/download` page continue advertising verified releases Android 19 and Windows 0.2.5 with minimum supported versions set to off, until GitLab raw links are pinned.
+  - Physical Android in-place upgrade, notification audio, and real due-reminder checks on 0.2.7 remain pending evidence. Historical measurements, screenshots, test dates, and SIWES placement activities were not changed.
+
 
 
 

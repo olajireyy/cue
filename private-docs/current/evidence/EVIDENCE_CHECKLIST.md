@@ -118,3 +118,13 @@ For locally installed Windows 0.2.5, separately test a new detection or Review i
   - Schedule an alarm. When ringing simultaneously on Android, Windows Companion, and Web, dismiss on one client (e.g. Android) and verify that the other active ringing surfaces (Windows `AlarmForm` and Web modal) close and stop audio within 2 seconds. Reverse test by dismissing on Windows or Web.
 - Past-due alarm suppression on reconnect:
   - Disconnect device (or close companion / turn off network) before an alarm is due. Reconnect 2+ minutes after the scheduled alarm time. Confirm no ringing audio or alert modal is fired, and device records a `missed` status cleanly.
+
+## Native build candidates (Windows 0.2.7 & Android code 21)
+
+- Trigger manual workflows on GitHub Actions:
+  - **Verified 10 October 2026**: Android workflow run (workflow_dispatch) produced Cue-Android-v21.apk (17,304,538 bytes; SHA-256 643588DE4454F635F82B6D7B75036185EC103C404306550C1755374BAF72B45D), versionCode=21, v2 signer SHA-256 5ABB8301D2C1E5746B3129E8F34D9799ED74FEE280F4533AFFC70ACFED384B83 (confirmed match).
+  - **Verified 10 October 2026**: Windows workflow run (workflow_dispatch) produced CueSetup-v0.2.7.exe (36,006,204 bytes; SHA-256 59F2AD0A6DC632CEE728D0A8F27BFF6CF6EE551054989623ABE11C92D50789B9).
+- Local Windows installer verification:
+  - **Verified 10 October 2026**: Preserved running 0.2.6 executable in dated local history; executed silent installer CueSetup-v0.2.7.exe /S with exit code 0. Confirmed FileVersion 0.2.7.0, ProductVersion 0.2.7+543b26a..., and registry DisplayVersion 0.2.7. Restarted Cue successfully in tray (process ID 23840).
+- Public GitLab distribution:
+  - Public /api/downloads/ and download page remain pinned to Android 19 and Windows 0.2.5 until candidate binaries are uploaded to GitLab and raw URLs are pinned.
