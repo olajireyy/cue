@@ -404,6 +404,9 @@ Affected CSC392 delivery, notification, and companion claims:
   - Full test suites passed: 24 targeted tests in `dashboard.test_meeting_notifications` and `dashboard.test_native_alarm_actions`, 240/240 Django unit tests, 36/36 frontend service tests, and 20/20 WhatsApp bridge tests.
   - C# compilation: `dotnet build windows_companion/Cue.Companion.csproj` succeeded in Debug and Release mode with 0 errors and 0 warnings.
   - Historical report measurements, figures, screenshots, test dates, and SIWES placement records remain unaltered. Deliverables preserved in `private-docs/history/2026-10-10-before-companion-sync-and-excerpt-parity/`.
+- Windows Companion Version Bump (0.2.8):
+  - In preparation for packaging the 15-second conditional sync check and notification excerpt features into an updated desktop installer, `windows_companion/Cue.Companion.csproj`, `CueWindow.cs`, and `installer/Cue.nsi` were advanced from `0.2.7` to `0.2.8`.
+
 
 
 
