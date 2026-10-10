@@ -13,7 +13,7 @@ interface SidebarProps {
 }
 
 const navItems = [
-  { to: '/', label: 'Dashboard', icon: LayoutDashboard },
+  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/inbox', label: 'Inbox', icon: Inbox },
   { to: '/scan', label: 'Scan message', icon: ClipboardPaste },
   { to: '/schedule', label: 'Schedule & Alarms', icon: Calendar },
@@ -29,7 +29,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ pendingCount = 0, user, deskto
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       {desktopOpen ? (
         <div className="flex h-16 shrink-0 items-center justify-between px-5">
-          <NavLink to="/" aria-label="Cue home"><CueLogo wordClassName="text-white" /></NavLink>
+          <NavLink to="/dashboard" aria-label="Cue home"><CueLogo wordClassName="text-white" /></NavLink>
           <button type="button" onClick={onToggleDesktop} aria-label="Collapse sidebar" title="Collapse sidebar" className="rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white"><PanelLeftClose className="h-5 w-5" /></button>
         </div>
       ) : (
@@ -42,7 +42,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ pendingCount = 0, user, deskto
       )}
       <nav className={`space-y-1 ${desktopOpen ? 'p-3' : 'px-2 py-3'}`}>
         {navItems.map(({ to, label, icon: Icon }) => (
-          <NavLink key={to} to={to} end={to === '/'} aria-label={label} title={desktopOpen ? undefined : label} className={({ isActive }) => `relative flex min-h-11 items-center rounded-xl text-sm font-semibold transition-colors ${desktopOpen ? 'justify-between px-3.5 py-2.5' : 'justify-center p-2.5'} ${isActive ? 'bg-white/10 text-white' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}>
+          <NavLink key={to} to={to} end={to === '/dashboard'} aria-label={label} title={desktopOpen ? undefined : label} className={({ isActive }) => `relative flex min-h-11 items-center rounded-xl text-sm font-semibold transition-colors ${desktopOpen ? 'justify-between px-3.5 py-2.5' : 'justify-center p-2.5'} ${isActive ? 'bg-white/10 text-white' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}>
             <span className={`flex items-center ${desktopOpen ? 'gap-3' : ''}`}><Icon className={`${desktopOpen ? 'h-4 w-4' : 'h-5 w-5'}`} />{desktopOpen && label}</span>
             {to === '/inbox' && pendingCount > 0 && <span className={desktopOpen ? 'rounded-full bg-teal-300 px-2 py-0.5 text-xs font-bold text-slate-950' : 'absolute right-1 top-1 min-w-4 rounded-full bg-teal-300 px-1 text-center text-[9px] font-bold leading-4 text-slate-950'}>{pendingCount}</span>}
           </NavLink>
@@ -75,7 +75,7 @@ interface MobileNavigationProps {
 export const MobileNavigation: React.FC<MobileNavigationProps> = ({ pendingCount, moreOpen, onMore }) => {
   const location = useLocation();
   const items = [
-    { to: '/', label: 'Home', icon: LayoutDashboard },
+    { to: '/dashboard', label: 'Home', icon: LayoutDashboard },
     { to: '/inbox', label: 'Inbox', icon: Inbox },
     { to: '/schedule', label: 'Schedule', icon: Calendar },
   ];
@@ -83,7 +83,7 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({ pendingCount
   return (
     <nav aria-label="Mobile navigation" className="cue-mobile-nav fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 bg-[#fbfcfa]/95 px-2 pt-1.5 shadow-[0_-10px_35px_rgba(15,23,42,0.07)] backdrop-blur-xl md:hidden">
       {items.map(({ to, label, icon: Icon }) => (
-        <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => `relative flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold transition-colors ${isActive && !moreOpen ? 'text-[#116c67]' : 'text-slate-500 hover:text-slate-800'}`}>
+        <NavLink key={to} to={to} end={to === '/dashboard'} className={({ isActive }) => `relative flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold transition-colors ${isActive && !moreOpen ? 'text-[#116c67]' : 'text-slate-500 hover:text-slate-800'}`}>
           {({ isActive }) => <><span className={`relative flex h-8 w-14 items-center justify-center rounded-full transition-colors ${isActive && !moreOpen ? 'bg-[#dcefeb]' : ''}`}><Icon className="h-[19px] w-[19px]" strokeWidth={isActive && !moreOpen ? 2.4 : 1.9} />{to === '/inbox' && pendingCount > 0 && <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-[#116c67] px-1 text-center text-[9px] leading-4 text-white">{pendingCount}</span>}</span><span>{label}</span></>}
         </NavLink>
       ))}

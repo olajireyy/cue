@@ -12,6 +12,7 @@ import {
   UserPreferences,
   UserProfile,
   GlobalSearchResult,
+  ContactAlias,
 } from '../types';
 
 let backendRetryAt = 0;
@@ -421,4 +422,36 @@ export const api = {
   async searchGlobal(query: string): Promise<GlobalSearchResult> {
     return request<GlobalSearchResult>(`/api/search/?q=${encodeURIComponent(query)}`);
   },
+
+  // Account Security
+  async changePassword(data: { current_password: string; new_password: string }): Promise<{ success: boolean; message: string }> {
+    return request<{ success: boolean; message: string }>('/api/auth/change-password/', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  // Contacts & Caller ID (.vcf)
+  async getContacts(q?: string): Promise<{ contacts: ContactAlias[]; total_count: number }> {
+    const url = q ? `/api/contacts/?q=${encodeURIComponent(q)}` : '/api/contacts/';
+    return request<{ contacts: ContactAlias[]; total_count: number }>(url);
+  },
+  async saveContact(data: { display_name: string; phone_number: string }): Promise<{ success: boolean; contact: ContactAlias }> {
+    return request<{ success: boolean; contact: ContactAlias }>('/api/contacts/save/', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+  async importVcf(data: { vcf_content?: string; preview?: boolean; contacts?: Array<{ name: string; phone: string }> }): Promise<{ success: boolean; preview?: boolean; count?: number; contacts?: Array<{ name: string; phone: string }>; imported_count?: number }> {
+    return request('/api/contacts/import-vcf/', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+  async deleteContact(id: number): Promise<{ success: boolean; deleted: boolean }> {
+    return request<{ success: boolean; deleted: boolean }>(`/api/contacts/${id}/delete/`, {
+      method: 'POST',
+    });
+  },
 };
+

@@ -32,6 +32,7 @@ const SettingsPage = lazy(() => import('./pages/SettingsPage').then((module) => 
 const HelpPage = lazy(() => import('./pages/HelpPage').then((module) => ({ default: module.HelpPage })));
 const SetupPage = lazy(() => import('./pages/SetupPage').then((module) => ({ default: module.SetupPage })));
 const ScanPage = lazy(() => import('./pages/ScanPage').then((module) => ({ default: module.ScanPage })));
+const LandingPage = lazy(() => import('./pages/LandingPage').then((module) => ({ default: module.LandingPage })));
 
 const PageLoader = () => <div className="grid min-h-[45vh] place-items-center text-sm font-bold text-slate-400">Loading Cue…</div>;
 
@@ -179,11 +180,12 @@ const AppLayout: React.FC = () => {
           {!needsSetup && <PermissionPrompt />}
           {pathname !== '/settings' && <DownloadBanner />}
           {needsSetup && pathname !== '/setup' && setupRouteAllowed && <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-teal-50 px-4 py-3 text-sm text-teal-900"><span>Set up Cue · Choose a source and save your detection rules.</span><Link to="/setup" className="font-bold underline underline-offset-4">Back to setup</Link></div>}
-          {needsSetup && !setupRouteAllowed ? <Navigate to="/setup" replace /> : <Suspense fallback={pathname === '/' ? <DashboardSkeleton /> : <PageLoader />}>
+          {needsSetup && !setupRouteAllowed ? <Navigate to="/setup" replace /> : <Suspense fallback={pathname === '/dashboard' || pathname === '/' ? <DashboardSkeleton /> : <PageLoader />}>
           <Routes>
             <Route path="/setup" element={<SetupPage sourceConnected={waStatus.connected || emailConnected} />} />
             <Route path="/scan" element={<ScanPage />} />
-            <Route path="/" element={<DashboardPage />} />
+            <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/" element={<Navigate to="/dashboard" replace />} />
             <Route path="/inbox" element={<InboxPage pendingCount={pendingCount} reviewCount={reviewCount} />} />
             <Route path="/schedule" element={<SchedulePage />} />
             <Route path="/upcoming" element={<Navigate to="/schedule" replace />} />
@@ -194,7 +196,7 @@ const AppLayout: React.FC = () => {
             <Route path="/integrations" element={<IntegrationsPage />} />
             <Route path="/settings" element={<SettingsPage onPreviewAlarm={previewAlarm} />} />
             <Route path="/help" element={<HelpPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Routes>
           </Suspense>}
         </main>
@@ -226,6 +228,9 @@ export const App: React.FC = () => {
           <NativeUpdateNotice />
           <Suspense fallback={<PageLoader />}>
             <Routes>
+              {/* Marketing Landing Page at root */}
+              <Route path="/" element={<LandingPage />} />
+
               {/* Public Auth Routes */}
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />

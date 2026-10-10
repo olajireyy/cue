@@ -21,6 +21,8 @@ urlpatterns = [
     path('api/auth/password-reset/verify/', views.api_password_reset_verify, name='api_auth_password_reset_verify'),
     path('api/auth/password-reset/confirm/', views.api_password_reset_confirm, name='api_auth_password_reset_confirm'),
     path('api/auth/password-reset/status/', views.api_password_reset_status, name='api_auth_password_reset_status'),
+    path('api/auth/change-password/', views.api_change_password, name='api_auth_change_password'),
+
 
 
     # Main dashboard pages
@@ -105,4 +107,9 @@ urlpatterns = [
     path('api/meeting/delete/<int:meeting_id>/', views.api_meeting_delete, name='api_meeting_delete'),
     path('api/scan/text/', views.api_scan_text, name='api_scan_text'),
     path('api/search/', views.api_global_search, name='api_global_search'),
+    path('api/contacts/', views.api_contacts_list, name='api_contacts_list'),
+    path('api/contacts/save/', views.api_contact_create_or_update, name='api_contact_save'),
+    path('api/contacts/import-vcf/', views.api_contacts_import_vcf, name='api_contacts_import_vcf'),
+    path('api/contacts/<int:contact_id>/delete/', views.api_contact_delete, name='api_contact_delete'),
+
 ]

@@ -18,7 +18,8 @@ export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const from = (location.state as any)?.from?.pathname || '/';
+  const rawFrom = (location.state as any)?.from?.pathname;
+  const from = rawFrom && rawFrom !== '/' ? rawFrom : '/dashboard';
   const accountMissing = error?.toLowerCase().includes('no account found');
 
   // If already authenticated, redirect

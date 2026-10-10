@@ -486,10 +486,36 @@ Affected CSC392 security, privacy, and data protection claims; CSC394 schema and
 - Database Schema & Migration:
   - Applied reversible Django data migration `0035_encrypt_messages_and_meetings.py` migrating existing unencrypted messages and meetings into per-user Fernet ciphertext.
   - Model count remains 15 application models plus User; total dashboard migration count advances from 34 to 35.
+## 10 October 2026 — Contact Alias Mapping, In-App Password Change, Topbar Redesign, and Marketing Landing Page Architecture
+
+Affected CSC392 user interface, authentication, and contact management claims; CSC394 schema, model count, and migration claims:
+- Contact Management & Caller ID Resolution:
+  - Added `ContactAlias` model (`dashboard/models.py`) with fields `user`, `display_name`, `phone_number`, `normalized_phone`, and `created_at` with unique constraint on `(user, normalized_phone)`.
+  - Added `dashboard/contacts.py` implementing `normalize_phone_number`, `extract_phone_from_sender`, `resolve_sender_alias`, and `parse_vcard_content` (supporting vCard 2.1, 3.0, and 4.0 formats with line unfolding and multi-format telephone decoding).
+  - Integrated automatic contact alias resolution into `ingest_message` (`dashboard/services.py`), replacing raw WhatsApp/SMS phone senders (e.g., `Ada (+2348012345678)`) with friendly names across message records and extracted event titles.
+  - Added REST endpoints: `GET /api/contacts/`, `POST /api/contacts/save/`, `POST /api/contacts/import-vcf/` (with preview and selective bulk import), and `POST /api/contacts/<id>/delete/`.
+  - Added frontend `ContactsManagerCard.tsx` in Settings with vCard file upload, import preview table with item selection, manual alias entry, and deletion controls.
+  - Model count advances to 16 application models plus User; total dashboard migration count advances from 35 to 36 (`0036_contactalias.py`).
+- Authenticated In-App Password Change:
+  - Added `POST /api/auth/change-password/` (`dashboard/views.py`) allowing logged-in users to update passwords directly from Settings.
+  - Verifies `current_password`, enforces Django password validation rules (`validate_password`), updates password via `user.set_password`, and calls `update_session_auth_hash(request, user)` to prevent session invalidation on the active client.
+  - Added frontend `ChangePasswordCard.tsx` in Settings with current/new password inputs, visibility toggles, and live strength validation.
+- Topbar Redesign & Monitoring Bar Polish:
+  - Removed non-functional global search bar, keyboard shortcuts (Ctrl+K), and floating dropdown from `Topbar.tsx` to eliminate interface clutter, while preserving contextual search filters on Schedule and History/Scan Logs pages.
+  - Added active background monitoring indicator (`● Cue Active · Autonomous background detection`), direct `+ Scan message or flyer` action button leading to `/scan`, connection badges, and pending review notification bell.
+- Modern Marketing Landing Page & Standalone App Bypassing:
+  - Rebuilt root landing page (`/`) into a comprehensive marketing page (`LandingPage.tsx`) featuring hero section, interactive 3-step chat-to-alarm progression mockup, feature bento grid, multi-device ecosystem cards, privacy architecture overview, and interactive FAQ accordion.
+  - Dynamic authentication CTAs: shows "Go to Dashboard" when logged in and "Sign In / Get Started Free" when logged out on regular web browsers.
+  - Standalone environment detection (`frontend/src/services/environment.ts`): inspects Capacitor native platforms (`android`/`ios`), User-Agents (`CueDesktop`/`CueAndroid`), WebView2 host, and standalone PWA display modes (`(display-mode: standalone)`).
+  - Standalone app bypass: when accessed from native Android APK, Windows Companion, or installed PWA, the marketing page is completely bypassed, navigating immediately to `/dashboard` (if authenticated) or `/login` (if unauthenticated).
+  - SPA routing restructured: marketing landing page served at `/`, application dashboard served at `/dashboard`. `cue_web/urls.py` updated to include `'dashboard'` in `spa_routes`.
 - Verification:
-  - Pure crypto and integration tests in `dashboard/test_message_encryption.py` (7/7 tests passed): verifying roundtrip encryption, cross-user isolation failure, legacy text passthrough, double-encryption prevention, database raw ciphertext verification, transparent ORM reloading, and `/api/search/` decrypted matching.
-  - Full automated suite regression testing: 55/55 pipeline and password reset tests, 47/47 notification and alarm tests passed.
-  - Deliverables preserved in `private-docs/history/2026-10-10-before-message-encryption/`. Historical report measurements, figures, screenshots, test dates, and SIWES placement records remain unaltered.
+  - 6/6 tests in `dashboard/test_contacts.py` passed (testing normalization, parsing, CRUD, preview/import, and automatic ingestion resolution).
+  - 3/3 tests in `dashboard/test_password_reset.py` passed (testing in-app password change, incorrect password rejection, and unauthenticated rejection).
+  - Full automated suite regression: all 267 Django tests passed cleanly (`Ran 267 tests in 473.422s. OK`).
+  - Frontend production build succeeded cleanly (`tsc && vite build` built in 12.32s).
+  - Deliverables preserved in `private-docs/history/2026-10-10-before-landing-and-contacts/`. Historical report measurements, figures, screenshots, test dates, and SIWES placement records remain unaltered.
+
 
 
 

@@ -21,7 +21,7 @@ from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.models import User
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_POST, require_http_methods
 from django.views.decorators.csrf import csrf_exempt
 from django.db.models import Q, OuterRef, Subquery, Case, When, Value, IntegerField, DateTimeField, F
 from django.db.models.functions import Coalesce
@@ -717,6 +717,42 @@ def api_password_reset_confirm(request):
         'success': True,
         'message': 'Password has been reset successfully. You can now log in with your new password.'
     })
+
+
+@csrf_exempt
+@require_POST
+def api_change_password(request):
+    """Update password for authenticated user."""
+    if not request.user.is_authenticated:
+        return JsonResponse({'success': False, 'error': 'Please sign in to continue.'}, status=401)
+
+    data = _get_request_json(request)
+    current_password = data.get('current_password', '')
+    new_password = data.get('new_password', '').strip()
+
+    if not current_password:
+        return JsonResponse({'success': False, 'error': 'Please enter your current password.'}, status=400)
+    if not new_password:
+        return JsonResponse({'success': False, 'error': 'Please enter your new password.'}, status=400)
+
+    if not request.user.check_password(current_password):
+        return JsonResponse({'success': False, 'error': 'Current password is incorrect.'}, status=400)
+
+    try:
+        validate_password(new_password, request.user)
+    except ValidationError as err:
+        return JsonResponse({'success': False, 'error': '; '.join(err.messages)}, status=400)
+
+    from django.contrib.auth import update_session_auth_hash
+    request.user.set_password(new_password)
+    request.user.save()
+    update_session_auth_hash(request, request.user)
+
+    return JsonResponse({
+        'success': True,
+        'message': 'Your password has been updated successfully.'
+    })
+
 
 
 
@@ -2973,6 +3009,162 @@ def api_global_search(request):
         'inbox': inbox_data,
         'logs': logs_data,
     })
+
+
+# ---------------------------------------------------------------------------
+# Contact Management & .vcf Import
+# ---------------------------------------------------------------------------
+
+@require_http_methods(['GET'])
+def api_contacts_list(request):
+    """List saved contact aliases for the authenticated user."""
+    if not request.user.is_authenticated:
+        return JsonResponse({'error': 'Please sign in to continue.'}, status=401)
+
+    from dashboard.models import ContactAlias
+    q = request.GET.get('q', '').strip()
+    qs = ContactAlias.objects.filter(user=request.user)
+    if q:
+        qs = qs.filter(Q(display_name__icontains=q) | Q(phone_number__icontains=q))
+
+    data = [{
+        'id': c.id,
+        'phone_number': c.phone_number,
+        'display_name': c.display_name,
+        'source': c.source,
+        'created_at': iso_datetime(c.created_at),
+    } for c in qs[:200]]
+
+    return JsonResponse({'contacts': data, 'total_count': len(data)})
+
+
+@csrf_exempt
+@require_POST
+def api_contact_create_or_update(request):
+    """Add or update a single contact alias."""
+    if not request.user.is_authenticated:
+        return JsonResponse({'error': 'Please sign in to continue.'}, status=401)
+
+    from dashboard.models import ContactAlias
+    from dashboard.contacts import normalize_phone_number
+
+    data = _get_request_json(request)
+    display_name = data.get('display_name', '').strip()
+    raw_phone = data.get('phone_number', '').strip()
+
+    if not display_name:
+        return JsonResponse({'success': False, 'error': 'Contact name is required.'}, status=400)
+    if not raw_phone:
+        return JsonResponse({'success': False, 'error': 'Phone number is required.'}, status=400)
+
+    clean_phone = normalize_phone_number(raw_phone)
+    if not clean_phone or len(re.sub(r'\D', '', clean_phone)) < 6:
+        return JsonResponse({'success': False, 'error': 'Invalid phone number.'}, status=400)
+
+    contact, created = ContactAlias.objects.update_or_create(
+        user=request.user,
+        phone_number=clean_phone,
+        defaults={'display_name': display_name, 'source': 'manual'}
+    )
+
+    return JsonResponse({
+        'success': True,
+        'created': created,
+        'contact': {
+            'id': contact.id,
+            'phone_number': contact.phone_number,
+            'display_name': contact.display_name,
+            'source': contact.source,
+        }
+    })
+
+
+@csrf_exempt
+@require_POST
+def api_contacts_import_vcf(request):
+    """
+    Parse and import vCard (.vcf) contacts.
+    Supports preview mode (preview=true) or bulk save mode.
+    """
+    if not request.user.is_authenticated:
+        return JsonResponse({'error': 'Please sign in to continue.'}, status=401)
+
+    from dashboard.contacts import parse_vcard_content, normalize_phone_number
+    from dashboard.models import ContactAlias
+
+    vcf_text = ""
+    is_preview = False
+    incoming_contacts = []
+
+    # Check for file upload
+    if request.FILES.get('file'):
+        file_obj = request.FILES['file']
+        try:
+            vcf_text = file_obj.read().decode('utf-8', errors='replace')
+        except Exception:
+            return JsonResponse({'success': False, 'error': 'Could not read uploaded .vcf file.'}, status=400)
+        is_preview = request.POST.get('preview', 'true').lower() in {'true', '1', 'yes'}
+    else:
+        # Check JSON body
+        data = _get_request_json(request)
+        vcf_text = data.get('vcf_content', '')
+        is_preview = bool(data.get('preview', False))
+        incoming_contacts = data.get('contacts', [])
+
+    if incoming_contacts and not is_preview:
+        # Bulk save user-selected contact list
+        imported_count = 0
+        for item in incoming_contacts:
+            name = (item.get('name') or '').strip()
+            phone = normalize_phone_number(item.get('phone', ''))
+            if name and phone:
+                ContactAlias.objects.update_or_create(
+                    user=request.user,
+                    phone_number=phone,
+                    defaults={'display_name': name, 'source': 'vcf'}
+                )
+                imported_count += 1
+        return JsonResponse({'success': True, 'imported_count': imported_count})
+
+    if not vcf_text:
+        return JsonResponse({'success': False, 'error': 'No vCard (.vcf) data provided.'}, status=400)
+
+    parsed = parse_vcard_content(vcf_text)
+    if is_preview:
+        return JsonResponse({
+            'success': True,
+            'preview': True,
+            'count': len(parsed),
+            'contacts': parsed,
+        })
+
+    # Direct import without preview
+    imported_count = 0
+    for item in parsed:
+        name = item['name'].strip()
+        phone = item['phone']
+        if name and phone:
+            ContactAlias.objects.update_or_create(
+                user=request.user,
+                phone_number=phone,
+                defaults={'display_name': name, 'source': 'vcf'}
+            )
+            imported_count += 1
+
+    return JsonResponse({'success': True, 'imported_count': imported_count})
+
+
+@csrf_exempt
+@require_http_methods(['POST', 'DELETE'])
+def api_contact_delete(request, contact_id):
+    """Delete a contact alias."""
+    if not request.user.is_authenticated:
+        return JsonResponse({'error': 'Please sign in to continue.'}, status=401)
+
+    from dashboard.models import ContactAlias
+    deleted, _ = ContactAlias.objects.filter(user=request.user, pk=contact_id).delete()
+    return JsonResponse({'success': True, 'deleted': bool(deleted)})
+
 
 
 

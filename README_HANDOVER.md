@@ -529,3 +529,28 @@ On 10 October, two operational behaviors were improved:
      - `needs_review`: `Review` (navigates Cue to review tab), `Dismiss` (dismisses via API).
    - **Reminder Notification Sender & Quoted Excerpt Parity**: In `native_alarm_state_api`, `row['body']` now prepends `a.meeting.source_caption` alongside the start time, location, and quoted excerpt (`· “{excerpt}”`). This ensures Android scheduled reminder notifications (`CueReminderNotification.java`) and full alarms (`CueAlarmService.java`) display who the reminder is from and the message quotation. In Windows Companion (`ReminderNoticeForm.cs`), a dedicated body label displays `alarm.Body` so desktop reminders display the sender and quoted message context.
    - Windows Companion version bumped to 0.2.9 in `Cue.Companion.csproj`, `CueWindow.cs`, and `installer/Cue.nsi`.
+
+## 10 October 2026: Contact alias mapping, in-app password changes, topbar polish, and marketing landing page architecture
+
+1. **Contact Alias Mapping & Caller ID Resolution (`0036_contactalias.py`)**:
+   - Added `ContactAlias` model with unique constraint on `(user, normalized_phone)`. Total application models: 16 (plus Django User); numbered migrations: 36.
+   - Built `dashboard/contacts.py` providing phone number normalization (E.164 and local Nigerian/international formats with last 9–10 digit suffix matching) and vCard parser supporting vCard 2.1, 3.0, and 4.0 specifications with line unfolding and multi-value telephone decoding.
+   - Integrated alias resolution into `ingest_message` (`dashboard/services.py`): incoming WhatsApp/SMS messages with raw senders (e.g., `Ada (+2348012345678)` or `+2348012345678`) automatically resolve to friendly names in message records and extracted event titles.
+   - Added REST endpoints: `GET /api/contacts/`, `POST /api/contacts/save/`, `POST /api/contacts/import-vcf/` (supporting preview and selective bulk import), and `POST /api/contacts/<id>/delete/`.
+   - Added `ContactsManagerCard.tsx` in Settings with vCard file upload, import preview table with item selection, manual alias entry, and deletion controls.
+
+2. **In-App Password Change for Authenticated Users**:
+   - Added `POST /api/auth/change-password/` (`dashboard/views.py`), allowing logged-in users to update passwords directly from Settings.
+   - Verifies `current_password`, enforces Django password validation rules (`validate_password`), updates password via `user.set_password`, and calls `update_session_auth_hash(request, user)` to keep the active session authenticated.
+   - Added `ChangePasswordCard.tsx` in Settings with current and new password inputs, visibility toggles, and live strength validation.
+
+3. **Topbar Redesign & Monitoring Bar Polish**:
+   - Removed the non-functional top search bar, keyboard shortcut listeners (Ctrl+K), and floating dropdown from `Topbar.tsx` to eliminate interface clutter, while preserving contextual search inputs on Schedule and History/Scan Logs pages.
+   - Redesigned topbar with an active background monitoring indicator (`● Cue Active · Autonomous background detection`), direct `+ Scan message or flyer` action button leading to `/scan`, connection badges (WhatsApp, Email), and pending review notification bell.
+
+4. **Marketing Landing Page & Standalone App Bypassing**:
+   - Rebuilt the root URL (`/`) into a comprehensive marketing landing page (`LandingPage.tsx`) featuring hero section, interactive 3-step chat-to-alarm progression mockup, feature bento grid, multi-device ecosystem cards, privacy architecture overview, and interactive FAQ accordion.
+   - Dynamic authentication CTAs: shows "Go to Dashboard" when logged in and "Sign In / Get Started Free" when logged out on regular web browsers.
+   - Standalone environment detection (`frontend/src/services/environment.ts`): inspects Capacitor native platforms (`android`/`ios`), User-Agents (`CueDesktop`/`CueAndroid`), WebView2 host (`window.chrome.webview`), and standalone PWA display modes (`(display-mode: standalone)`).
+   - Standalone app bypass: when accessed from native Android APK, Windows Companion, or installed PWA, the marketing page is completely bypassed, navigating immediately to `/dashboard` (if authenticated) or `/login` (if unauthenticated).
+   - Application routing restructured: marketing landing page served at `/`, application dashboard served at `/dashboard`. `cue_web/urls.py` updated to include `'dashboard'` in `spa_routes`.

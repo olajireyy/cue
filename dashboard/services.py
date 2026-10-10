@@ -281,6 +281,8 @@ def ingest_message(*, user, source, body, sender='', subject='', received_at=Non
         capture_source = capture_source or 'bubble'
     else:
         capture_source = capture_source or 'message'
+    from dashboard.contacts import resolve_sender_alias
+    sender = resolve_sender_alias(user, sender)
     pref = preferences_for(user)
     prefs = UserPreferences(pref.get_trigger_list(), pref.get_ignore_list(),
                             pref.auto_alarm, pref.reminder_minutes_before)

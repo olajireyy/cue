@@ -22,7 +22,7 @@ export const RegisterPage: React.FC = () => {
 
   React.useEffect(() => {
     if (isAuthenticated) {
-      navigate('/', { replace: true });
+      navigate('/dashboard', { replace: true });
     }
   }, [isAuthenticated, navigate]);
 
@@ -53,7 +53,7 @@ export const RegisterPage: React.FC = () => {
         email: email.trim(),
         password: password.trim(),
       });
-      navigate('/', { replace: true });
+      navigate('/dashboard', { replace: true });
     } catch (err: any) {
       setError(friendlyError(err, 'Registration failed. Please check your information.'));
     } finally {

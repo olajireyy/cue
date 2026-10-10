@@ -21,6 +21,7 @@ class DashboardAccessMiddleware:
         'push_unsubscribe_api', 'push_test_api', 'native_device_register_api',
         'native_device_sync_api', 'native_device_unregister_api',
         'api_password_reset_request', 'api_password_reset_verify', 'api_password_reset_confirm',
+        'api_change_password', 'api_contact_create_or_update', 'api_contacts_import_vcf', 'api_contact_delete',
     }
 
 

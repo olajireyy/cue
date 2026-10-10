@@ -1,7 +1,9 @@
+import json
 import re
 from django.contrib.auth.models import User
 from django.core import mail
 from django.test import TestCase, SimpleTestCase
+
 
 
 class PasswordResetTests(TestCase):
@@ -244,5 +246,43 @@ class HttpEmailBackendTests(SimpleTestCase):
         # Host header matching secure proxy
         req3 = factory.post('/api/auth/password-reset/', HTTP_HOST='cue-nb8t.onrender.com', HTTP_X_FORWARDED_PROTO='https')
         self.assertEqual(_resolve_frontend_url(req3), 'https://cue-nb8t.onrender.com')
+
+
+class ChangePasswordTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username='change_pwd_user', password='OldPassword123!')
+
+    def test_change_password_success(self):
+        self.client.force_login(self.user)
+        response = self.client.post('/api/auth/change-password/', data=json.dumps({
+            'current_password': 'OldPassword123!',
+            'new_password': 'NewSecurePassword456!',
+        }), content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data.get('success'))
+
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password('NewSecurePassword456!'))
+        self.assertFalse(self.user.check_password('OldPassword123!'))
+
+    def test_change_password_wrong_current_password(self):
+        self.client.force_login(self.user)
+        response = self.client.post('/api/auth/change-password/', data=json.dumps({
+            'current_password': 'WrongPassword999!',
+            'new_password': 'NewSecurePassword456!',
+        }), content_type='application/json')
+        self.assertEqual(response.status_code, 400)
+        data = response.json()
+        self.assertFalse(data.get('success'))
+        self.assertIn('Current password is incorrect', data.get('error'))
+
+    def test_change_password_requires_authentication(self):
+        response = self.client.post('/api/auth/change-password/', data=json.dumps({
+            'current_password': 'OldPassword123!',
+            'new_password': 'NewSecurePassword456!',
+        }), content_type='application/json')
+        self.assertEqual(response.status_code, 401)
+
 
 

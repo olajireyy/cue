@@ -40,7 +40,7 @@ urlpatterns = [
 
 if settings.CUE_SERVE_FRONTEND:
     spa_routes = (
-        '', 'login', 'register', 'forgot-password', 'reset-password', 'download',
+        '', 'dashboard', 'login', 'register', 'forgot-password', 'reset-password', 'download',
         'inbox', 'schedule', 'upcoming', 'alarms', 'logs', 'history', 'rules',
         'integrations', 'settings', 'setup', 'scan',
     )

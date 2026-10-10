@@ -367,3 +367,12 @@ export interface GlobalSearchResult {
   }>;
 }
 
+export interface ContactAlias {
+  id: number;
+  phone_number: string;
+  display_name: string;
+  source: string;
+  created_at: string;
+}
+
+

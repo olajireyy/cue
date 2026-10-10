@@ -31,7 +31,10 @@ import { InstallChoices } from '../components/InstallChoices';
 import { usePwaInstall } from '../hooks/usePwaInstall';
 import { PageHeader } from '../components/PageHeader';
 import { CueAbout } from '../components/CueAbout';
+import { ChangePasswordCard } from '../components/ChangePasswordCard';
+import { ContactsManagerCard } from '../components/ContactsManagerCard';
 import { isAndroidNativeApp, isNativeApp, nativeAlarmStatus, enableNativeAlarms, requestExactNativeAlarms, requestFullScreenNativeAlarms } from '../services/nativeAlarms';
+
 
 interface SettingsPageProps {
   onPreviewAlarm?: (soundEnabled?: boolean, showDesktopNotification?: boolean, previewOptions?: UserPreferences, kind?: 'alarm' | 'heads_up') => Promise<NotificationPermission | 'unsupported'>;
@@ -524,7 +527,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
         </div>
       </form>
 
+      {/* Account Security: Password Change */}
+      <ChangePasswordCard />
+
+      {/* Contact Aliases & .vcf Import */}
+      <ContactsManagerCard />
+
       {/* Danger Zone Card */}
+
       <section className="space-y-4 rounded-2xl bg-white p-4 shadow-sm sm:p-6">
         <div className="flex items-center gap-2 text-rose-700">
           <AlertTriangle className="w-5 h-5 flex-shrink-0" />

@@ -901,3 +901,24 @@ class CustomSound(models.Model):
     audio = models.BinaryField()
     duration_seconds = models.FloatField()
     created_at = models.DateTimeField(default=timezone.now)
+
+
+class ContactAlias(models.Model):
+    """Maps a normalized phone number or contact identifier to a user-defined display name."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='contact_aliases')
+    phone_number = models.CharField(max_length=64, db_index=True)
+    display_name = models.CharField(max_length=150)
+    source = models.CharField(max_length=32, default='vcf')
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'contact_aliases'
+        ordering = ['display_name', 'phone_number']
+        constraints = [
+            models.UniqueConstraint(fields=['user', 'phone_number'], name='unique_user_contact_alias')
+        ]
+
+    def __str__(self):
+        return f"{self.display_name} ({self.phone_number})"
+
