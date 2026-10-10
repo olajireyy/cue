@@ -502,3 +502,11 @@ On 10 October, two operational behaviors were improved:
 2. **Notification & Due Alarm Message Context Quotations**:
    - In alignment with Review notification formatting, detected items (`detected`), auto-scheduled confirmations (`alarm_set`), and due alarms across Web push (`_payload`), native mobile push (`send_native_push`), Windows Companion (`native_alarm_state_api`), and React browser system notifications now include a bounded source-message excerpt wrapped in quotation marks (`· “{excerpt}”`).
    - Automated tests in `dashboard.test_meeting_notifications` and `dashboard.test_native_alarm_actions` confirm excerpt generation, version sensitivity, and full regression test suite pass. Windows Companion compiles cleanly in both Debug and Release configurations.
+3. **Windows Companion Action Parity & Reminder Context Parity**:
+   - **Removal of 'New Cue item'**: Generic 'New Cue item' headers and body copy have been eliminated. Notifications now display explicit item titles (e.g. `Detected · {title}`, `Alarm set · {title}`, `Review · {sender}`) and formatted bodies matching Android push notices.
+   - **Interactive Action Parity**: Windows desktop notices (`DesktopNoticeForm.cs`) now provide interactive buttons matching Android:
+     - `detected`: `Approve` (asynchronously submits to `/api/native/discovery-action/` and triggers schedule sync), `Review` (navigates Cue to the item), `Dismiss` (dismisses via API).
+     - `alarm_set`: `Details` (opens event in Cue schedule), `Dismiss alarm` (dismisses via API).
+     - `needs_review`: `Review` (navigates Cue to review tab), `Dismiss` (dismisses via API).
+   - **Reminder Notification Sender & Quoted Excerpt Parity**: In `native_alarm_state_api`, `row['body']` now prepends `a.meeting.source_caption` alongside the start time, location, and quoted excerpt (`· “{excerpt}”`). This ensures Android scheduled reminder notifications (`CueReminderNotification.java`) and full alarms (`CueAlarmService.java`) display who the reminder is from and the message quotation. In Windows Companion (`ReminderNoticeForm.cs`), a dedicated body label displays `alarm.Body` so desktop reminders display the sender and quoted message context.
+   - Windows Companion version bumped to 0.2.9 in `Cue.Companion.csproj`, `CueWindow.cs`, and `installer/Cue.nsi`.

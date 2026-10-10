@@ -142,9 +142,11 @@ class NativeAlarmActionTests(TestCase):
         state = self.client.get('/api/native/alarm-state/').json()
         self.assertIn(notice.pk, state['active_notifications'])
         preview = state['notification_previews'][0]
-        self.assertEqual(preview['title'], 'Interview with Ayo')
-        self.assertTrue(preview['body'].startswith('Interview details:'))
-        self.assertLessEqual(len(preview['body']), 181)
+        self.assertEqual(preview['title'], 'Detected · Interview with Ayo')
+        self.assertIn('Interview details: please bring your portfolio.', preview['body'])
+        self.assertIn('Approve to set an alarm.', preview['body'])
+        self.assertLessEqual(len(preview['body']), 280)
+        self.assertEqual(preview['url'], f'/inbox?meeting={pending.pk}')
 
     def test_past_due_alarms_are_suppressed_on_reconnect(self):
         # When a device reconnects after being disconnected/offline, alarms whose

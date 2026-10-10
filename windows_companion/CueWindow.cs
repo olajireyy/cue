@@ -77,7 +77,7 @@ internal sealed class CueWindow : Form
             var environment = await CoreWebView2Environment.CreateAsync(null, folder);
             await browser.EnsureCoreWebView2Async(environment);
             var core = browser.CoreWebView2 ?? throw new InvalidOperationException("The Windows web view did not initialize.");
-            core.Settings.UserAgent += $" CueDesktop/{typeof(CueWindow).Assembly.GetName().Version?.ToString(3) ?? "0.2.8"}";
+            core.Settings.UserAgent += $" CueDesktop/{typeof(CueWindow).Assembly.GetName().Version?.ToString(3) ?? "0.2.9"}";
             core.WebMessageReceived += (_, args) =>
             {
                 if (!Uri.TryCreate(args.Source, UriKind.Absolute, out var source) ||
@@ -182,6 +182,20 @@ internal sealed class CueWindow : Form
     {
         ShowCue();
         browser.CoreWebView2?.Navigate(Origin + "inbox?tab=review");
+    }
+
+    public void ShowUrl(string relativeOrAbsolute)
+    {
+        ShowCue();
+        if (browser.CoreWebView2 is not null)
+        {
+            string path = relativeOrAbsolute.TrimStart('/');
+            string target = relativeOrAbsolute.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                            relativeOrAbsolute.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                ? relativeOrAbsolute
+                : Origin + path;
+            browser.CoreWebView2?.Navigate(target);
+        }
     }
 
     public static void OpenInBrowser() => System.Diagnostics.Process.Start(

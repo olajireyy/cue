@@ -28,31 +28,66 @@ internal sealed class ReminderNoticeForm : Form
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         MinimizeBox = false;
-        Size = new Size(480, 252);
+        Size = new Size(500, 276);
         MinimumSize = Size;
         BackColor = Color.FromArgb(247, 251, 250);
         ForeColor = Color.FromArgb(16, 42, 45);
         var area = Screen.FromPoint(Cursor.Position).WorkingArea;
         Location = new Point(area.Right - Width - 18, area.Bottom - Height - 18);
 
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(18, 14, 18, 12),
-            ColumnCount = 1, RowCount = 4 };
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 55));
+        var layout = new TableLayoutPanel {
+            Dock = DockStyle.Fill,
+            Padding = new Padding(18, 14, 18, 12),
+            ColumnCount = 1,
+            RowCount = 5
+        };
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
-        var countdown = new Label { Text = Countdown(alarm.EventAt), Dock = DockStyle.Fill,
-            Font = new Font("Segoe UI", 11, FontStyle.Bold), ForeColor = Color.FromArgb(8, 136, 123) };
-        var title = new Label { Text = alarm.Title, Dock = DockStyle.Fill,
-            Font = new Font("Segoe UI", 17, FontStyle.Bold), AutoEllipsis = true };
-        var details = new TextBox { Text = string.IsNullOrWhiteSpace(alarm.Details) ? alarm.Location : alarm.Details,
-            Dock = DockStyle.Fill, Font = new Font("Segoe UI", 10),
-            ForeColor = Color.FromArgb(65, 89, 91), BackColor = Color.FromArgb(239, 249, 246),
-            BorderStyle = BorderStyle.None, Multiline = true, ReadOnly = true,
-            ScrollBars = ScrollBars.Vertical, TabStop = false, Visible = false };
-        var detailLink = new Button { Text = "Details", Width = 78, Height = 32,
-            FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(229, 245, 241),
-            ForeColor = Color.FromArgb(9, 98, 90), AccessibleName = "Show event details" };
+
+        var countdown = new Label {
+            Text = Countdown(alarm.EventAt),
+            Dock = DockStyle.Fill,
+            Font = new Font("Segoe UI", 11, FontStyle.Bold),
+            ForeColor = Color.FromArgb(8, 136, 123)
+        };
+        var title = new Label {
+            Text = alarm.Title,
+            Dock = DockStyle.Fill,
+            Font = new Font("Segoe UI", 15, FontStyle.Bold),
+            AutoEllipsis = true
+        };
+        var bodyLabel = new Label {
+            Text = alarm.Body,
+            Dock = DockStyle.Fill,
+            Font = new Font("Segoe UI", 10.5f),
+            ForeColor = Color.FromArgb(45, 75, 73),
+            AutoEllipsis = true
+        };
+        var details = new TextBox {
+            Text = string.IsNullOrWhiteSpace(alarm.Details) ? alarm.Location : alarm.Details,
+            Dock = DockStyle.Fill,
+            Font = new Font("Segoe UI", 10),
+            ForeColor = Color.FromArgb(65, 89, 91),
+            BackColor = Color.FromArgb(239, 249, 246),
+            BorderStyle = BorderStyle.None,
+            Multiline = true,
+            ReadOnly = true,
+            ScrollBars = ScrollBars.Vertical,
+            TabStop = false,
+            Visible = false
+        };
+        var detailLink = new Button {
+            Text = "Details",
+            Width = 78,
+            Height = 32,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(229, 245, 241),
+            ForeColor = Color.FromArgb(9, 98, 90),
+            AccessibleName = "Show event details"
+        };
         detailLink.FlatAppearance.BorderSize = 0;
         detailLink.Click += (_, _) =>
         {
@@ -60,27 +95,46 @@ internal sealed class ReminderNoticeForm : Form
             detailLink.Text = details.Visible ? "Hide details" : "Details";
             detailLink.Width = details.Visible ? 100 : 78;
             int previousBottom = Bottom;
-            Height = details.Visible ? 370 : 252;
+            Height = details.Visible ? 390 : 276;
             Top = previousBottom - Height;
         };
         detailLink.Visible = !string.IsNullOrWhiteSpace(details.Text);
-        var cancel = new Button { Text = "Cancel alarm", Width = 112, Height = 32,
-            FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(229, 245, 241),
-            ForeColor = Color.FromArgb(9, 98, 90) };
+
+        var cancel = new Button {
+            Text = "Cancel alarm",
+            Width = 112,
+            Height = 32,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(229, 245, 241),
+            ForeColor = Color.FromArgb(9, 98, 90)
+        };
         cancel.FlatAppearance.BorderSize = 0;
         cancel.Click += (_, _) => Finish("cancel_alarm");
-        var gotIt = new Button { Text = "Got it", Width = 78, Height = 32,
-            FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(12, 151, 137),
-            ForeColor = Color.White };
+
+        var gotIt = new Button {
+            Text = "Got it",
+            Width = 78,
+            Height = 32,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(12, 151, 137),
+            ForeColor = Color.White
+        };
         gotIt.FlatAppearance.BorderSize = 0;
         gotIt.Click += (_, _) => Finish("dismiss");
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft,
-            WrapContents = false, Margin = Padding.Empty };
+
+        var buttons = new FlowLayoutPanel {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.RightToLeft,
+            WrapContents = false,
+            Margin = Padding.Empty
+        };
         buttons.Controls.AddRange([gotIt, cancel, detailLink]);
+
         layout.Controls.Add(countdown, 0, 0);
         layout.Controls.Add(title, 0, 1);
-        layout.Controls.Add(details, 0, 2);
-        layout.Controls.Add(buttons, 0, 3);
+        layout.Controls.Add(bodyLabel, 0, 2);
+        layout.Controls.Add(details, 0, 3);
+        layout.Controls.Add(buttons, 0, 4);
         Controls.Add(layout);
 
         closeTimer.Tick += (_, _) => Finish("dismiss");

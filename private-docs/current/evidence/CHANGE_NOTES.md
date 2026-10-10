@@ -423,3 +423,25 @@ Affected CSC392 distribution and release claims:
   - The candidate binaries remain local in `private-docs/qa/native-builds/` pending owner upload to the public GitLab repository (`cue-downloads`).
   - The public download API (`/api/downloads/`) and `/download` page continue advertising verified releases Android 19 and Windows 0.2.5 with minimum supported versions set to off, until GitLab raw links are pinned.
   - Physical Android in-place upgrade, notification audio, and real due-reminder checks on 0.2.8 remain pending evidence. Historical measurements, screenshots, test dates, and SIWES placement activities were not changed.
+
+## 10 October 2026 — Windows companion notification action parity & reminder sender/quote context
+
+Affected CSC392 notification, companion, and mobile parity claims:
+- Removal of generic 'New Cue item':
+  - Eliminates all hardcoded "New Cue item" titles and fallback message strings across Windows Companion desktop notices. Notifications now display explicit item titles (`Detected · {title}`, `Alarm set · {title}`, `Review · {sender}`) and formatted message bodies matching Android push notifications.
+- Complete Windows Action Parity with Android:
+  - Windows desktop notice windows (`DesktopNoticeForm.cs`) now provide dedicated action buttons matching Android:
+    - `detected`: `Approve` (triggers authenticated call to `/api/native/discovery-action/` and refreshes schedule), `Review` (navigates Cue window to item), `Dismiss` (dismisses via API).
+    - `alarm_set`: `Details` (navigates Cue window to schedule), `Dismiss alarm` (dismisses via API).
+    - `needs_review`: `Review` (navigates Cue window to review tab), `Dismiss` (dismisses via API).
+  - Multi-item notices provide `Open Cue` and `Got it`.
+- Scheduled Reminder Sender & Quoted Excerpt Context Parity:
+  - In `native_alarm_state_api` (`dashboard/views.py`), `row['body']` now prepends `a.meeting.source_caption` alongside the start time, location, and quoted excerpt in quotation marks (`· “{excerpt}”`).
+  - Android scheduled reminders (`CueReminderNotification.java`) and full alarms (`CueAlarmService.java`) automatically render "who it's from" and the quoted message in the notification body and expanded `BigTextStyle`.
+  - Windows Companion scheduled reminders (`ReminderNoticeForm.cs`) now include a dedicated body label rendering `alarm.Body` (source caption, start time, location, and quoted excerpt).
+- Windows Companion Version Bump (0.2.9):
+  - Advanced version from `0.2.8` to `0.2.9` across `windows_companion/Cue.Companion.csproj`, `CueWindow.cs`, and `installer/Cue.nsi`.
+- Verification:
+  - All test suites passed: 24/24 targeted notification tests, 240/240 Django unit tests, 56/56 node tests across frontend and WhatsApp bridge.
+  - Windows Companion C# project compiled cleanly (`dotnet build -c Release`) with 0 errors and 0 warnings.
+  - Deliverables preserved in `private-docs/history/2026-10-10-before-desktop-action-parity/`. Historical report measurements, figures, screenshots, test dates, and SIWES placement records remain unaltered.

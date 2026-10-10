@@ -73,6 +73,9 @@ internal sealed class NotificationPreview
     [JsonPropertyName("title")] public string Title { get; set; } = "";
     [JsonPropertyName("body")] public string Body { get; set; } = "";
     [JsonPropertyName("kind")] public string Kind { get; set; } = "";
+    [JsonPropertyName("url")] public string Url { get; set; } = "";
+    [JsonPropertyName("source_caption")] public string SourceCaption { get; set; } = "";
+    [JsonPropertyName("meeting_id")] public long MeetingId { get; set; }
 }
 
 internal sealed class PendingAction

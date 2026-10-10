@@ -93,6 +93,24 @@ internal sealed class CueApi : IDisposable
         response.EnsureSuccessStatusCode();
     }
 
+    public async Task PostDiscoveryActionAsync(long notificationId, string action)
+    {
+        string csrf = await GetCsrfAsync();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "api/native/discovery-action/")
+        {
+            Content = JsonContent.Create(new {
+                notification_id = notificationId,
+                action = action,
+            }),
+        };
+        request.Headers.Add("X-CSRFToken", csrf);
+        request.Headers.Referrer = origin;
+        request.Headers.TryAddWithoutValidation("Origin", origin.GetLeftPart(UriPartial.Authority));
+        using var response = await client.SendAsync(request);
+        if (response.StatusCode == HttpStatusCode.Unauthorized) throw new UnauthorizedAccessException("Sign in again to synchronize Cue.");
+        response.EnsureSuccessStatusCode();
+    }
+
     public async Task<byte[]> GetSoundAsync(string sound)
     {
         using var response = await client.GetAsync($"api/sounds/audio/{Uri.EscapeDataString(sound)}/10/");

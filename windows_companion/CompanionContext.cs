@@ -253,8 +253,7 @@ internal sealed class CompanionContext : ApplicationContext
                     if (newlyDetected == 1 && previews.Count == 1)
                     {
                         var item = previews[0];
-                        ShowNotice(item.Kind == "needs_review" ? "Needs review" : "New Cue item",
-                            item.Title + (item.Body.Length > 0 ? "\n" + item.Body : ""), window.ShowInbox, true);
+                        ShowPreviewNotice(item);
                     }
                     else if (previews.Count > 0)
                     {
@@ -267,9 +266,9 @@ internal sealed class CompanionContext : ApplicationContext
                             return "• " + (line.Length > 140 ? line[..139] + "…" : line);
                         }));
                         if (newlyDetected > previews.Count) body += $"\n+{newlyDetected - previews.Count} more";
-                        ShowNotice($"{newlyDetected} new Cue items", body, window.ShowInbox, true);
+                        ShowNotice($"{newlyDetected} new updates", body, window.ShowInbox, true);
                     }
-                    else ShowNotice(newlyDetected == 1 ? "New Cue item" : $"{newlyDetected} new Cue items",
+                    else ShowNotice($"{newlyDetected} new updates",
                         newlyDetected == 1 ? "One item needs your attention. Open Cue to review it."
                         : $"{newlyDetected} items need your attention. Open Cue to review them.", window.ShowInbox, true);
                 }
@@ -314,6 +313,65 @@ internal sealed class CompanionContext : ApplicationContext
         var current = notice;
         current.FormClosed += (_, _) => { if (notice == current) notice = null; };
         current.Show();
+    }
+
+    private void ShowNoticeWithActions(string title, string body, IEnumerable<DesktopNoticeAction> actions, bool withSound = true)
+    {
+        notice?.Close();
+        var options = state.PlaybackPreferences.Safe();
+        string sound = withSound && options.SoundEnabled ? options.NotificationSound : "silent";
+        state.CachedSounds.TryGetValue(sound, out byte[]? clip);
+        notice = new DesktopNoticeForm(title, body, actions, sound, options.NotificationDuration, clip);
+        var current = notice;
+        current.FormClosed += (_, _) => { if (notice == current) notice = null; };
+        current.Show();
+    }
+
+    private void ApplyDiscoveryAction(long notificationId, string action)
+    {
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await api.PostDiscoveryActionAsync(notificationId, action);
+                await SyncAsync();
+            }
+            catch
+            {
+                // Sync loop retries periodically.
+            }
+        });
+    }
+
+    private void ShowPreviewNotice(NotificationPreview item)
+    {
+        string title = item.Title;
+        string body = item.Body;
+        var actions = new List<DesktopNoticeAction>();
+
+        if (item.Kind == "detected")
+        {
+            actions.Add(new DesktopNoticeAction("Approve", () => ApplyDiscoveryAction(item.Id, "approve"), isPrimary: true));
+            actions.Add(new DesktopNoticeAction("Review", () => window.ShowUrl(string.IsNullOrWhiteSpace(item.Url) ? "/inbox" : item.Url)));
+            actions.Add(new DesktopNoticeAction("Dismiss", () => ApplyDiscoveryAction(item.Id, "dismiss")));
+        }
+        else if (item.Kind == "alarm_set")
+        {
+            actions.Add(new DesktopNoticeAction("Details", () => window.ShowUrl(string.IsNullOrWhiteSpace(item.Url) ? "/schedule" : item.Url), isPrimary: true));
+            actions.Add(new DesktopNoticeAction("Dismiss alarm", () => ApplyDiscoveryAction(item.Id, "dismiss")));
+        }
+        else if (item.Kind == "needs_review")
+        {
+            actions.Add(new DesktopNoticeAction("Review", () => window.ShowUrl(string.IsNullOrWhiteSpace(item.Url) ? "/inbox?tab=review" : item.Url), isPrimary: true));
+            actions.Add(new DesktopNoticeAction("Dismiss", () => ApplyDiscoveryAction(item.Id, "dismiss")));
+        }
+        else
+        {
+            actions.Add(new DesktopNoticeAction("Open Cue", () => window.ShowUrl(string.IsNullOrWhiteSpace(item.Url) ? "/" : item.Url), isPrimary: true));
+            actions.Add(new DesktopNoticeAction("Got it", () => { }));
+        }
+
+        ShowNoticeWithActions(title, body, actions, withSound: true);
     }
 
     private void ShowTestAlarm(AlarmPlaybackPreferences? selected = null)
