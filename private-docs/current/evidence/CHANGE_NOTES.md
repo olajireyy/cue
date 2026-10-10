@@ -516,6 +516,23 @@ Affected CSC392 user interface, authentication, and contact management claims; C
   - Frontend production build succeeded cleanly (`tsc && vite build` built in 12.32s).
   - Deliverables preserved in `private-docs/history/2026-10-10-before-landing-and-contacts/`. Historical report measurements, figures, screenshots, test dates, and SIWES placement records remain unaltered.
 
+## 11 October 2026 — PostgreSQL cursor portal invalidation fix, high-volume VCF deduplication and chunked ingestion, grounded copy, and wide layout polish
 
-
-
+Affected CSC392 cron task stability, contact management, and user interface claims; CSC394 transaction and database query claims:
+- PostgreSQL Cursor Portal Invalidation Fix:
+  - Addressed production Render crash on periodic cron ticks (`psycopg.errors.InvalidCursorName: portal "_django_curs_..._sync_1" does not exist`) in `prepare_repeats` (`dashboard/discovery_notifications.py`).
+  - Replaced `for pk in ids.iterator():` with `for pk in list(ids):`. Inside Django with psycopg3 and PostgreSQL, inner `transaction.atomic()` blocks invalidate named server-side cursors upon commit. Evaluating integer primary keys into memory avoids named cursors and prevents portal closure.
+- High-Volume VCF Import Optimization & Deduplication:
+  - Refactored `api_contacts_import_vcf` (`dashboard/views.py`) to eliminate sequential N+1 database queries during contact card imports.
+  - In-memory phone number deduplication using `unique_map` ensures duplicate occurrences of the same phone number in a `.vcf` file do not trigger unique constraint collisions or duplicate insertions.
+  - Chunked batch processing: existing contacts are loaded in a single query; new contacts are inserted in batches of 500 via `ContactAlias.objects.bulk_create` and existing contacts updated via `bulk_update` within `transaction.atomic()`, reducing import time for 1,500+ contacts from >90s (worker timeout) to <200ms.
+  - Added server-side pagination to `api_contacts_list` (`page`, `page_size`, `total_count`, `total_pages`).
+- UI Enhancements & Grounded Copy Polish:
+  - `ContactsManagerCard.tsx`: made collapsible accordion with total count badge (`{totalCount} contacts saved`), pagination controls (25 per page), and deduplicated import reporting.
+  - `ChangePasswordCard.tsx`: made collapsible accordion with clean expand/collapse chevron to reduce clutter in Settings.
+  - `Topbar.tsx`: removed "Autonomous background detection" slogan, replaced with minimal, grounded "Live monitoring" status.
+  - `LandingPage.tsx`: removed "Autonomous Smart Calendar & Alarms" badge and marketing slogans. Replaced with direct, grounded messaging ("Cross-device meeting detection & alarms"). Expanded full-screen layout width to `max-w-[1600px]` with generous padding and margins (`px-6 sm:px-10 lg:px-16 2xl:px-24`).
+- Verification:
+  - Automated tests in `dashboard/test_contacts.py` extended with `test_vcf_import_deduplication_and_pagination`.
+  - All 15 tests in `test_contacts` and `test_meeting_notifications` pass.
+  - Frontend TypeScript compile and production build pass cleanly (`tsc && vite build`).

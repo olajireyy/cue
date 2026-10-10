@@ -31,17 +31,13 @@ export const Topbar: React.FC<TopbarProps> = ({
           <CueLogo markClassName="h-8 w-8" wordClassName="hidden min-[390px]:inline text-slate-900" />
         </Link>
 
-        <div className="hidden md:flex items-center gap-2.5">
+        <div className="hidden md:flex items-center gap-2">
           <span className="relative flex h-2.5 w-2.5">
             <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${backendOnline ? 'bg-emerald-400' : 'bg-rose-400'}`}></span>
             <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${backendOnline ? 'bg-emerald-500' : 'bg-rose-500'}`}></span>
           </span>
           <span className="text-xs font-bold text-slate-800 tracking-tight">
-            {backendOnline ? 'Cue Active' : 'Offline'}
-          </span>
-          <span className="text-slate-300">·</span>
-          <span className="text-xs text-slate-500 font-medium">
-            Autonomous background detection
+            {backendOnline ? 'Live monitoring' : 'System offline'}
           </span>
         </div>
       </div>

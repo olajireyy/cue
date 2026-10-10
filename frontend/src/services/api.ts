@@ -432,17 +432,25 @@ export const api = {
   },
 
   // Contacts & Caller ID (.vcf)
-  async getContacts(q?: string): Promise<{ contacts: ContactAlias[]; total_count: number }> {
-    const url = q ? `/api/contacts/?q=${encodeURIComponent(q)}` : '/api/contacts/';
-    return request<{ contacts: ContactAlias[]; total_count: number }>(url);
+  async getContacts(params?: { q?: string; page?: number; page_size?: number } | string): Promise<{ contacts: ContactAlias[]; total_count: number; page?: number; page_size?: number; total_pages?: number }> {
+    const qStr = typeof params === 'string' ? params : params?.q;
+    const page = typeof params === 'object' ? params?.page : undefined;
+    const pageSize = typeof params === 'object' ? params?.page_size : undefined;
+    const query = new URLSearchParams();
+    if (qStr) query.set('q', qStr);
+    if (page) query.set('page', String(page));
+    if (pageSize) query.set('page_size', String(pageSize));
+    const qs = query.toString();
+    const url = qs ? `/api/contacts/?${qs}` : '/api/contacts/';
+    return request<{ contacts: ContactAlias[]; total_count: number; page?: number; page_size?: number; total_pages?: number }>(url);
   },
-  async saveContact(data: { display_name: string; phone_number: string }): Promise<{ success: boolean; contact: ContactAlias }> {
-    return request<{ success: boolean; contact: ContactAlias }>('/api/contacts/save/', {
+  async saveContact(data: { display_name: string; phone_number: string }): Promise<{ success: boolean; contact: ContactAlias; total_count?: number }> {
+    return request<{ success: boolean; contact: ContactAlias; total_count?: number }>('/api/contacts/save/', {
       method: 'POST',
       body: JSON.stringify(data),
     });
   },
-  async importVcf(data: { vcf_content?: string; preview?: boolean; contacts?: Array<{ name: string; phone: string }> }): Promise<{ success: boolean; preview?: boolean; count?: number; contacts?: Array<{ name: string; phone: string }>; imported_count?: number }> {
+  async importVcf(data: { vcf_content?: string; preview?: boolean; contacts?: Array<{ name: string; phone: string }> }): Promise<{ success: boolean; preview?: boolean; count?: number; contacts?: Array<{ name: string; phone: string }>; imported_count?: number; total_count?: number }> {
     return request('/api/contacts/import-vcf/', {
       method: 'POST',
       body: JSON.stringify(data),

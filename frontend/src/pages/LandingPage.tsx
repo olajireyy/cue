@@ -86,7 +86,7 @@ export const LandingPage: React.FC = () => {
     <div className="min-h-screen bg-[#fcfdfa] text-slate-900 font-sans selection:bg-teal-500/20 selection:text-teal-900">
       {/* 1. Header / Navigation */}
       <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/85 backdrop-blur-xl transition-all">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between px-6 sm:px-10 lg:px-16 2xl:px-24">
           <Link to="/" className="flex items-center gap-2">
             <CueLogo markClassName="h-8 w-8" wordClassName="text-slate-950 font-black tracking-tight" />
           </Link>
@@ -138,11 +138,11 @@ export const LandingPage: React.FC = () => {
 
       {/* 2. Hero Section */}
       <section className="relative overflow-hidden pt-12 pb-20 sm:pt-20 sm:pb-28 lg:pt-24 lg:pb-32">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 text-center relative z-10">
+        <div className="mx-auto max-w-[1600px] px-6 sm:px-10 lg:px-16 2xl:px-24 text-center relative z-10">
           {/* Badge */}
           <div className="inline-flex items-center gap-2 rounded-full border border-teal-200 bg-teal-50/80 px-3.5 py-1.5 text-xs font-bold text-teal-900 shadow-xs mb-8">
             <Sparkles className="h-3.5 w-3.5 text-teal-600" />
-            <span>Autonomous Smart Calendar & Alarms</span>
+            <span>Cross-device meeting detection & alarms</span>
           </div>
 
           {/* Giant Headline */}
@@ -207,7 +207,7 @@ export const LandingPage: React.FC = () => {
           </div>
 
           {/* 3. Hero Visual Mockup: The 3-Step Transformation */}
-          <div className="mx-auto mt-14 max-w-5xl rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-8 shadow-xl shadow-slate-200/40">
+          <div className="mx-auto mt-14 max-w-6xl rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-8 shadow-xl shadow-slate-200/40">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-left">
               {/* Step 1: Chat Received */}
               <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4 flex flex-col justify-between">
@@ -226,7 +226,7 @@ export const LandingPage: React.FC = () => {
                   </div>
                 </div>
                 <div className="mt-4 text-[11px] font-bold text-slate-400 flex items-center gap-1">
-                  <span>1. Background detection</span>
+                  <span>1. Automatic message capture</span>
                 </div>
               </div>
 
@@ -288,11 +288,11 @@ export const LandingPage: React.FC = () => {
 
       {/* 4. Core Features Section */}
       <section id="features" className="py-20 border-t border-slate-200/80 bg-white">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-[1600px] px-6 sm:px-10 lg:px-16 2xl:px-24">
           <div className="text-center max-w-2xl mx-auto mb-16">
-            <span className="text-xs font-bold uppercase tracking-wider text-teal-700">Intelligent Architecture</span>
+            <span className="text-xs font-bold uppercase tracking-wider text-teal-700">Core Capabilities</span>
             <h2 className="mt-2 text-3xl sm:text-4xl font-black text-slate-950 tracking-tight">
-              Built to operate autonomously. Never miss a commitment.
+              Built to keep you on schedule. Never miss a commitment.
             </h2>
             <p className="mt-4 text-sm sm:text-base text-slate-600 font-medium">
               Cue replaces manual calendar entry with automated background ingestion, multi-tier advance alerts, and native device integration.
@@ -371,7 +371,7 @@ export const LandingPage: React.FC = () => {
 
       {/* 5. How It Works Section */}
       <section id="how-it-works" className="py-20 border-t border-slate-200/80 bg-[#f7f8f6]">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-[1600px] px-6 sm:px-10 lg:px-16 2xl:px-24">
           <div className="text-center max-w-2xl mx-auto mb-16">
             <span className="text-xs font-bold uppercase tracking-wider text-teal-700">Simple Setup</span>
             <h2 className="mt-2 text-3xl sm:text-4xl font-black text-slate-950 tracking-tight">
@@ -415,7 +415,7 @@ export const LandingPage: React.FC = () => {
 
       {/* 6. Native Apps & Downloads Section */}
       <section id="downloads" className="py-20 border-t border-slate-200/80 bg-white">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-[1600px] px-6 sm:px-10 lg:px-16 2xl:px-24">
           <div className="text-center max-w-2xl mx-auto mb-14">
             <span className="text-xs font-bold uppercase tracking-wider text-teal-700">Multi-Device Ecosystem</span>
             <h2 className="mt-2 text-3xl sm:text-4xl font-black text-slate-950 tracking-tight">
@@ -483,7 +483,7 @@ export const LandingPage: React.FC = () => {
 
       {/* 7. Security Section */}
       <section id="security" className="py-20 border-t border-slate-200/80 bg-slate-900 text-white">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-[1600px] px-6 sm:px-10 lg:px-16 2xl:px-24">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
             <div>
               <div className="inline-flex items-center gap-2 rounded-full bg-teal-400/10 border border-teal-400/20 px-3.5 py-1 text-xs font-bold text-teal-300 mb-6">
@@ -556,7 +556,7 @@ export const LandingPage: React.FC = () => {
 
       {/* 8. FAQ Section */}
       <section id="faq" className="py-20 border-t border-slate-200/80 bg-white">
-        <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-5xl px-6 sm:px-10 lg:px-16">
           <div className="text-center mb-14">
             <span className="text-xs font-bold uppercase tracking-wider text-teal-700">Got Questions?</span>
             <h2 className="mt-2 text-3xl font-black text-slate-950 tracking-tight">
@@ -598,7 +598,7 @@ export const LandingPage: React.FC = () => {
 
       {/* 9. Bottom CTA Banner */}
       <section className="py-16 bg-teal-800 text-white">
-        <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 text-center">
+        <div className="mx-auto max-w-5xl px-6 sm:px-10 lg:px-16 text-center">
           <h2 className="text-2xl sm:text-4xl font-black tracking-tight">
             Stop worrying about missed deadlines today.
           </h2>
@@ -629,11 +629,11 @@ export const LandingPage: React.FC = () => {
 
       {/* 10. Footer */}
       <footer className="border-t border-slate-200 bg-slate-50 py-12 text-xs text-slate-500 font-medium">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-6">
+        <div className="mx-auto max-w-[1600px] px-6 sm:px-10 lg:px-16 2xl:px-24 flex flex-col sm:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-3">
             <CueLogo markClassName="h-6 w-6" wordClassName="text-slate-800 font-bold" />
             <span className="text-slate-300">|</span>
-            <span>Autonomous Smart Reminders</span>
+            <span>Cross-device meeting detection & alarms</span>
           </div>
 
           <div className="flex items-center gap-6">

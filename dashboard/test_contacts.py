@@ -130,3 +130,35 @@ END:VCARD
         self.assertIsNotNone(saved)
         self.assertEqual(saved.display_name, 'Alex Mercer')
         self.assertEqual(saved.phone_number, '+2348055555555')
+
+    def test_vcf_import_deduplication_and_pagination(self):
+        self.client.force_login(self.user)
+
+        # Import payload with duplicates within the list and re-uploading an existing number
+        contacts_payload = [
+            {'name': 'Alex Mercer Updated', 'phone': '+2348055555555'},  # Existing number
+            {'name': 'Duplicate Person A', 'phone': '+2348011112222'},
+            {'name': 'Duplicate Person A Second', 'phone': '+2348011112222'},  # Duplicate phone
+            {'name': 'Person B', 'phone': '+2348033334444'},
+        ]
+
+        res = self.client.post('/api/contacts/import-vcf/', data=json.dumps({
+            'contacts': contacts_payload,
+            'preview': False,
+        }), content_type='application/json')
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertTrue(data['success'])
+        # Total unique phone numbers should be 3 in DB
+        self.assertEqual(ContactAlias.objects.filter(user=self.user).count(), 3)
+        self.assertEqual(data['total_count'], 3)
+
+        # Test pagination
+        res_page = self.client.get('/api/contacts/?page=1&page_size=2')
+        self.assertEqual(res_page.status_code, 200)
+        page_data = res_page.json()
+        self.assertEqual(page_data['total_count'], 3)
+        self.assertEqual(page_data['total_pages'], 2)
+        self.assertEqual(page_data['page'], 1)
+        self.assertEqual(len(page_data['contacts']), 2)
+

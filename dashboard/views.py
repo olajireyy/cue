@@ -3017,25 +3017,47 @@ def api_global_search(request):
 
 @require_http_methods(['GET'])
 def api_contacts_list(request):
-    """List saved contact aliases for the authenticated user."""
+    """List saved contact aliases for the authenticated user with optional pagination and search."""
     if not request.user.is_authenticated:
         return JsonResponse({'error': 'Please sign in to continue.'}, status=401)
 
+    import math
     from dashboard.models import ContactAlias
     q = request.GET.get('q', '').strip()
     qs = ContactAlias.objects.filter(user=request.user)
     if q:
         qs = qs.filter(Q(display_name__icontains=q) | Q(phone_number__icontains=q))
 
+    total_count = qs.count()
+
+    try:
+        page = max(1, int(request.GET.get('page', 1)))
+    except (ValueError, TypeError):
+        page = 1
+
+    try:
+        page_size = min(max(1, int(request.GET.get('page_size', 50))), 500)
+    except (ValueError, TypeError):
+        page_size = 50
+
+    offset = (page - 1) * page_size
     data = [{
         'id': c.id,
         'phone_number': c.phone_number,
         'display_name': c.display_name,
         'source': c.source,
         'created_at': iso_datetime(c.created_at),
-    } for c in qs[:200]]
+    } for c in qs[offset:offset + page_size]]
 
-    return JsonResponse({'contacts': data, 'total_count': len(data)})
+    total_pages = max(1, math.ceil(total_count / page_size))
+
+    return JsonResponse({
+        'contacts': data,
+        'total_count': total_count,
+        'page': page,
+        'page_size': page_size,
+        'total_pages': total_pages,
+    })
 
 
 @csrf_exempt
@@ -3067,9 +3089,12 @@ def api_contact_create_or_update(request):
         defaults={'display_name': display_name, 'source': 'manual'}
     )
 
+    total_count = ContactAlias.objects.filter(user=request.user).count()
+
     return JsonResponse({
         'success': True,
         'created': created,
+        'total_count': total_count,
         'contact': {
             'id': contact.id,
             'phone_number': contact.phone_number,
@@ -3083,12 +3108,13 @@ def api_contact_create_or_update(request):
 @require_POST
 def api_contacts_import_vcf(request):
     """
-    Parse and import vCard (.vcf) contacts.
+    Parse and import vCard (.vcf) contacts in fast, deduplicated batches.
     Supports preview mode (preview=true) or bulk save mode.
     """
     if not request.user.is_authenticated:
         return JsonResponse({'error': 'Please sign in to continue.'}, status=401)
 
+    from django.db import transaction
     from dashboard.contacts import parse_vcard_content, normalize_phone_number
     from dashboard.models import ContactAlias
 
@@ -3111,20 +3137,59 @@ def api_contacts_import_vcf(request):
         is_preview = bool(data.get('preview', False))
         incoming_contacts = data.get('contacts', [])
 
-    if incoming_contacts and not is_preview:
-        # Bulk save user-selected contact list
-        imported_count = 0
-        for item in incoming_contacts:
-            name = (item.get('name') or '').strip()
-            phone = normalize_phone_number(item.get('phone', ''))
-            if name and phone:
-                ContactAlias.objects.update_or_create(
+    def _bulk_save(contacts_list):
+        unique_map = {}
+        for item in contacts_list:
+            raw_phone = item.get('phone') or item.get('phone_number') or ''
+            phone = normalize_phone_number(raw_phone)
+            name = (item.get('name') or item.get('display_name') or '').strip()
+            if phone and name:
+                # Deduplicate: if seen before, prefer non-empty and non-default names
+                if phone not in unique_map or (unique_map[phone] == 'Unnamed Contact' and name != 'Unnamed Contact'):
+                    unique_map[phone] = name
+
+        if not unique_map:
+            total = ContactAlias.objects.filter(user=request.user).count()
+            return 0, total
+
+        existing = {
+            c.phone_number: c
+            for c in ContactAlias.objects.filter(user=request.user, phone_number__in=list(unique_map.keys()))
+        }
+
+        to_create = []
+        to_update = []
+        for phone, name in unique_map.items():
+            if phone in existing:
+                contact = existing[phone]
+                if contact.display_name != name:
+                    contact.display_name = name
+                    contact.source = 'vcf'
+                    to_update.append(contact)
+            else:
+                to_create.append(ContactAlias(
                     user=request.user,
                     phone_number=phone,
-                    defaults={'display_name': name, 'source': 'vcf'}
-                )
-                imported_count += 1
-        return JsonResponse({'success': True, 'imported_count': imported_count})
+                    display_name=name,
+                    source='vcf',
+                ))
+
+        with transaction.atomic():
+            if to_create:
+                ContactAlias.objects.bulk_create(to_create, batch_size=500)
+            if to_update:
+                ContactAlias.objects.bulk_update(to_update, ['display_name', 'source'], batch_size=500)
+
+        total = ContactAlias.objects.filter(user=request.user).count()
+        return len(to_create) + len(to_update), total
+
+    if incoming_contacts and not is_preview:
+        imported_count, total_count = _bulk_save(incoming_contacts)
+        return JsonResponse({
+            'success': True,
+            'imported_count': imported_count,
+            'total_count': total_count,
+        })
 
     if not vcf_text:
         return JsonResponse({'success': False, 'error': 'No vCard (.vcf) data provided.'}, status=400)
@@ -3139,19 +3204,12 @@ def api_contacts_import_vcf(request):
         })
 
     # Direct import without preview
-    imported_count = 0
-    for item in parsed:
-        name = item['name'].strip()
-        phone = item['phone']
-        if name and phone:
-            ContactAlias.objects.update_or_create(
-                user=request.user,
-                phone_number=phone,
-                defaults={'display_name': name, 'source': 'vcf'}
-            )
-            imported_count += 1
-
-    return JsonResponse({'success': True, 'imported_count': imported_count})
+    imported_count, total_count = _bulk_save(parsed)
+    return JsonResponse({
+        'success': True,
+        'imported_count': imported_count,
+        'total_count': total_count,
+    })
 
 
 @csrf_exempt

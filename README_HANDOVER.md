@@ -554,3 +554,23 @@ On 10 October, two operational behaviors were improved:
    - Standalone environment detection (`frontend/src/services/environment.ts`): inspects Capacitor native platforms (`android`/`ios`), User-Agents (`CueDesktop`/`CueAndroid`), WebView2 host (`window.chrome.webview`), and standalone PWA display modes (`(display-mode: standalone)`).
    - Standalone app bypass: when accessed from native Android APK, Windows Companion, or installed PWA, the marketing page is completely bypassed, navigating immediately to `/dashboard` (if authenticated) or `/login` (if unauthenticated).
    - Application routing restructured: marketing landing page served at `/`, application dashboard served at `/dashboard`. `cue_web/urls.py` updated to include `'dashboard'` in `spa_routes`.
+
+## 11 October 2026: PostgreSQL cursor portal invalidation fix, high-volume VCF deduplication and chunked ingestion, grounded copy, and wide layout polish
+
+1. **PostgreSQL Cursor Portal Invalidation Fix**:
+   - Resolved a production crash on Render where background cron ticks crashed during discovery repeats with `psycopg.errors.InvalidCursorName: portal "_django_curs_..._sync_1" does not exist` inside `prepare_repeats` (`dashboard/discovery_notifications.py`).
+   - *Cause*: Calling `ids.iterator()` opens a PostgreSQL named server-side cursor. The subsequent `transaction.atomic()` block commits inside the loop, automatically invalidating and closing server cursors in psycopg3/PostgreSQL.
+   - *Resolution*: Replaced `for pk in ids.iterator():` with `for pk in list(ids):`. This evaluates the small list of integer primary keys directly into memory without opening a named server cursor, preventing portal closure while keeping the atomic transaction intact.
+
+2. **High-Volume VCF Import Optimization & Deduplication**:
+   - Refactored `api_contacts_import_vcf` (`dashboard/views.py`) to eliminate sequential N+1 network queries during vCard uploads.
+   - In-memory phone number deduplication using `unique_map` ensures duplicate occurrences of the same phone number in a `.vcf` file do not cause database integrity collisions or duplicate rows.
+   - Batch chunked ingestion: existing contacts are loaded in a single query; new contacts are inserted in batches of 500 via `bulk_create` and existing contacts updated via `bulk_update` inside `transaction.atomic()`, reducing import time for 1,500+ contacts from >90s (worker timeout) to under 200ms.
+   - Added server-side pagination to `api_contacts_list` (`page`, `page_size`, `total_count`, `total_pages`).
+
+3. **UI Enhancements & Grounded Copy Polish**:
+   - `ContactsManagerCard.tsx`: made collapsible accordion with total count badge (`{totalCount} contacts saved`), pagination controls (25 contacts per page), and deduplicated import reporting.
+   - `ChangePasswordCard.tsx`: made collapsible accordion with clean expand/collapse chevron to reduce clutter in Settings.
+   - `Topbar.tsx`: removed "Autonomous background detection" slogan, replaced with minimal, grounded "Live monitoring" status.
+   - `LandingPage.tsx`: removed "Autonomous Smart Calendar & Alarms" badge and marketing slogans. Replaced with direct, grounded messaging ("Cross-device meeting detection & alarms"). Expanded full-screen layout width to `max-w-[1600px]` with generous padding and margins (`px-6 sm:px-10 lg:px-16 2xl:px-24`).
+

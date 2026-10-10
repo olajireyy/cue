@@ -102,7 +102,7 @@ def prepare_repeats(now):
         Q(meeting__user_id__in=enabled, meeting__status='pending') |
         Q(message__user_id__in=enabled, message__review_dismissed_at__isnull=True)
     ).values_list('pk', flat=True)
-    for pk in ids.iterator():
+    for pk in list(ids):
         with transaction.atomic():
             update = MeetingNotification.objects.select_for_update(of=('self',)).select_related('meeting','message').filter(pk=pk).first()
             if update is None:
