@@ -453,7 +453,7 @@ Affected CSC392 authentication, security, and account management claims:
   - Added "Forgot password?" recovery link on `LoginPage.tsx` leading to `/forgot-password`.
   - Added `ForgotPasswordPage.tsx`: Accepts email or username, requests token link via `POST /api/auth/password-reset/`, and presents a clear confirmation card. Prevents user enumeration by returning identical generic success messages for existing and non-existing accounts.
   - Added `ResetPasswordPage.tsx`: Verifies `uid` and `token` on arrival via `POST /api/auth/password-reset/verify/`, displays expiration/invalid state if link is spent, and provides secure new password entry and confirmation via `POST /api/auth/password-reset/confirm/`.
-  - Public routes `/forgot-password` and `/reset-password` added to React SPA routing in `App.tsx`.
+  - Public routes `/forgot-password` and `/reset-password` added to React SPA routing in `App.tsx` and registered in `cue_web/urls.py` for hosted SPA serving.
 - Backend Implementation & Security:
   - Cryptographic token generation and verification using Django's `default_token_generator` and `urlsafe_base64_encode`/`decode`.
   - Token is automatically invalidated upon password change (`user.set_password`), preventing link reuse.
