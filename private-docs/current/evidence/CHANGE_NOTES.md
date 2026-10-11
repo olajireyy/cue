@@ -566,3 +566,20 @@ Affected CSC392 distribution and release claims:
 - Verification:
   - 5/5 unit tests passed in `dashboard/test_downloads.py` (`python manage.py test dashboard.test_downloads`).
 
+## 11 October 2026 — Course report refresh, private guide build, and repackaging
+
+With owner authorization, current academic reports and private guides were thoroughly refreshed, rebuilt, and repackaged:
+- History Archival:
+  - Preserved existing deliverables and evidence notes under `private-docs/history/2026-10-11-before-report-and-guide-refresh/` with a complete source-to-destination manifest (`MANIFEST.txt`).
+- Private Owner Guides Rebuilt (`private-docs/current/documentation/`):
+  - `Cue_Notification_Setup_Guide.md` & `.docx`: Updated review date to 11 October 2026 against commit `28c31a8`. Documented WhatsApp native protocol edit unwrapping, automatic meeting and alarm rescheduling, rigid matching constraints, clean version download filenames (`Cue-Android-v23.apk` and `CueSetup-v0.2.9.exe`), and live GitLab URLs. Rebuilt Word guide using `build_current_guides.py`.
+  - `Cue_Private_Maintenance_Manual.md` & `.docx`: Updated review date to 11 October 2026. Documented live `ContactAlias` vCard bulk import implementation (migration 0036), clean blank topbar, WhatsApp message edit adaptation (B1), rigid reschedule engine (B2), PostgreSQL portal closure resolution (`list(ids)`), and true operating capacity bounds. Rebuilt Word manual.
+  - `Cue_Project_Defense_Guide.md` & `.docx`: Updated review date to 11 October 2026. Added dedicated defense questions and answers on WhatsApp message edits vs deletions, rigid matching preventing cross-chat hijacking, database and socket capacity bounds, and caller ID resolution. Rebuilt Word defense guide.
+- Academic Course Reports Refreshed (`private-docs/current/reports/`):
+  - `CSC392_Cue_Software_Project_Report.docx`: Added 11 October implementation note detailing WhatsApp protocol message edit adaptation (B1) with automated alarm rescheduling, rigid matching constraints (B2) protecting user-customized events, contact alias mapping, in-app password changes, and verified native release distribution of Android v23 and Windows 0.2.9.
+  - `CSC394_Cue_Database_Project_Report.docx`: Added Chapter 2 implementation note documenting migration 0035 (field encryption) and migration 0036 (`ContactAlias` model, 16 application models + Django User, 36 numbered migrations), bulk batch import optimization, cursor portal fix, and meeting update propagation without schema additions.
+  - `CSC396` and `CSC398`: Left untouched per documentation rules, preserving all historical Office practical exercises, SIWES placement records, test totals, figures, screenshots, and dates.
+- Submission Package Rebuilt:
+  - Repackaged all four Word reports, evidence checklist, and blank register template into `Corrected_Course_Reports_Updated_2026-10-11.zip` (5,915,975 bytes). Cleaned up the superseded 10 October ZIP from `current/reports/`.
+
+

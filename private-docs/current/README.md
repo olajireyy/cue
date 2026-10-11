@@ -1,11 +1,11 @@
 # Current owner files
 
-Start here. Reviewed 9 October 2026.
+Start here. Reviewed 11 October 2026.
 
 - Current Word reports: [CSC392 Cue software project](reports/CSC392_Cue_Software_Project_Report.docx), [CSC394 database project](reports/CSC394_Cue_Database_Project_Report.docx), [CSC396 Office practical](reports/CSC396_Office_Practical_Report_With_Screenshots.docx), and [CSC398 SIWES](reports/CSC398_SIWES_Report_With_Screenshots.docx).
-- [Current private maintenance manual](documentation/Cue_Private_Maintenance_Manual.docx) — owner operations and the step-by-step native release checklist, reviewed 9 October.
+- [Current private maintenance manual](documentation/Cue_Private_Maintenance_Manual.docx) — owner operations and the step-by-step native release checklist, reviewed 11 October.
 - [Project defense guide](documentation/Cue_Project_Defense_Guide.docx) — architecture, likely questions, demo route and screenshot replacement map.
-- [Current notification setup guide](documentation/Cue_Notification_Setup_Guide.docx) — reviewed 9 October; includes the Android APK signing transition and current versioned downloads.
+- [Current notification setup guide](documentation/Cue_Notification_Setup_Guide.docx) — reviewed 11 October; includes WhatsApp message edit adaptation and current versioned downloads.
 - [Evidence still needed](evidence/EVIDENCE_CHECKLIST.md) and [changes since the reports](evidence/CHANGE_NOTES.md).
 The local-only `FILE_REGISTER.json` records SHA-256 hashes and sizes; it is not proof of test success and is not included in the GitHub backup.
 
@@ -13,7 +13,7 @@ Cue has a public `/download` page and update notices for installed Android and W
 
 Future workflow downloads use version-only filenames: `Cue-Android-v<versionCode>.apk` and `CueSetup-v<major.minor.patch>.exe`. The current GitLab files keep their older commit-bearing filenames. Keep the source commit, workflow run, signer/version, size and SHA-256 in release records, and pin each download URL to a GitLab commit. The step-by-step release procedure is in README_HANDOVER.md and the maintenance manual.
 
-The reports directory contains the four individual Word reports and [the 9 October package](reports/Corrected_Course_Reports_Updated_2026-10-09.zip). The ZIP includes those reports and blank evidence files; previous packages are in dated local history. The documentation directory includes editable Markdown sources for all three guides. Keep the original blank CSV evidence register and use a copy when recording results.
+The reports directory contains the four individual Word reports and [the 11 October package](reports/Corrected_Course_Reports_Updated_2026-10-11.zip). The ZIP includes those reports and blank evidence files; previous packages are in dated local history. The documentation directory includes editable Markdown sources for all three guides. Keep the original blank CSV evidence register and use a copy when recording results.
 
 Earlier Android and Windows builds remain in local QA/history for rollback and provenance; they are not the current release. Their build IDs, hashes and test limits are recorded in [change notes](evidence/CHANGE_NOTES.md). Do not treat old status paragraphs in historical snapshots as current.
 The full earlier development-history manual is preserved at ../history/2026-10-06/private-docs/deliverables/Cue_Private_Development_and_Maintenance_Manual.docx. It contains historical reasoning, examples and defence material; the current manual supplies operational corrections and points back to that history. Other dated copies in `../history/` are rollback snapshots. Open them only when tracing an earlier claim or recovering a previous version; they are not additional current deliverables.
