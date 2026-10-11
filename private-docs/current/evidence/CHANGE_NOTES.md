@@ -530,9 +530,12 @@ Affected CSC392 cron task stability, contact management, and user interface clai
 - UI Enhancements & Grounded Copy Polish:
   - `ContactsManagerCard.tsx`: made collapsible accordion with total count badge (`{totalCount} contacts saved`), pagination controls (25 per page), and deduplicated import reporting.
   - `ChangePasswordCard.tsx`: made collapsible accordion with clean expand/collapse chevron to reduce clutter in Settings.
+  - `SettingsPage.tsx`: grouped entire settings surface into structured, collapsible cards with live status badges (Account & Profile, Alarms & Reminders Cadence, Sounds & Ringing, Device Alerts & Background Push, Password Security, Contacts Manager, and Data Reset & Privacy), keeping the page tidy and non-overwhelming.
   - `Topbar.tsx`: removed "Autonomous background detection" slogan, replaced with minimal, grounded "Live monitoring" status.
   - `LandingPage.tsx`: removed "Autonomous Smart Calendar & Alarms" badge and marketing slogans. Replaced with direct, grounded messaging ("Cross-device meeting detection & alarms"). Expanded full-screen layout width to `max-w-[1600px]` with generous padding and margins (`px-6 sm:px-10 lg:px-16 2xl:px-24`).
+  - Added dedicated About/Creator section (`#about`) and footer attribution to `LandingPage.tsx` displaying `Jibril Olajuwon Olajire · Department of Computer Science · Lagos State University`, fully matching `CueAbout` on other pages.
 - Verification:
   - Automated tests in `dashboard/test_contacts.py` extended with `test_vcf_import_deduplication_and_pagination`.
   - All 15 tests in `test_contacts` and `test_meeting_notifications` pass.
-  - Frontend TypeScript compile and production build pass cleanly (`tsc && vite build`).
+  - Frontend TypeScript compile and production build pass cleanly (`tsc && vite build` built in 16.33s).
+  - Native Capacitor sync succeeded cleanly (`cap sync` for android and ios).

@@ -24,6 +24,7 @@ import {
   Globe,
 } from 'lucide-react';
 import { CueLogo } from '../components/CueLogo';
+import { CueAbout } from '../components/CueAbout';
 import { WhatsAppIcon, EmailIcon } from '../components/ChannelIcon';
 import { useAuth } from '../hooks/useAuth';
 import { isStandaloneApp } from '../services/environment';
@@ -97,6 +98,7 @@ export const LandingPage: React.FC = () => {
             <a href="#how-it-works" className="hover:text-teal-700 transition-colors">How It Works</a>
             <a href="#security" className="hover:text-teal-700 transition-colors">Security</a>
             <a href="#downloads" className="hover:text-teal-700 transition-colors">Apps</a>
+            <a href="#about" className="hover:text-teal-700 transition-colors">About</a>
             <a href="#faq" className="hover:text-teal-700 transition-colors">FAQ</a>
           </nav>
 
@@ -554,7 +556,30 @@ export const LandingPage: React.FC = () => {
         </div>
       </section>
 
-      {/* 8. FAQ Section */}
+      {/* 8. About & Creator Attribution */}
+      <section id="about" className="py-16 border-t border-slate-200/80 bg-slate-50/50">
+        <div className="mx-auto max-w-[1600px] px-6 sm:px-10 lg:px-16 2xl:px-24">
+          <div className="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-10 shadow-xs flex flex-col md:flex-row items-center justify-between gap-6">
+            <div className="flex items-center gap-5">
+              <div className="w-14 h-14 shrink-0 rounded-2xl bg-[#101b2d] text-teal-300 font-black text-xl flex items-center justify-center shadow-md">
+                JO
+              </div>
+              <div>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-teal-700">Project & Creator</span>
+                <h3 className="text-lg font-black text-slate-950">Jibril Olajuwon Olajire</h3>
+                <p className="text-xs text-slate-600 font-medium mt-0.5">
+                  Department of Computer Science &bull; Lagos State University
+                </p>
+              </div>
+            </div>
+            <div className="text-xs text-slate-500 font-medium max-w-md text-center md:text-right">
+              Cue turns meeting details in messages into reviewable reminders. Designed and built by Jibril Olajuwon Olajire at Lagos State University.
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 9. FAQ Section */}
       <section id="faq" className="py-20 border-t border-slate-200/80 bg-white">
         <div className="mx-auto max-w-5xl px-6 sm:px-10 lg:px-16">
           <div className="text-center mb-14">
@@ -596,7 +621,7 @@ export const LandingPage: React.FC = () => {
         </div>
       </section>
 
-      {/* 9. Bottom CTA Banner */}
+      {/* 10. Bottom CTA Banner */}
       <section className="py-16 bg-teal-800 text-white">
         <div className="mx-auto max-w-5xl px-6 sm:px-10 lg:px-16 text-center">
           <h2 className="text-2xl sm:text-4xl font-black tracking-tight">
@@ -627,7 +652,7 @@ export const LandingPage: React.FC = () => {
         </div>
       </section>
 
-      {/* 10. Footer */}
+      {/* 11. Footer */}
       <footer className="border-t border-slate-200 bg-slate-50 py-12 text-xs text-slate-500 font-medium">
         <div className="mx-auto max-w-[1600px] px-6 sm:px-10 lg:px-16 2xl:px-24 flex flex-col sm:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-3">
@@ -646,6 +671,11 @@ export const LandingPage: React.FC = () => {
           <div className="text-slate-400">
             &copy; {new Date().getFullYear()} Cue. All rights reserved.
           </div>
+        </div>
+
+        <div className="mx-auto max-w-[1600px] px-6 sm:px-10 lg:px-16 2xl:px-24 mt-6 pt-6 border-t border-slate-200/60 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-slate-500">
+          <p>Jibril Olajuwon Olajire · Department of Computer Science · Lagos State University</p>
+          <p>© {new Date().getFullYear()} Cue</p>
         </div>
       </footer>
     </div>

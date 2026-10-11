@@ -14,11 +14,11 @@ Cue turns meeting and event details in messages into reviewable reminders. It co
 - Store account-specific rules, onboarding progress, encrypted integration credentials, and delivery state.
 - User authentication with registration, session sign-in, authenticated in-app password changes, and secure token-based password reset via email.
 - Contact management and caller ID resolution via vCard (.vcf) file import and manual alias mapping, automatically resolving phone numbers to friendly names in message records and event titles.
-- Modern marketing landing page at `/` with automatic standalone app detection routing native Android APK, Windows companion, and PWA users directly to `/dashboard`.
+- Modern marketing landing page at `/` with creator attribution (Jibril Olajuwon Olajire · Department of Computer Science · Lagos State University), comprehensive capabilities showcase, interactive FAQ, and automatic standalone app detection routing native Android APK, Windows companion, and PWA users directly to `/dashboard`.
 
 Cue does not use a trained AI model. A notification accepted by a push provider is not proof that a device displayed it. The WhatsApp integration uses an unofficial linked-device library, not the WhatsApp Business Cloud API.
 
-The web app shows plain-language action errors and has a device-aware Android/Windows download banner on ordinary browser visits. Installed Android, Windows and standalone PWA views hide that banner. The small public `/download` page also lists installation choices without sign-in. Large binaries are hosted outside Render; the browser site remains usable without installing an app. Settings keeps explanations brief and links to Help for reminders, sounds, permissions and device capabilities.
+The web app shows plain-language action errors and has a device-aware Android/Windows download banner on ordinary browser visits. Installed Android, Windows and standalone PWA views hide that banner. The small public `/download` page also lists installation choices without sign-in. Large binaries are hosted outside Render; the browser site remains usable without installing an app. Settings organizes preferences into clean collapsible groups with live status badges (Account, Reminders cadence, Sounds & ringing, Device alerts & push, Password security, Contacts manager, and Data reset), keeping explanations brief and linking to Help for detailed cadence, sounds, and device permissions.
 
 ## Stack
 
