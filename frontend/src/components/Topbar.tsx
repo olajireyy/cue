@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bell, Sparkles } from 'lucide-react';
+import { Bell } from 'lucide-react';
 import { WhatsAppStatus } from '../types';
 import { EmailIcon, WhatsAppIcon } from './ChannelIcon';
 import { CueLogo } from './CueLogo';
@@ -25,34 +25,15 @@ export const Topbar: React.FC<TopbarProps> = ({
 
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-slate-200/70 bg-[#f7f8f6]/90 px-3 backdrop-blur-xl sm:px-4 md:px-10 xl:px-12">
-      {/* Left: Mobile Logo & Desktop Live Status */}
+      {/* Left: Mobile Logo only */}
       <div className="flex items-center gap-3">
         <Link to="/dashboard" aria-label="Cue home" className="shrink-0 md:hidden">
           <CueLogo markClassName="h-8 w-8" wordClassName="hidden min-[390px]:inline text-slate-900" />
         </Link>
-
-        <div className="hidden md:flex items-center gap-2">
-          <span className="relative flex h-2.5 w-2.5">
-            <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${backendOnline ? 'bg-emerald-400' : 'bg-rose-400'}`}></span>
-            <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${backendOnline ? 'bg-emerald-500' : 'bg-rose-500'}`}></span>
-          </span>
-          <span className="text-xs font-bold text-slate-800 tracking-tight">
-            {backendOnline ? 'Live monitoring' : 'System offline'}
-          </span>
-        </div>
       </div>
 
-      {/* Center / Action: Quick Scan Action */}
-      <div className="flex items-center gap-2">
-        <Link
-          to="/scan"
-          className="inline-flex items-center gap-1.5 rounded-full border border-teal-200/80 bg-teal-50/70 px-3 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-100/80 transition-all shadow-xs"
-        >
-          <Sparkles className="h-3.5 w-3.5 text-teal-600" />
-          <span className="hidden sm:inline">Scan message or flyer</span>
-          <span className="sm:hidden">Scan</span>
-        </Link>
-      </div>
+      {/* Center area: completely blank */}
+      <div className="flex-1" />
 
       {/* Right: Integration Status Pills & Notification Bell */}
       <div className="flex items-center gap-2.5 sm:gap-3">
