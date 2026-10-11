@@ -104,6 +104,23 @@ test('ephemeral message content and captions are extracted without downloading m
   assert.equal(incomingMessage({ ...message, message: { ephemeralMessage: { message: { extendedTextMessage: { text: 'Class at 4pm' } } } } }).text, 'Class at 4pm');
   assert.equal(incomingMessage({ ...message, message: { imageMessage: { caption: 'Lecture at 2pm' } } }).text, 'Lecture at 2pm');
 });
+test('edited messages unwrap protocolMessage or editedMessage and target original message ID', () => {
+  const editedProtocolMessage = {
+    key: { remoteJid: 'group@g.us', participant: '2348012345678@s.whatsapp.net', id: 'new-edit-msg-id', fromMe: false },
+    pushName: 'Ada', messageTimestamp: 1790553605,
+    message: {
+      protocolMessage: {
+        type: 14,
+        key: { id: 'original-target-id' },
+        editedMessage: { conversation: 'Team meeting rescheduled to 3pm' },
+      },
+    },
+  };
+  const result = incomingMessage(editedProtocolMessage, 'Team');
+  assert.equal(result.text, 'Team meeting rescheduled to 3pm');
+  assert.equal(result.id, 'group@g.us:original-target-id');
+  assert.equal(result.is_edit, true);
+});
 
 
 test('one changed key sends a small delta instead of the complete session', async () => {

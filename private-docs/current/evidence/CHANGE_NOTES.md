@@ -534,8 +534,19 @@ Affected CSC392 cron task stability, contact management, and user interface clai
   - `Topbar.tsx`: removed center and left status badges/buttons completely (`Live monitoring` and `Scan message or flyer`), leaving the header area completely blank and clean while keeping mobile logo navigation and right-side channel badges/notification bell.
   - `LandingPage.tsx`: removed "Autonomous Smart Calendar & Alarms" badge and marketing slogans. Replaced with direct, grounded messaging ("Cross-device meeting detection & alarms"). Expanded full-screen layout width to `max-w-[1600px]` with generous padding and margins (`px-6 sm:px-10 lg:px-16 2xl:px-24`).
   - Added dedicated About/Creator section (`#about`) and footer attribution to `LandingPage.tsx` displaying `Jibril Olajuwon Olajire · Department of Computer Science · Lagos State University`, fully matching `CueAbout` on other pages.
+- WhatsApp Native Message Edit Adaptation (B1) & Rigid Reconciliation Engine (B2):
+  - WhatsApp Native Edit Propagation (`whatsapp_bridge/session.mjs`, `whatsapp_bridge/worker.mjs`, `dashboard/whatsapp_socket_api.py`, `dashboard/services.py`):
+    - Unwraps Baileys WhatsApp protocol message edits (type 14 `MESSAGE_EDIT` and `messages.update` events) to extract the original message ID and edited body with `is_edit: true`.
+    - Updates the persisted `Message` body, re-extracts meeting parameters, automatically updates the linked `Meeting` start/end times and title, reschedules confirmed alarms via `schedule_reminder(replace=True)`, and dispatches update notifications to native clients.
+    - If an edit removes the meeting time, marks the event as `conflict` and flags `needs_review`. If the original had no meeting but the edit introduces one, detects and confirms the new meeting.
+  - Rigid Reschedule & Matching Constraints (B2) (`dashboard/services.py`):
+    - Expanded update keyword triggers (`rescheduled`, `postponed`, `moved`, `changed`, `updated`, `new time`, `instead`, `delayed`, `shifted`, `pushed back`, `brought forward`, `correction`, `adjusted`).
+    - Enforced strict contextual identity: an explicit reschedule cannot match across different senders or different group chats unless an exact shared conference URL (`_meeting_links`) is present.
+    - Title similarity threshold for text updates raised to `>= 0.80`; generic event tokens require matching within a 7-day window from the same sender/group.
+    - Reschedule horizon bounded within 30 days and prohibits modifying past meetings that concluded over 4 hours ago.
+    - User Manual Override Protection: if a meeting was manually customized in Cue (`is_edited == True`), incoming reschedules cannot overwrite it silently and are routed to inbox review as `conflict`.
+    - Queues `MeetingNotification` on every reschedule to prompt immediate cross-device push synchronization.
 - Verification:
-  - Automated tests in `dashboard/test_contacts.py` extended with `test_vcf_import_deduplication_and_pagination`.
-  - All 15 tests in `test_contacts` and `test_meeting_notifications` pass.
-  - Frontend TypeScript compile and production build pass cleanly (`tsc && vite build` built in 21.28s).
-  - Native Capacitor sync succeeded cleanly (`cap sync` for android and ios).
+  - 21/21 Node.js unit tests in `whatsapp_bridge` passed (`node --test whatsapp_bridge/*.test.mjs`), including `edited messages unwrap protocolMessage or editedMessage and target original message ID`.
+  - 47/47 Django pipeline tests passed (`python manage.py test dashboard.test_pipeline`), including `test_whatsapp_native_message_edit_updates_meeting_and_reschedules_alarms`, `test_rigid_matching_rejects_reschedule_from_unrelated_sender_without_link`, and `test_rigid_matching_protects_manually_edited_meeting`.
+  - 25/25 WhatsApp socket tests passed (`python manage.py test dashboard.test_whatsapp_socket`).

@@ -118,7 +118,25 @@ export function createAuth(serialized, persist, persistChanges = null) {
 export function incomingMessage(message, groupName = '', contactNames = {}, contactLinks = {}) {
   const jid = message.key?.remoteJid || '';
   if (message.key?.fromMe || !message.key?.id || !jid || jid.endsWith('@broadcast') || jid.endsWith('@newsletter')) return null;
-  const content = normalizeMessageContent(message.message);
+
+  let isEdit = false;
+  let targetId = message.key.id;
+  let rawMessage = message.message;
+
+  // Unwrap protocol edits (type 14 = MESSAGE_EDIT) or nested editedMessage
+  const protoMsg = rawMessage?.protocolMessage || rawMessage?.ephemeralMessage?.message?.protocolMessage;
+  if (protoMsg && (protoMsg.type === 14 || protoMsg.type === proto.Message.ProtocolMessage?.Type?.MESSAGE_EDIT)) {
+    if (protoMsg.key?.id && protoMsg.editedMessage) {
+      isEdit = true;
+      targetId = protoMsg.key.id;
+      rawMessage = protoMsg.editedMessage;
+    }
+  } else if (rawMessage?.editedMessage?.message) {
+    isEdit = true;
+    rawMessage = rawMessage.editedMessage.message;
+  }
+
+  const content = normalizeMessageContent(rawMessage);
   const text = content?.conversation || content?.extendedTextMessage?.text ||
     content?.imageMessage?.caption || content?.videoMessage?.caption || content?.documentMessage?.caption;
   if (!text?.trim()) return null;
@@ -134,12 +152,14 @@ export function incomingMessage(message, groupName = '', contactNames = {}, cont
     ? message.pushName.trim().replace(/^~\s*/, '').trim() : '';
   const timestamp = Number(message.messageTimestamp);
   if (!Number.isFinite(timestamp) || timestamp <= 0) return null;
-  return {
+  const payload = {
     text: text.slice(0, 65536),
     sender: (savedName || (profileName && phone ? `${profileName} (${phone})` : profileName || phone || senderId.split('@')[0])).slice(0, 255),
     group: jid.endsWith('@g.us') ? (groupName || jid).slice(0, 255) : '',
-    id: `${jid}:${message.key.id}`.slice(0, 255), timestamp,
+    id: `${jid}:${targetId}`.slice(0, 255), timestamp,
   };
+  if (isEdit) payload.is_edit = true;
+  return payload;
 }
 
 export function incomingBatch(messages,type,since,contactNames = {}, contactLinks = {}) {

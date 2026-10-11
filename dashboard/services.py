@@ -15,7 +15,11 @@ from cue.extractor.preferences import UserPreferences
 from dashboard.models import Alarm, Meeting, MeetingEvidence, MeetingNotification, Message, UserPreference, compute_reminder_schedule, _to_aware_dt, _to_naive_dt
 
 
-UPDATE_WORDS = re.compile(r'\b(rescheduled?|postponed?|moved?|changed?|updated?|new\s+time|instead)\b', re.I)
+UPDATE_WORDS = re.compile(
+    r'\b(rescheduled?|postponed?|moved?|changed?|updated?|new\s+time|instead|'
+    r'delayed?|shifted?|pushed\s+back|brought\s+forward|correction|adjusted?)\b',
+    re.I,
+)
 GENERIC_EVENT_WORDS = {
     'a', 'an', 'the', 'meeting', 'meet', 'call', 'class', 'lecture', 'session',
     'webinar', 'event', 'appointment', 'reminder', 'schedule', 'scheduled',
@@ -136,8 +140,8 @@ def _title_similarity(left, right):
     return SequenceMatcher(None, left_norm, right_norm).ratio()
 
 
-def _matching_decision(*, item, full_text, sender, candidates, now):
-    """Classify by start time only; no duration is assumed."""
+def _matching_decision(*, item, full_text, sender, source='', candidates, now):
+    """Classify by start time only; enforce strict identity constraints for reschedules."""
     incoming_links = _meeting_links(full_text)
     incoming_words = _meaningful_words(item.title)
     explicit_update = bool(UPDATE_WORDS.search(full_text))
@@ -155,37 +159,60 @@ def _matching_decision(*, item, full_text, sender, candidates, now):
             sender and candidate.source_message and candidate.source_message.sender
             and sender.strip().casefold() == candidate.source_message.sender.strip().casefold()
         )
+        same_source = bool(
+            candidate.source and source and candidate.source.strip().casefold() == source.strip().casefold()
+        )
+        same_context = same_sender or (
+            same_source and (candidate.source.startswith('whatsapp@') or candidate.source.startswith('email@'))
+        )
         identity = 1.0 if shared_link else similarity
         ranked.append((identity, -delta_minutes, candidate, delta_minutes,
-                       similarity, shared_link, informative, same_sender))
+                       similarity, shared_link, informative, same_sender, same_context))
 
     if not ranked:
         return 'unique', None, 0.0
 
     ranked.sort(key=lambda row: (row[0], row[1]), reverse=True)
 
-    # An explicit reschedule/update may move the time substantially. Require a
-    # shared join link, a descriptive title, or the same sender and same title.
+    # An explicit reschedule/update may move the time substantially.
+    # Rigid rules:
+    # 1. Never overwrite a meeting the user manually customized in Cue.
+    # 2. Never update a historical meeting that elapsed more than 4 hours ago.
+    # 3. Limit reschedule horizon to within 30 days.
+    # 4. Require verified identity: shared conference link, OR
+    #    same sender/group with high title similarity (>= 0.80), OR
+    #    same sender/group with exact title match within 7 days.
+    # Unrelated senders in different chats cannot hijack another meeting.
     if explicit_update:
-        for _, _, candidate, delta, similarity, shared_link, informative, same_sender in ranked:
-            old_time = candidate.starts_at_dt
-            recent_enough = old_time and old_time >= now - timedelta(days=1)
-            same_identity = shared_link or (informative and similarity >= 0.72) or (
-                same_sender and _event_title(item.title) == _event_title(candidate.title)
-            )
-            if recent_enough and same_identity and delta > 1:
-                return 'updated', candidate, round(1.0 if shared_link else max(0.72, similarity), 3)
+        for _, _, candidate, delta, similarity, shared_link, informative, same_sender, same_context in ranked:
+            if candidate.is_edited:
+                if shared_link or (same_context and similarity >= 0.80):
+                    return 'conflict', candidate, round(similarity, 3)
+                continue
 
-    for _, _, candidate, delta, similarity, shared_link, informative, _ in ranked:
+            old_time = candidate.starts_at_dt
+            recent_enough = old_time and old_time >= now - timedelta(hours=4)
+            within_horizon = old_time and abs((old_time - item.starts_at).days) <= 30
+
+            same_identity = shared_link or (
+                same_context and (
+                    (informative and similarity >= 0.80) or
+                    (_event_title(item.title) == _event_title(candidate.title) and abs((old_time - item.starts_at).days) <= 7)
+                )
+            )
+            if recent_enough and within_horizon and same_identity and delta > 1:
+                return 'updated', candidate, round(1.0 if shared_link else max(0.80, similarity), 3)
+
+    for _, _, candidate, delta, similarity, shared_link, informative, _, _ in ranked:
         if delta <= 5 and (shared_link or (informative and similarity >= 0.82)):
             return 'merged', candidate, round(1.0 if shared_link else similarity, 3)
 
-    for _, _, candidate, delta, similarity, _, informative, _ in ranked:
+    for _, _, candidate, delta, similarity, _, informative, _, _ in ranked:
         same_generic_title = not informative and _event_title(item.title) == _event_title(candidate.title)
         if delta <= 15 and (similarity >= 0.45 or same_generic_title):
             return 'possible_duplicate', candidate, round(max(0.5, similarity), 3)
 
-    for _, _, candidate, delta, similarity, _, _, _ in ranked:
+    for _, _, candidate, delta, similarity, _, _, _, _ in ranked:
         if delta <= 1:
             return 'conflict', candidate, round(max(0.0, 1.0 - similarity), 3)
 
@@ -266,7 +293,7 @@ def queue_meeting_notification(meeting):
 @transaction.atomic
 def ingest_message(*, user, source, body, sender='', subject='', received_at=None,
                    external_id=None, group_name='', now=None,
-                   capture_status='full', capture_source=None):
+                   capture_status='full', capture_source=None, is_edit=False):
     if not isinstance(body, str) or not isinstance(subject, str):
         raise ValueError('Message text and subject must be strings.')
     now = now or local_now()
@@ -288,16 +315,21 @@ def ingest_message(*, user, source, body, sender='', subject='', received_at=Non
                             pref.auto_alarm, pref.reminder_minutes_before)
     key = ingestion_key(user.pk, source, external_id)
     preview_to_update = None
+    edit_to_update = None
     if key:
         existing = Message.objects.filter(ingestion_key=key).first()
         if existing:
-            if source.lower().startswith('whatsapp') and capture_status == 'full' \
+            incoming_fingerprint = _whatsapp_content_fingerprint(body)
+            existing_fingerprint = _whatsapp_content_fingerprint(existing.body)
+            if is_edit or (source.lower().startswith('whatsapp') and existing_fingerprint and incoming_fingerprint != existing_fingerprint and not incoming_fingerprint.startswith(existing_fingerprint)):
+                edit_to_update = existing
+            elif source.lower().startswith('whatsapp') and capture_status == 'full' \
                     and existing.capture_status != 'full' \
-                    and _whatsapp_content_fingerprint(body).startswith(_whatsapp_content_fingerprint(existing.body)):
+                    and incoming_fingerprint.startswith(existing_fingerprint):
                 preview_to_update = existing
             else:
                 return IngestionResult(existing, list(existing.extracted_meetings.all()), True)
-    if source.lower().startswith('whatsapp') and key and preview_to_update is None:
+    if source.lower().startswith('whatsapp') and key and preview_to_update is None and edit_to_update is None:
         # Older collectors saved the short sidebar preview before opening the
         # chat. When its complete bubble arrives, repair that saved message
         # and its event instead of creating a second event with a partial body.
@@ -318,7 +350,7 @@ def ingest_message(*, user, source, body, sender='', subject='', received_at=Non
                 continue
             preview_to_update = preview
             break
-    elif source.lower().startswith('whatsapp') and preview_to_update is None:
+    elif source.lower().startswith('whatsapp') and preview_to_update is None and edit_to_update is None:
         # WhatsApp occasionally re-renders the same preview without a stable
         # DOM id. Suppress an exact replay from the same chat while preserving
         # the same announcement received from another person or group.
@@ -334,12 +366,93 @@ def ingest_message(*, user, source, body, sender='', subject='', received_at=Non
     full_text = '\n'.join(part for part in [subject, body] if part)
     extracted = extract_meetings(full_text, prefs, source=source, sender=sender,
                                  group_name=group_name, reference_time=received)
-    if not extracted and not should_scan(full_text, prefs) and preview_to_update is None:
+    if not extracted and not should_scan(full_text, prefs) and preview_to_update is None and edit_to_update is None:
         return IngestionResult(None, [])
     values = dict(user=user, source=source, sender=sender, subject=subject, body=body,
                   received_at=_to_aware_dt(received), created_at=_to_aware_dt(now), processed=True,
                   capture_status=capture_status, capture_source=capture_source,
                   review_details=explain_review(full_text, prefs, reference_time=received) if not extracted else {})
+    if edit_to_update is not None:
+        message = edit_to_update
+        message.body = body
+        message.capture_status = 'full'
+        message.capture_source = capture_source
+        message.capture_checked_at = timezone.now()
+        message.review_details = explain_review(full_text, prefs, reference_time=received) if not extracted else {}
+        message.save(update_fields=['body', 'capture_status', 'capture_source', 'capture_checked_at', 'review_details'])
+
+        existing_meetings = list(message.extracted_meetings.select_for_update().all())
+        updated_meetings = []
+        if existing_meetings:
+            if extracted:
+                for idx, item in enumerate(extracted):
+                    if idx < len(existing_meetings):
+                        meeting = existing_meetings[idx]
+                        if not meeting.original_title:
+                            meeting.original_title = meeting.title
+                            meeting.original_starts_at = meeting.starts_at
+                            meeting.original_location = meeting.location or ''
+                        if not meeting.is_edited and _meaningful_words(item.title):
+                            meeting.title = item.title
+                        if not meeting.is_edited:
+                            meeting.starts_at = _to_aware_dt(item.starts_at)
+                            if item.ends_at:
+                                meeting.ends_at = _to_aware_dt(item.ends_at)
+                        if item.location:
+                            meeting.location = item.location
+                        meeting.original_message = full_text
+                        meeting.match_status = 'updated'
+                        meeting.save()
+                        _record_evidence(meeting, message, item, 'updated', 1.0)
+                        if meeting.status == 'confirmed':
+                            schedule_reminder(meeting, pref.reminder_minutes_before, replace=True, now=now)
+                        queue_meeting_notification(meeting)
+                        updated_meetings.append(meeting)
+                    else:
+                        new_meeting = Meeting.objects.create(
+                            user=user, title=item.title, starts_at=_to_aware_dt(item.starts_at),
+                            ends_at=_to_aware_dt(item.ends_at),
+                            location=item.location, source=item.source, original_message=full_text,
+                            status='confirmed' if pref.auto_alarm and item.starts_at > now else 'pending',
+                            source_message=message, created_at=_to_aware_dt(now),
+                            reminder_tier=pref.default_reminder_tier,
+                            custom_advance_interval=pref.default_custom_advance,
+                            custom_same_day_interval=pref.default_custom_same_day,
+                            match_status='unique', match_confidence=1.0,
+                        )
+                        _record_evidence(new_meeting, message, item, 'created', 1.0)
+                        schedule_reminder(new_meeting, pref.reminder_minutes_before, now=now)
+                        queue_meeting_notification(new_meeting)
+                        updated_meetings.append(new_meeting)
+            else:
+                for meeting in existing_meetings:
+                    meeting.original_message = full_text
+                    meeting.match_status = 'conflict'
+                    meeting.save(update_fields=['original_message', 'match_status'])
+                    MeetingNotification.objects.get_or_create(
+                        meeting=meeting, defaults={'kind': 'needs_review'}
+                    )
+                    updated_meetings.append(meeting)
+            return IngestionResult(message, updated_meetings)
+        elif extracted:
+            for item in extracted:
+                meeting = Meeting.objects.create(
+                    user=user, title=item.title, starts_at=_to_aware_dt(item.starts_at),
+                    ends_at=_to_aware_dt(item.ends_at),
+                    location=item.location, source=item.source, original_message=full_text,
+                    status='confirmed' if pref.auto_alarm and item.starts_at > now else 'pending',
+                    source_message=message, created_at=_to_aware_dt(now),
+                    reminder_tier=pref.default_reminder_tier,
+                    custom_advance_interval=pref.default_custom_advance,
+                    custom_same_day_interval=pref.default_custom_same_day,
+                    match_status='unique', match_confidence=1.0,
+                )
+                _record_evidence(meeting, message, item, 'created', 1.0)
+                schedule_reminder(meeting, pref.reminder_minutes_before, now=now)
+                queue_meeting_notification(meeting)
+                updated_meetings.append(meeting)
+            return IngestionResult(message, updated_meetings)
+        return IngestionResult(message, [])
     if preview_to_update is not None:
         message = preview_to_update
         message.body = body
@@ -377,7 +490,7 @@ def ingest_message(*, user, source, body, sender='', subject='', received_at=Non
             ).exclude(source_message=message).order_by('-id')[:200]
         )
         decision, related, confidence = _matching_decision(
-            item=item, full_text=full_text, sender=sender,
+            item=item, full_text=full_text, sender=sender, source=source,
             candidates=candidates, now=now,
         )
 
@@ -399,15 +512,20 @@ def ingest_message(*, user, source, body, sender='', subject='', received_at=Non
                 related.original_location = related.location or ''
             if not related.is_edited and _meaningful_words(item.title):
                 related.title = item.title
-            related.starts_at = _to_aware_dt(item.starts_at)
+            if not related.is_edited:
+                related.starts_at = _to_aware_dt(item.starts_at)
+                if item.ends_at:
+                    related.ends_at = _to_aware_dt(item.ends_at)
             if item.location:
                 related.location = item.location
+            related.original_message = full_text
             related.source_count = max(1, related.source_count) + 1
             related.match_status = 'updated'
             related.match_confidence = confidence
             related.save()
             if related.status == 'confirmed':
                 schedule_reminder(related, pref.reminder_minutes_before, replace=True, now=now)
+            queue_meeting_notification(related)
             meetings.append(related)
             continue
 
@@ -438,7 +556,7 @@ def ingest_message(*, user, source, body, sender='', subject='', received_at=Non
     return IngestionResult(message, meetings)
 
 
-def ingest_whatsapp_message(user_id, sender, text, group_name='', sent_at=None, external_id=None):
+def ingest_whatsapp_message(user_id, sender, text, group_name='', sent_at=None, external_id=None, is_edit=False):
     """Keep browser automation outside ORM code and refresh preferences per message."""
     from django.contrib.auth import get_user_model
     from django.db import close_old_connections
@@ -447,7 +565,7 @@ def ingest_whatsapp_message(user_id, sender, text, group_name='', sent_at=None, 
         user = get_user_model().objects.get(pk=user_id, is_active=True)
         return ingest_message(user=user, source='whatsapp', body=text, sender=sender,
                               group_name=group_name, received_at=sent_at,
-                              external_id=external_id)
+                              external_id=external_id, is_edit=is_edit)
     finally:
         close_old_connections()
 

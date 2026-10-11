@@ -207,6 +207,28 @@ async function open() {
       catch { finish('Pending WhatsApp inbox is full or could not be saved. Existing queued messages are retained.', true); }
     }
   });
+  activeSocket.ev.on('messages.update', updates => {
+    if (stopping || current !== generation) return;
+    for (const update of updates || []) {
+      const editedInner = update.update?.message?.editedMessage?.message || update.update?.message?.protocolMessage?.editedMessage;
+      const targetId = update.key?.id;
+      if (editedInner && targetId) {
+        const fakeMessage = {
+          key: update.key,
+          message: editedInner,
+          messageTimestamp: update.update?.messageTimestamp || Math.floor(Date.now() / 1000),
+          pushName: update.pushName,
+        };
+        const payload = incomingMessage(fakeMessage, '', auth.contactNames, auth.contactLinks);
+        if (payload) {
+          payload.id = `${update.key?.remoteJid || ''}:${targetId}`.slice(0, 255);
+          payload.is_edit = true;
+          try { inbox.enqueue([payload]); }
+          catch { finish('Pending WhatsApp inbox is full or could not be saved. Existing queued messages are retained.', true); }
+        }
+      }
+    }
+  });
   activeSocket.ev.on('contacts.upsert', contacts => {
     if (!stopping && current === generation) void auth.rememberContacts(contacts).catch(() => status('scan_delayed', 'Cue could not save updated contact names. It will keep using available names.'));
   });

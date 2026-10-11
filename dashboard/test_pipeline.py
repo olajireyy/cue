@@ -676,3 +676,100 @@ class EmailScanTests(TestCase):
         with patch('dashboard.management.commands.cue_worker.worker_tick', return_value=(0, [1])):
             with self.assertRaises(CommandError):
                 call_command('cue_worker', once=True, stdout=StringIO())
+
+    def test_whatsapp_native_message_edit_updates_meeting_and_reschedules_alarms(self):
+        now = local_now()
+        original_start = now + timedelta(hours=2)
+        edited_start = now + timedelta(hours=4)
+
+        # 1. Sender sends initial WhatsApp message -> confirmed meeting & alarm created
+        with patch('dashboard.services.extract_meetings', return_value=[ExtractedMeeting('CSC 401 Project Sync', original_start, 'whatsapp', 'message')]):
+            first = ingest_whatsapp_message(
+                self.user.pk, 'Project Lead', 'CSC 401 Project Sync at 2pm',
+                group_name='CSC 401 Group', sent_at=now, external_id='wa-msg-101'
+            )
+        self.assertEqual(len(first.meetings), 1)
+        meeting = first.meetings[0]
+        self.assertEqual(meeting.status, 'confirmed')
+        self.assertEqual(meeting.starts_at_dt, original_start)
+        original_alarm = meeting.alarms.filter(kind='alarm').first()
+        self.assertIsNotNone(original_alarm)
+        self.assertEqual(original_alarm.remind_at_dt, original_start)
+
+        # 2. Sender edits the message on WhatsApp (same message ID, is_edit=True)
+        with patch('dashboard.services.extract_meetings', return_value=[ExtractedMeeting('CSC 401 Project Sync', edited_start, 'whatsapp', 'message')]):
+            edited = ingest_whatsapp_message(
+                self.user.pk, 'Project Lead', 'CSC 401 Project Sync at 4pm',
+                group_name='CSC 401 Group', sent_at=now + timedelta(minutes=5),
+                external_id='wa-msg-101', is_edit=True
+            )
+        self.assertEqual(len(edited.meetings), 1)
+        updated_meeting = edited.meetings[0]
+        self.assertEqual(updated_meeting.pk, meeting.pk)
+        self.assertEqual(updated_meeting.match_status, 'updated')
+        self.assertEqual(updated_meeting.starts_at_dt, edited_start)
+
+        # 3. Verify alarm was rescheduled to the new edited start time
+        updated_alarm = updated_meeting.alarms.filter(kind='alarm').first()
+        self.assertIsNotNone(updated_alarm)
+        self.assertEqual(updated_alarm.remind_at_dt, edited_start)
+        # Message body was updated
+        saved_msg = Message.objects.get(ingestion_key=meeting.source_message.ingestion_key)
+        self.assertIn('4pm', saved_msg.body)
+
+    def test_rigid_matching_rejects_reschedule_from_unrelated_sender_without_link(self):
+        now = local_now()
+        original_start = now + timedelta(hours=3)
+        rescheduled_time = now + timedelta(hours=6)
+
+        # First meeting from Alice in Study Group A
+        with patch('dashboard.services.extract_meetings', return_value=[ExtractedMeeting('Data Structures Review', original_start, 'whatsapp', 'message')]):
+            first = ingest_whatsapp_message(
+                self.user.pk, 'Alice', 'Data Structures Review at 3pm',
+                group_name='Study Group A', sent_at=now, external_id='alice-1'
+            )
+        first_meeting = first.meetings[0]
+
+        # Reschedule message from Bob in unrelated chat without common join URL
+        with patch('dashboard.services.extract_meetings', return_value=[ExtractedMeeting('Data Structures Review', rescheduled_time, 'whatsapp', 'message')]):
+            second = ingest_whatsapp_message(
+                self.user.pk, 'Bob', 'Data Structures Review rescheduled to 6pm',
+                group_name='Random Chat B', sent_at=now, external_id='bob-1'
+            )
+        second_meeting = second.meetings[0]
+
+        # Rigid matching: Bob cannot hijack Alice's meeting -> must be distinct
+        self.assertNotEqual(second_meeting.pk, first_meeting.pk)
+        self.assertEqual(second_meeting.match_status, 'unique')
+        first_meeting.refresh_from_db()
+        self.assertEqual(first_meeting.starts_at_dt, original_start)
+
+    def test_rigid_matching_protects_manually_edited_meeting(self):
+        now = local_now()
+        original_start = now + timedelta(hours=2)
+        new_start = now + timedelta(hours=5)
+
+        # Ingest meeting
+        with patch('dashboard.services.extract_meetings', return_value=[ExtractedMeeting('Lab Session', original_start, 'whatsapp', 'message')]):
+            result = ingest_whatsapp_message(
+                self.user.pk, 'Lab Tech', 'Lab Session at 2pm',
+                group_name='CS Dept', sent_at=now, external_id='lab-1'
+            )
+        meeting = result.meetings[0]
+
+        # User manually customized the meeting in Cue
+        meeting.is_edited = True
+        meeting.save()
+
+        # Follow-up announcement says meeting moved
+        with patch('dashboard.services.extract_meetings', return_value=[ExtractedMeeting('Lab Session', new_start, 'whatsapp', 'message')]):
+            second = ingest_whatsapp_message(
+                self.user.pk, 'Lab Tech', 'Lab Session moved to 5pm',
+                group_name='CS Dept', sent_at=now, external_id='lab-2'
+            )
+
+        # Rigid matching protects user's edit -> flags conflict for review, does not overwrite
+        conflict_meeting = second.meetings[0]
+        self.assertEqual(conflict_meeting.match_status, 'conflict')
+        meeting.refresh_from_db()
+        self.assertEqual(meeting.starts_at_dt, original_start)

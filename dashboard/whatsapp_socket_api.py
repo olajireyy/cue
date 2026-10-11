@@ -106,12 +106,13 @@ def socket_event(request, user_id):
         else:
             text, sender, identity = data['text'], data['sender'], data['id']
             group = data.get('group', '')
+            is_edit = bool(data.get('is_edit', False))
             if not all(isinstance(value, str) for value in (text, sender, identity, group)):
                 raise ValueError()
             if not text.strip() or not sender or not identity or len(text) > 65536 or len(sender) > 255 or len(identity) > 255 or len(group) > 255:
                 raise ValueError()
             sent_at = datetime.fromtimestamp(float(data['timestamp']), tz=timezone.utc)
-            result = ingest_whatsapp_message(user_id, sender, text, group, sent_at, identity)
+            result = ingest_whatsapp_message(user_id, sender, text, group, sent_at, identity, is_edit=is_edit)
             _queue_new_notices(result)
     except (ValueError, KeyError, TypeError, OverflowError, OSError):
         return JsonResponse({'error': 'invalid payload'}, status=400)

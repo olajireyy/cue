@@ -8,7 +8,7 @@ Cue turns meeting and event details in messages into reviewable reminders. It co
 
 - Scan pasted text, connected Gmail mailboxes through read-only OAuth, other supported mailboxes through IMAP, and incoming WhatsApp text through a linked device.
 - Extract event titles, dates, times, venues, and meeting links using deterministic rules.
-- Keep source evidence, merge strong duplicates, recognize explicit reschedules, and leave uncertain matches for review.
+- Keep source evidence, merge strong duplicates, automatically adapt to sender message edits on WhatsApp, recognize explicit reschedules with rigid contextual identity constraints, and route conflicting or uncertain matches to inbox review.
 - Approve, edit, dismiss, search, and manage events; optionally enable Auto-confirm for eligible future detections.
 - Deliver in-app alarms, browser push, Windows desktop alerts, and supported native Android/iOS notifications.
 - Store account-specific rules, onboarding progress, encrypted integration credentials, and delivery state.

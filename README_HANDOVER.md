@@ -571,6 +571,20 @@ On 10 October, two operational behaviors were improved:
 3. **UI Enhancements & Grounded Copy Polish**:
    - `ContactsManagerCard.tsx`: made collapsible accordion with total count badge (`{totalCount} contacts saved`), pagination controls (25 contacts per page), and deduplicated import reporting.
    - `ChangePasswordCard.tsx`: made collapsible accordion with clean expand/collapse chevron to reduce clutter in Settings.
-   - `Topbar.tsx`: removed "Autonomous background detection" slogan, replaced with minimal, grounded "Live monitoring" status.
-   - `LandingPage.tsx`: removed "Autonomous Smart Calendar & Alarms" badge and marketing slogans. Replaced with direct, grounded messaging ("Cross-device meeting detection & alarms"). Expanded full-screen layout width to `max-w-[1600px]` with generous padding and margins (`px-6 sm:px-10 lg:px-16 2xl:px-24`).
+   - `SettingsPage.tsx`: grouped settings into structured collapsible cards with live status badges (Account, Reminders cadence, Sounds & ringing, Device alerts & push, Password security, Contacts manager, and Data reset).
+   - `Topbar.tsx`: removed center and left status badges/buttons completely (`Live monitoring` and `Scan message or flyer`), leaving the header area completely clean and blank while preserving the mobile logo drawer target and right-hand integration badges/notification bell.
+   - `LandingPage.tsx`: removed generic marketing slogans, added explicit attribution to creator (`Jibril Olajuwon Olajire · Department of Computer Science · Lagos State University`), and expanded layout width to `max-w-[1600px]` with generous padding and margins.
+
+4. **WhatsApp Native Message Edit Adaptation (B1) & Rigid Reconciliation (B2)**:
+   - **WhatsApp Native Message Edits (B1)** (`whatsapp_bridge/session.mjs`, `whatsapp_bridge/worker.mjs`, `dashboard/whatsapp_socket_api.py`, `dashboard/services.py`):
+     - Unwraps Baileys WhatsApp protocol message edits (type 14 `MESSAGE_EDIT` and `messages.update` events) to extract the original message ID and edited body with `is_edit: true`.
+     - Updates the persisted `Message` body, re-extracts meeting parameters, automatically updates the linked `Meeting` start/end times and title, reschedules confirmed alarms via `schedule_reminder(replace=True)`, and dispatches update notifications to native clients.
+     - If an edit removes the meeting time, marks the event as `conflict` and flags `needs_review`. If the original had no meeting but the edit introduces one, detects and confirms the new meeting.
+   - **Rigid Reschedule & Matching Constraints (B2)** (`dashboard/services.py`):
+     - Expanded update keyword triggers (`rescheduled`, `postponed`, `moved`, `changed`, `updated`, `new time`, `instead`, `delayed`, `shifted`, `pushed back`, `brought forward`, `correction`, `adjusted`).
+     - Enforced strict contextual identity: an explicit reschedule cannot match across different senders or different group chats unless an exact shared conference URL (`_meeting_links`) is present.
+     - Title similarity threshold for text updates raised to `>= 0.80`; generic event tokens require matching within a 7-day window from the same sender/group.
+     - Reschedule horizon bounded within 30 days and prohibits modifying past meetings that concluded over 4 hours ago.
+     - User Manual Override Protection: if a meeting was manually customized in Cue (`is_edited == True`), incoming reschedules cannot overwrite it silently and are routed to inbox review as `conflict`.
+     - Queues `MeetingNotification` on every reschedule to prompt immediate cross-device push synchronization.
 
