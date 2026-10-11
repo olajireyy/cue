@@ -550,3 +550,19 @@ Affected CSC392 cron task stability, contact management, and user interface clai
   - 21/21 Node.js unit tests in `whatsapp_bridge` passed (`node --test whatsapp_bridge/*.test.mjs`), including `edited messages unwrap protocolMessage or editedMessage and target original message ID`.
   - 47/47 Django pipeline tests passed (`python manage.py test dashboard.test_pipeline`), including `test_whatsapp_native_message_edit_updates_meeting_and_reschedules_alarms`, `test_rigid_matching_rejects_reschedule_from_unrelated_sender_without_link`, and `test_rigid_matching_protects_manually_edited_meeting`.
   - 25/25 WhatsApp socket tests passed (`python manage.py test dashboard.test_whatsapp_socket`).
+
+## 11 October 2026 — Public native release links updated (Android code 23 & Windows version 0.2.9)
+
+Affected CSC392 distribution and release claims:
+- Public GitLab `cue-downloads` hosting:
+  - Owner published native binaries to public GitLab repository:
+    - Android APK: `https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/main/Cue-Android-v23.apk?ref_type=heads&inline=false` (17,327,614 bytes, `versionCode = 23`).
+    - Windows Companion installer: `https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/main/CueSetup-v0.2.9.exe?inline=false` (36,011,426 bytes, version `0.2.9`).
+  - Both URLs verified anonymously via HTTP HEAD requests, returning HTTP 200 with matching byte lengths.
+- Download endpoint configuration (`dashboard/views.py`):
+  - Updated `verified_defaults` in `api_downloads` to point directly to the published releases.
+  - Set default advertised versions to `android_code = 23` and `windows_version = '0.2.9'`.
+  - Minimum supported versions (`CUE_ANDROID_MIN_SUPPORTED_VERSION_CODE` and `CUE_WINDOWS_MIN_SUPPORTED_VERSION`) remain off (0 and empty string).
+- Verification:
+  - 5/5 unit tests passed in `dashboard/test_downloads.py` (`python manage.py test dashboard.test_downloads`).
+

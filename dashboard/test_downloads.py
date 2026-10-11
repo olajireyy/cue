@@ -9,10 +9,10 @@ class DownloadLinksTests(SimpleTestCase):
             response = self.client.get('/api/downloads/')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {
-            'android': 'https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/ca0761889906c35ecec69f1008a1e6aa50e658d4/Cue-Android-f771a3a-v19.apk?inline=false',
-            'windows': 'https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/ca0761889906c35ecec69f1008a1e6aa50e658d4/CueSetup-ecb80c3-v0.2.5.exe?inline=false',
-            'android_version_code': 19,
-            'windows_version': '0.2.5',
+            'android': 'https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/main/Cue-Android-v23.apk?ref_type=heads&inline=false',
+            'windows': 'https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/main/CueSetup-v0.2.9.exe?inline=false',
+            'android_version_code': 23,
+            'windows_version': '0.2.9',
             'android_min_supported_version_code': 0,
             'windows_min_supported_version': '',
         })
@@ -62,7 +62,7 @@ class DownloadLinksTests(SimpleTestCase):
         self.assertEqual(response.json()['windows_min_supported_version'], '0.1.0')
 
         with patch.dict('os.environ', {
-            'CUE_ANDROID_MIN_SUPPORTED_VERSION_CODE': '20',
+            'CUE_ANDROID_MIN_SUPPORTED_VERSION_CODE': '25',
             'CUE_WINDOWS_MIN_SUPPORTED_VERSION': '0.3.0',
         }, clear=True):
             response = self.client.get('/api/downloads/')
