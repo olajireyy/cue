@@ -582,4 +582,19 @@ With owner authorization, current academic reports and private guides were thoro
 - Submission Package Rebuilt:
   - Repackaged all four Word reports, evidence checklist, and blank register template into `Corrected_Course_Reports_Updated_2026-10-11.zip` (5,915,975 bytes). Cleaned up the superseded 10 October ZIP from `current/reports/`.
 
+## 13 October 2026 — Streamlining course reports and README to present-state documentation
+
+Per owner directive to remove incremental update process notes, dated historical progression, and changelog narratives across course reports and README:
+- History Archival:
+  - Preserved deliverables in `private-docs/history/2026-10-13-before-report-and-readme-present-streamline/` with a complete `MANIFEST.txt`.
+- Course Reports (`private-docs/current/reports/`):
+  - `CSC392_Cue_Software_Project_Report.docx`: Removed fragmented, dated update notes (7, 8, 9, 10, 11 October notes in Section 5.5). Consolidated Section 5.5 into cohesive present-state paragraphs detailing multi-tier reminders, native Android/Windows offline caching, WhatsApp native protocol edit unwrapping (B1), rigid reschedule matching (B2), PostgreSQL durable retry queue (migration 0034), ContactAlias vCard bulk import (migration 0036), field encryption (migration 0035), verified public native releases (Android v23 and Windows v0.2.9), and automated verification suite. Updated Chapter 6 summary, conclusion, and future recommendations to reflect current capabilities.
+  - `CSC394_Cue_Database_Project_Report.docx`: Removed chronological "Current implementation note" blocks from Chapter 2 and historical review audit notes from Section 7.3. Consolidated Chapter 2 to describe Cue's 16 application models and 36 numbered migrations, field-level encryption, ContactAlias batch operations, and WhatsApp persistent socket retry queue. Updated conceptual model descriptions and test coverage to describe the present database architecture.
+  - Rebuilt package ZIP `Corrected_Course_Reports_Updated_2026-10-11.zip` (5,912,718 bytes) with the updated reports.
+- README (`README.md`):
+  - Removed incremental build run logs, superseded candidate version numbers, changelogs, and dated progression narratives ("Windows 0.2.2", "0.2.3", "0.2.4", "0.2.5", "On 9 October...", "On 10 October...", "On 11 October...").
+  - Formatted all feature sections (alarm states, offline schedule viewing, reminder cadence levels, advance alerts, sound customization, WhatsApp queueing, and desktop/mobile companion capabilities) into cohesive, present-tense documentation of the current Cue system.
+  - Added clean present-state sections for Native releases & downloads (Android v23 and Windows v0.2.9) and Project attribution.
+
+
 
