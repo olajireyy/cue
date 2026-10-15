@@ -6,7 +6,7 @@ import threading
 import time
 from contextlib import contextmanager
 
-from django.db import close_old_connections, connection
+from django.db import close_old_connections, connection, connections
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
@@ -28,15 +28,17 @@ def _database_tick_lock():
         yield True
         return
     lock_id = 0x43554543524F4E  # CUECRON; stable across all Cue instances.
-    with connection.cursor() as cursor:
-        cursor.execute('SELECT pg_try_advisory_lock(%s)', [lock_id])
-        acquired = cursor.fetchone()[0]
-    try:
+    # A separate, short-lived connection pins one pooled server transaction.
+    # Application writes keep their own transactions and provider failures do
+    # not roll back previously recorded deliveries. Closing releases the lock.
+    import psycopg
+    params = connection.get_connection_params()
+    params.pop('autocommit', None)
+    with psycopg.connect(**params, autocommit=False) as lock_connection:
+        with lock_connection.cursor() as cursor:
+            cursor.execute('SELECT pg_try_advisory_xact_lock(%s)', [lock_id])
+            acquired = cursor.fetchone()[0]
         yield acquired
-    finally:
-        if acquired:
-            with connection.cursor() as cursor:
-                cursor.execute('SELECT pg_advisory_unlock(%s)', [lock_id])
 
 
 class CronRunner:
@@ -70,7 +72,7 @@ class CronRunner:
                 web_alarms = dispatch_due_pushes()
                 web_updates = dispatch_meeting_pushes()
                 native_alarms = dispatch_due_native_pushes()
-                native_updates = dispatch_meeting_native_pushes()
+                native_updates = dispatch_meeting_native_pushes(prepare=False)
                 now = self._clock()
                 events_found, scan_errors = 0, []
                 if now - self._last_email_scan >= self.email_interval:
@@ -79,8 +81,8 @@ class CronRunner:
                     self._last_email_scan = now
                     events_found, scan_errors = worker_tick()
                     # Include newly scanned notices in this tick, including incomplete messages.
-                    web_updates += dispatch_meeting_pushes()
-                    native_updates += dispatch_meeting_native_pushes()
+                    web_updates += dispatch_meeting_pushes(prepare=False)
+                    native_updates += dispatch_meeting_native_pushes(prepare=False)
                 logger.info(
                     'Cron tick complete web_alarms=%s web_updates=%s native_alarms=%s '
                     'native_updates=%s events_found=%s scan_errors=%s',
@@ -90,8 +92,10 @@ class CronRunner:
         except Exception:
             logger.exception('Cron tick failed.')
         finally:
-            close_old_connections()
-            self._lock.release()
+            try:
+                connections.close_all()
+            finally:
+                self._lock.release()
 
 
 cron_runner = CronRunner()

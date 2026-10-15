@@ -143,7 +143,7 @@ Review notices lead with the sender (and WhatsApp group when known), the saved R
 
 Browser push distinguishes cadence reminders from actual alarms using the alert kind. Reminder actions are Details and Cancel alarm; only an actual alarm has Snooze. With Cue open, a service-worker fallback provides those actions where supported.
 
-Hosted cron ticks use a PostgreSQL advisory lock across processes, while local SQLite uses a process lock. This coordinates execution across workers sharing the database.
+Hosted cron ticks use a PostgreSQL transaction-level advisory lock across processes, while local SQLite uses a process lock. This coordinates execution across workers sharing the database.
 
 When WhatsApp supplies the linked account's saved contact label, the worker uses it for new detections and stores it in encrypted session state. If WhatsApp supplies no saved label, Cue shows the sender's profile name (without a leading `~`) beside a phone number when available, or falls back to profile name or identifier.
 
@@ -246,3 +246,8 @@ Attribution and version indicators are displayed across the application:
 - Android: displays installed version and build code in Settings About Cue.
 - Windows Companion: displays companion version and hosted web build.
 - Landing page: comprehensive showcase of capabilities, creator credit, and direct routing for installed app users.
+
+
+## Database efficiency
+
+The 15 October source update reduces native sync and notification reads, closes short-lived hosted worker connections, and uses a transaction-level cron lock compatible with Neon pooling. Polling intervals and alarm timing are unchanged. Migration `0037_gmail_scan_receipts` records successful Gmail scans, including rejected mail, without storing email bodies. Trigger/ignore rule changes allow rejected items to be reconsidered within the latest-100-message window. Scan now uses the same deduplication; clearing history retains receipts, while Reset all data clears them. Deploy with the normal migration step. See README_HANDOVER.md for rollout, rollback and pending production checks. These changes do not guarantee staying within Neon's free compute or transfer allowances.

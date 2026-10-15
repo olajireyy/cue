@@ -36,15 +36,28 @@ class CronRunnerTests(SimpleTestCase):
         from unittest.mock import MagicMock
 
         db = MagicMock(vendor='postgresql')
-        cursor = db.cursor.return_value.__enter__.return_value
+        db.get_connection_params.return_value = {'dbname': 'test'}
+        lock = MagicMock()
+        cursor = lock.__enter__.return_value.cursor.return_value.__enter__.return_value
         cursor.fetchone.side_effect = [(False,), (True,)]
-        with patch('dashboard.cron.connection', db):
+        with patch('dashboard.cron.connection', db), patch('psycopg.connect', return_value=lock) as connect:
             with _database_tick_lock() as acquired:
                 self.assertFalse(acquired)
             with _database_tick_lock() as acquired:
                 self.assertTrue(acquired)
-        self.assertEqual(cursor.execute.call_count, 3)
-        self.assertIn('pg_advisory_unlock', cursor.execute.call_args.args[0])
+        self.assertEqual(cursor.execute.call_count, 2)
+        self.assertIn('pg_try_advisory_xact_lock', cursor.execute.call_args.args[0])
+        connect.assert_called_with(dbname='test', autocommit=False)
+        self.assertEqual(lock.__exit__.call_count, 2)
+
+    def test_thread_closes_connections_even_on_dispatch_failure(self):
+        runner = CronRunner()
+        runner._lock.acquire()
+        with patch('dashboard.cron.dispatch_due_pushes', side_effect=RuntimeError('test')), \
+             patch('dashboard.cron.connections.close_all') as close:
+            runner._run()
+        close.assert_called_once()
+        self.assertFalse(runner._lock.locked())
 
     def test_tick_delivers_each_minute_but_throttles_email_scans(self):
         ticks = iter((1000, 1060))
@@ -52,7 +65,7 @@ class CronRunnerTests(SimpleTestCase):
         runner._lock.acquire()
         calls = []
         with patch('dashboard.cron.dispatch_due_pushes', side_effect=lambda: calls.append('web_alarm') or 0), \
-             patch('dashboard.cron.dispatch_meeting_pushes', side_effect=lambda: calls.append('web_updates') or 0), \
+             patch('dashboard.cron.dispatch_meeting_pushes', side_effect=lambda **kwargs: calls.append('web_updates') or 0), \
              patch('dashboard.cron.dispatch_due_native_pushes', return_value=0), \
              patch('dashboard.cron.dispatch_meeting_native_pushes', return_value=0), \
              patch('dashboard.cron.worker_tick', side_effect=lambda: calls.append('email') or (0, [])):

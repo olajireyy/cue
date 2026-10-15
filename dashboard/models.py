@@ -123,6 +123,17 @@ class PreferenceKeyword(models.Model):
         indexes = [models.Index(fields=['preference', 'kind', 'position'], name='pref_keyword_lookup_idx')]
 
 
+class GmailScanReceipt(models.Model):
+    """Successful scans, including irrelevant mail, without storing mail bodies."""
+    account = models.ForeignKey('EmailAccount', on_delete=models.CASCADE, related_name='scan_receipts')
+    provider_id = models.CharField(max_length=255)
+    rules_hash = models.CharField(max_length=64)
+    scanned_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['account', 'provider_id'], name='gmail_scan_account_message')]
+
+
 class EmailAccount(models.Model):
     """Configured OAuth or IMAP email accounts."""
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='email_accounts')

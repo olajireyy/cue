@@ -1100,6 +1100,8 @@ def reset_all_data_view(request):
     alarms_count, _ = Alarm.objects.filter(meeting__in=user_meetings).delete()
     meetings_count, _ = user_meetings.delete()
     messages_count, _ = Message.objects.filter(user_filter).delete()
+    from dashboard.models import GmailScanReceipt
+    GmailScanReceipt.objects.filter(account__user=user).delete()
 
     msg = f'All app data reset: {messages_count} message(s), {meetings_count} meeting(s), and {alarms_count} alarm(s) deleted.'
 
@@ -1794,7 +1796,16 @@ def native_alarm_action_api(request):
     return JsonResponse({'success': True, 'applied': True})
 
 
-def _user_sync_version(user, cutoff=None):
+def _active_notification_ids(user, now):
+    from dashboard.discovery_notifications import with_actionability
+    latest = MeetingNotification.objects.filter(
+        Q(meeting__user=user) | Q(message__user=user)
+    ).order_by('-id').values('pk')[:200]
+    return list(with_actionability(MeetingNotification.objects.filter(pk__in=latest), now)
+        .filter(_is_actionable=True).order_by('-id').values_list('pk', flat=True))
+
+
+def _user_sync_version(user, cutoff=None, notification_ids=None):
     if cutoff is None:
         cutoff = timezone.now() - timedelta(minutes=2)
     import hashlib
@@ -1804,15 +1815,11 @@ def _user_sync_version(user, cutoff=None):
     ).order_by('remind_at').values_list('id', 'remind_at')[:60])
     alarms_sig = ','.join(f'{aid}:{int(rt.timestamp())}' for aid, rt in alarm_rows)
 
-    from dashboard.discovery_notifications import actionable
-    notif_ids = [u.pk for u in MeetingNotification.objects.filter(
-        Q(meeting__user=user) | Q(message__user=user)
-    ).select_related('meeting', 'message').prefetch_related(
-        'message__extracted_meetings', 'message__meeting_evidence'
-    ).order_by('-id')[:200] if actionable(u, datetime.now())]
+    notif_ids = (_active_notification_ids(user, datetime.now())
+                 if notification_ids is None else notification_ids)
     notifs_sig = ','.join(str(nid) for nid in notif_ids)
 
-    pref = UserPreference.objects.filter(user=user).first()
+    pref = UserPreference.objects.only('updated_at').filter(user=user).first()
     pref_sig = int(pref.updated_at.timestamp()) if pref and pref.updated_at else 0
 
     combined = f'{pref_sig}|{alarms_sig}|{notifs_sig}'
@@ -1834,8 +1841,12 @@ def native_alarm_state_api(request):
                          triggered=False, remind_at__lt=cutoff).update(triggered=True)
     rows = Alarm.objects.filter(meeting__user=request.user, meeting__status='confirmed',
                                 triggered=False, remind_at__gte=cutoff).select_related('meeting', 'meeting__source_message').order_by('remind_at')[:60]
-    from dashboard.discovery_notifications import actionable, content, meeting_excerpt, _short
-    active_updates = [u for u in MeetingNotification.objects.filter(Q(meeting__user=request.user) | Q(message__user=request.user)).select_related('meeting', 'message', 'meeting__source_message').prefetch_related('message__extracted_meetings', 'message__meeting_evidence').order_by('-id')[:200] if actionable(u, datetime.now())]
+    from dashboard.discovery_notifications import content, meeting_excerpt, _short
+    notification_ids = _active_notification_ids(request.user, datetime.now())
+    # Only the twelve visible previews need message content; remaining IDs are
+    # used for device reconciliation without downloading their bodies.
+    active_updates = MeetingNotification.objects.filter(pk__in=notification_ids[:12]).select_related(
+        'meeting', 'message', 'meeting__source_message').order_by('-id')
     def notice_preview(update):
         title, body, url = content(update)
         return {
@@ -1848,10 +1859,10 @@ def native_alarm_state_api(request):
             'meeting_id': update.meeting_id or 0,
         }
 
-    version = _user_sync_version(request.user, cutoff=cutoff)
+    version = _user_sync_version(request.user, cutoff=cutoff, notification_ids=notification_ids)
     return JsonResponse({'owner': request.user.pk, 'version': version, 'preferences': effective_options(None,pref),
-                         'active_notifications': [u.pk for u in active_updates],
-                         'notification_previews': [notice_preview(u) for u in active_updates[:12]], 'alarms': [
+                         'active_notifications': notification_ids,
+                         'notification_previews': [notice_preview(u) for u in active_updates], 'alarms': [
         {'id': a.pk, 'kind': a.kind, 'event_at': int(a.meeting.starts_at.timestamp()*1000), 'at': int(a.remind_at.timestamp()*1000), 'meeting': a.meeting_id,
          'title': a.meeting.display_title, 'source_caption': a.meeting.source_caption,
          'body': _short((f'{a.meeting.source_caption} · ' if a.meeting.source_caption else '') + a.meeting.starts_at_display + (f' · {a.meeting.location}' if a.meeting.location else '') + (f' · “{meeting_excerpt(a.meeting, 85)}”' if meeting_excerpt(a.meeting, 85) else ''), 280),

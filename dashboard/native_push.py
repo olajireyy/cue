@@ -222,14 +222,16 @@ def send_native_meeting_push(device, update):
     return True
 
 
-def dispatch_meeting_native_pushes(now=None, notification_ids=None):
+def dispatch_meeting_native_pushes(now=None, notification_ids=None, *, prepare=True):
     """Remember provider acceptance per device, including when another device fails."""
     now = now or local_now()
-    if notification_ids is None:
+    if notification_ids is None and prepare:
         prepare_repeats(now)
     pending = MeetingNotification.objects.filter(native_sent_at__isnull=True)
     if notification_ids is not None:
         pending = pending.filter(pk__in=notification_ids)
+    from dashboard.discovery_notifications import with_recipients
+    pending = with_recipients(pending, NativePushDevice)
     ids = list(pending.order_by('created_at').values_list('pk', flat=True)[:100])
     sent = 0
     for update_id in ids:

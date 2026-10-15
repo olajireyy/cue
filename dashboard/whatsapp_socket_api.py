@@ -5,7 +5,7 @@ import logging
 import secrets
 import threading
 
-from django.db import close_old_connections, transaction
+from django.db import close_old_connections, connections, transaction
 from django.db.models import Q
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
@@ -35,7 +35,7 @@ def _deliver_new_notices(ids):
                 # The periodic cron dispatcher retries remaining recipients.
                 logger.exception('Immediate WhatsApp notification delivery failed.')
     finally:
-        close_old_connections()
+        connections.close_all()
 
 
 def _queue_new_notices(result):

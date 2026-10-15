@@ -598,3 +598,14 @@ Per owner directive to remove incremental update process notes, dated historical
 
 
 
+
+
+## 15 October 2026 database efficiency implementation
+
+Affected academic claims: CSC392 background scheduling, Gmail ingestion and notification synchronization; CSC394 schema, query efficiency, account isolation and concurrency. Migration 0037 adds account-scoped Gmail scan receipts; the notification version path uses SQL eligibility and narrow selects; cron locking uses a separate PostgreSQL transaction and background threads close connections. Native timing and WhatsApp edit semantics are intended to remain unchanged.
+
+The owner supplied Neon usage screenshots and query-call counts. Reporting-period and bytes-per-query attribution are unverified. Historical measurements, screenshots, placement activities and test dates are preserved. No academic report or ZIP was revised or repackaged in this change. Report synchronization remains pending authorization. Production deployment, real pooled concurrency, before/after Neon transfer and compute, and physical-device acceptance remain pending. Updated editable owner guides and regenerated Word copies accompany this change; local validation results are recorded after verification.
+
+Local verification on 15 October 2026: the full dashboard and cue.tests suite passed 335 tests against isolated Django 5.2.18, matching the declared Django 5.x range. The final refinement limits full native-state message-content reads to the twelve visible previews; all notification IDs remain available for reconciliation. After that refinement, 33 targeted database-efficiency, notification and native alarm-action tests passed. The local Django 6.1 environment also passed an earlier 333-test run. Test runs used temporary SQLite databases, mocked providers and a fast test-only password hasher; no live Neon database was contacted. System checks, migration drift checks and git diff whitespace checks passed. Tests cover three-query version checks without body fields, bounded full-state content reads, receipt rule invalidation, failure retry safety, account-scoped reset, recipient backlog handling and repeat eligibility. PostgreSQL lock acquisition is mocked; live pooler concurrency and interruption recovery are still pending.
+
+Guide QA: rebuilt all three Word guides with build_current_guides.py after preserving prior deliverables and editable sources in history/2026-10-15-neon-efficiency-before with MANIFEST.json. The bundled LibreOffice renderer was unavailable on this Windows host, so the existing Word export tool produced PDFs, then bundled Python rendered page images. Reviewed contact sheets across 15 notification, 20 maintenance and 9 defense pages and full-size new update pages. The file register was refreshed after final verification. Academic reports and the earlier report ZIP remain unchanged.

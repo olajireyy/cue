@@ -150,15 +150,17 @@ def _meeting_payload(update):
                        'repeat_sequence': update.repeat_sequence, 'url': url, 'tag': f'cue-update-{update.pk}'})
 
 
-def dispatch_meeting_pushes(now=None, notification_ids=None):
+def dispatch_meeting_pushes(now=None, notification_ids=None, *, prepare=True):
     """Deliver each round once per browser subscription; failed recipients can retry."""
     from django.db import transaction
     now = now or local_now()
-    if notification_ids is None:
+    if notification_ids is None and prepare:
         prepare_repeats(now)
     pending = MeetingNotification.objects.filter(web_sent_at__isnull=True)
     if notification_ids is not None:
         pending = pending.filter(pk__in=notification_ids)
+    from dashboard.discovery_notifications import with_recipients
+    pending = with_recipients(pending, PushSubscription)
     ids = list(pending.order_by('created_at').values_list('pk', flat=True)[:100])
     sent = 0
     for pk in ids:

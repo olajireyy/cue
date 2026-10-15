@@ -81,16 +81,31 @@ def gmail_profile(token):
     return response.json()
 
 
-def fetch_gmail_messages(account, limit=100):
+def scan_rules_hash(user_id):
+    import hashlib
+    import json
+    from dashboard.models import UserPreference
+    pref = UserPreference.objects.filter(user_id=user_id).first()
+    if pref is None:
+        pref = UserPreference(user_id=user_id)
+    # Use the same effective rules as ingestion, including normalized keyword rows.
+    rules = [pref.get_trigger_list(), pref.get_ignore_list()]
+    return hashlib.sha256(json.dumps(rules, ensure_ascii=False).encode()).hexdigest()
+
+
+def fetch_gmail_messages(account, limit=100, *, rules_hash=None):
     token = access_token(account)
     headers = {'Authorization': f'Bearer {token}'}
     cutoff = int(account.created_at.timestamp())
     response = httpx.get(f'{GMAIL_API}/users/me/messages', headers=headers,
         params={'q': f'after:{cutoff}', 'maxResults': min(limit, 100)}, timeout=30)
     response.raise_for_status()
-    from dashboard.models import Message
+    from dashboard.models import GmailScanReceipt, Message
     items = response.json().get('messages', [])
     seen = set(Message.objects.filter(user_id=account.user_id, source=f'email:{account.pk}', provider_id__in=[item['id'] for item in items]).values_list('provider_id',flat=True))
+    rules_hash = rules_hash or scan_rules_hash(account.user_id)
+    seen.update(GmailScanReceipt.objects.filter(account=account, rules_hash=rules_hash,
+        provider_id__in=[item['id'] for item in items]).values_list('provider_id', flat=True))
     results = []
     for item in reversed(items):
         if item['id'] in seen: continue
