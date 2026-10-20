@@ -251,3 +251,15 @@ Attribution and version indicators are displayed across the application:
 ## Database efficiency
 
 The 15 October source update reduces native sync and notification reads, closes short-lived hosted worker connections, and uses a transaction-level cron lock compatible with Neon pooling. Polling intervals and alarm timing are unchanged. Migration `0037_gmail_scan_receipts` records successful Gmail scans, including rejected mail, without storing email bodies. Trigger/ignore rule changes allow rejected items to be reconsidered within the latest-100-message window. Scan now uses the same deduplication; clearing history retains receipts, while Reset all data clears them. Deploy with the normal migration step. See README_HANDOVER.md for rollout, rollback and pending production checks. These changes do not guarantee staying within Neon's free compute or transfer allowances.
+
+## Gmail read permission required (20 October 2026)
+
+Gmail linking now checks the granted scope in Google's server-side token response before reading the profile or saving credentials. Missing or declined gmail.readonly permission prevents linking and leaves any existing account unchanged. Cue explains that read permission is required and asks the user to retry Continue with Gmail and allow access. The web integration screen and native browser callback both explain this requirement. Google still controls consent; users can decline, but cannot complete a new Gmail link without read permission. Existing connections are not retroactively revalidated by this change.
+
+Validation: 18 targeted backend tests passed, including accepted consent, missing/partial scopes, callback scope spoofing, unchanged existing accounts and native one-use attempts. Live Google consent and physical-device verification remain pending. No schema migration is required.
+
+## Public privacy and terms pages (20 October 2026)
+
+The public /privacy and /terms routes describe Cue's connected-source processing, server-side Gmail access, notification payloads, deletion controls, service limits and contact address cue.mails.cue@gmail.com (confirmed by the owner). Homepage and registration links expose both pages without sign-in. The homepage no longer claims that only matching messages are processed or that all processing is local. The policy distinguishes removing a source, clearing history, resetting event data and requesting account deletion; it also discloses retained legacy Neon data. The owner reported a fresh Aiven deployment working on 19 October; migration of old Neon records remains pending. This is not an independently verified production deployment claim.
+
+After deploying, check /privacy and /terms while signed out, then use their full HTTPS URLs in Google Auth Platform Branding. The pages are prepared for owner review; publishing them does not establish Google verification, legal compliance or completion of the required restricted-scope assessment. Review disclosures whenever providers or retention practices change.

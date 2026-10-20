@@ -42,7 +42,7 @@ if settings.CUE_SERVE_FRONTEND:
     spa_routes = (
         '', 'dashboard', 'login', 'register', 'forgot-password', 'reset-password', 'download',
         'inbox', 'schedule', 'upcoming', 'alarms', 'logs', 'history', 'rules',
-        'integrations', 'settings', 'setup', 'scan',
+        'integrations', 'settings', 'setup', 'scan', 'privacy', 'terms',
     )
     for route in spa_routes:
         urlpatterns.append(path(route, spa_view, name=f'spa_{route or "home"}'))

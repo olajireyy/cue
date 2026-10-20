@@ -15,7 +15,8 @@ from cue.watchers.email_watcher import RawEmail, _decode_header_value, _extract_
 AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
 TOKEN_URL = 'https://oauth2.googleapis.com/token'
 GMAIL_API = 'https://gmail.googleapis.com/gmail/v1'
-SCOPES = 'openid email https://www.googleapis.com/auth/gmail.readonly'
+GMAIL_READ_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly'
+SCOPES = f'openid email {GMAIL_READ_SCOPE}'
 STATE_SALT = 'cue-google-oauth-v1'
 
 

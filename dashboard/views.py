@@ -1491,11 +1491,13 @@ def google_email_connect_view(request):
 
 def google_email_callback_view(request):
     """Exchange Google's code and store encrypted OAuth credentials for this user."""
-    from dashboard.gmail_oauth import exchange_code, gmail_profile, read_state
+    from dashboard.gmail_oauth import GMAIL_READ_SCOPE, exchange_code, gmail_profile, read_state
     from django.http import HttpResponse
     from dashboard.models import GoogleLinkAttempt
     native = False
     def finish(result):
+        if native and result == 'missing_read_permission':
+            return HttpResponse('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cue Gmail linking</title><main style="font:18px system-ui;padding:40px;max-width:480px;margin:auto"><h1>Gmail read permission required</h1><p>Cue needs permission to read your Gmail messages to detect events. Return to Cue, choose Continue with Gmail again, and allow read access on Google&#39;s consent screen.</p><a href="cue://open/integrations?gmail=missing_read_permission">Return to Cue</a></main>')
         if native:
             return HttpResponse('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cue Gmail linking</title><main style="font:18px system-ui;padding:40px;max-width:480px;margin:auto"><h1>'+('Gmail connected' if result=='connected' else 'Gmail linking '+result.replace('_',' '))+'</h1><p>Return to Cue to see your connection.</p><a href="cue://open/integrations?gmail='+result+'">Return to Cue</a></main>')
         return redirect('/integrations?gmail='+result)
@@ -1515,6 +1517,9 @@ def google_email_callback_view(request):
         if request.GET.get('error'): return finish('cancelled')
         redirect_uri = request.build_absolute_uri('/api/email/google/callback/')
         token = exchange_code(request.GET.get('code', ''), redirect_uri)
+        granted_scope = token.get('scope')
+        if not isinstance(granted_scope, str) or GMAIL_READ_SCOPE not in granted_scope.split():
+            return finish('missing_read_permission')
         profile = gmail_profile(token['access_token'])
         email_addr = profile['emailAddress'].strip().lower()
         existing = EmailAccount.objects.filter(user=user, email=email_addr).first()

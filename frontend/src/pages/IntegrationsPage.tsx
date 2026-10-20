@@ -101,6 +101,7 @@ export const IntegrationsPage: React.FC = () => {
     const result = new URLSearchParams(window.location.search).get('gmail');
     if (!result) return;
     if (result === 'connected') showToast('Gmail linked successfully.', 'success');
+    else if (result === 'missing_read_permission') showToast('Gmail read permission is required. Choose Continue with Gmail again and allow read access on Google’s consent screen.', 'error');
     else if (result === 'cancelled') showToast('Gmail linking was cancelled.', 'info');
     else showToast('Gmail could not be linked. Please try again.', 'error');
     window.history.replaceState({}, '', '/integrations');
@@ -427,7 +428,7 @@ export const IntegrationsPage: React.FC = () => {
             <div className="rounded-2xl border border-rose-100 bg-white p-5 text-center shadow-sm">
               <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-rose-50 text-[#EA4335]"><EmailIcon className="h-6 w-6" title="Gmail" /></div>
               <h3 className="mt-3 text-sm font-black text-slate-900">Connect your Gmail inbox</h3>
-              <p className="mx-auto mt-1 max-w-md text-xs text-slate-500">Read-only access. Your password stays with Google.</p>
+              <p className="mx-auto mt-1 max-w-md text-xs text-slate-500">Read permission is required so Cue can detect events in your messages. Allow read access on Google’s consent screen to finish linking. Your password stays with Google.</p>
               <button type="button" onClick={handleGoogleConnect} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#101b2d] px-4 py-3 text-sm font-black text-white shadow-md shadow-slate-900/15 transition hover:bg-slate-800">
                 <EmailIcon className="h-4 w-4" title="Gmail" />
                 Continue with Gmail

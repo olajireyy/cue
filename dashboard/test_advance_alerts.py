@@ -83,7 +83,7 @@ class NativeGoogleLinkTests(TestCase):
         self.assertEqual(response.status_code,200)
         return parse_qs(urlparse(response.json()['authorization_url']).query)['state'][0]
     @patch('dashboard.gmail_oauth.gmail_profile',return_value={'emailAddress':'native@example.com'})
-    @patch('dashboard.gmail_oauth.exchange_code',return_value={'access_token':'access','refresh_token':'refresh','expires_in':3600})
+    @patch('dashboard.gmail_oauth.exchange_code',return_value={'access_token':'access','refresh_token':'refresh','expires_in':3600,'scope':'https://www.googleapis.com/auth/gmail.readonly'})
     def test_system_browser_callback_works_without_session_and_is_single_use(self,exchange,profile):
         state=self.start();self.client.logout()
         response=self.client.get('/api/email/google/callback/',{'state':state,'code':'code'})

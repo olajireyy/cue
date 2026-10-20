@@ -34,6 +34,8 @@ const SetupPage = lazy(() => import('./pages/SetupPage').then((module) => ({ def
 const ScanPage = lazy(() => import('./pages/ScanPage').then((module) => ({ default: module.ScanPage })));
 const LandingPage = lazy(() => import('./pages/LandingPage').then((module) => ({ default: module.LandingPage })));
 
+const LegalPage = lazy(() => import('./pages/LegalPage').then((module) => ({ default: module.LegalPage })));
+
 const PageLoader = () => <div className="grid min-h-[45vh] place-items-center text-sm font-bold text-slate-400">Loading Cue…</div>;
 
 const AppLayout: React.FC = () => {
@@ -237,6 +239,8 @@ export const App: React.FC = () => {
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
               <Route path="/reset-password" element={<ResetPasswordPage />} />
               <Route path="/download" element={<DownloadPage />} />
+              <Route path="/privacy" element={<LegalPage kind="privacy" />} />
+              <Route path="/terms" element={<LegalPage kind="terms" />} />
 
 
               {/* Protected Dashboard & App Routes */}

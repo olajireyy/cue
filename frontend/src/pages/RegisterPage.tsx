@@ -201,6 +201,7 @@ export const RegisterPage: React.FC = () => {
               </div>
             </div>
 
+            <p className="text-xs leading-relaxed text-slate-600">By creating an account, you agree to Cue’s <Link to="/terms" className="font-bold text-teal-700 underline">Terms of Service</Link>. Read our <Link to="/privacy" className="font-bold text-teal-700 underline">Privacy Policy</Link> to understand how your information is handled.</p>
             {/* Submit Button */}
             <div className="pt-2">
               <button

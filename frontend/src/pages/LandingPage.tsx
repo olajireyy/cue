@@ -55,7 +55,7 @@ export const LandingPage: React.FC = () => {
   const faqs = [
     {
       q: 'Does Cue read or store all my personal WhatsApp chats?',
-      a: 'Never. Cue operates on strict privacy-first principles. We never download full chat histories or store media. Only incoming messages containing your configured trigger keywords (e.g. "meeting", "zoom", "schedule", "call") are analyzed for date and time patterns. Furthermore, message text and excerpts are encrypted at rest with your unique cryptographic key.',
+      a: 'Cue processes messages from sources you connect to detect events using your rules. Gmail scans retrieve eligible message content before deciding whether it matches. Saved message bodies and event excerpts are encrypted by the application; the server can decrypt them to provide Cue’s features. See our Privacy Policy for storage, notifications and deletion details.',
     },
     {
       q: 'How does Cue make sure I never miss an alarm on my phone or computer?',
@@ -156,7 +156,7 @@ export const LandingPage: React.FC = () => {
 
           {/* Subtitle */}
           <p className="mx-auto mt-6 max-w-2xl text-base sm:text-lg text-slate-600 leading-relaxed font-medium">
-            Cue continuously scans your messages in the background, extracts meetings and deadlines using local privacy-first NLP, and rings unmissable alarms across your devices before they start.
+            Cue continuously scans your messages in the background, extracts meetings and deadlines using rule-based text processing, and rings unmissable alarms across your devices before they start.
           </p>
 
           {/* CTA Row */}
@@ -320,7 +320,7 @@ export const LandingPage: React.FC = () => {
               </div>
               <h3 className="text-base font-bold text-slate-950">Field-Level Per-User Encryption</h3>
               <p className="mt-2 text-xs text-slate-600 leading-relaxed font-medium">
-                Your messages and meeting excerpts are encrypted at rest using isolated 256-bit Fernet keys derived specifically for your account. Complete multi-tenant privacy in SQL storage.
+                Saved message bodies and meeting excerpts are encrypted by the application, and account access controls separate users’ records. Cue’s server processes connected messages to detect events. Read our Privacy Policy for details.
               </p>
             </div>
 
@@ -661,7 +661,9 @@ export const LandingPage: React.FC = () => {
             <span>Cross-device meeting detection & alarms</span>
           </div>
 
-          <div className="flex items-center gap-6">
+          <div className="flex flex-wrap justify-center items-center gap-6">
+            <Link to="/privacy" className="hover:text-slate-900 transition">Privacy Policy</Link>
+            <Link to="/terms" className="hover:text-slate-900 transition">Terms of Service</Link>
             <Link to="/download" className="hover:text-slate-900 transition">Download</Link>
             <Link to="/help" className="hover:text-slate-900 transition">Help</Link>
             <Link to="/login" className="hover:text-slate-900 transition">Sign in</Link>
