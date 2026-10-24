@@ -4,6 +4,8 @@ Cue turns meeting and event details in messages into reviewable reminders. It co
 
 **Built by Jibril Olajuwon Olajire.** For architecture, maintenance, deployment, and transfer of ownership, read [README_HANDOVER.md](README_HANDOVER.md).
 
+For academic assessment or a flash-drive copy, start with [Supervisor submission and independent setup](#supervisor-submission-and-independent-setup). It explains the local demo and which files to submit without sharing production accounts or secrets.
+
 ## What Cue does
 
 - Scan pasted text, connected Gmail mailboxes through read-only OAuth, other supported mailboxes through IMAP, and incoming WhatsApp text through a linked device.
@@ -95,7 +97,7 @@ cue_web/                  Django settings, top-level routing, WSGI
 frontend/                 React application and Android/iOS projects
 whatsapp_bridge/          Socket worker and persistence tests
 windows_companion/        Windows desktop app and installer source
-.github/workflows/        Android debug APK workflow
+.github/workflows/        Native builds and private cloud backup workflow
 ```
 
 Academic reports and private guides are organized under `private-docs/current/`. See the [reports and private documentation index](private-docs/README.md) for the current files and archive. The four current Word reports, three current Word guides, current index and blank/current evidence notes are backed up in this **private** repository. Dated history, editable guide sources, completed evidence, screenshots, databases, credentials and generated builds remain local. Keep the repository private.
@@ -293,3 +295,27 @@ The server uses the existing email backend and DEFAULT_FROM_EMAIL, with plain-te
 CUE_ACCOUNT_EMAILS_ENABLED defaults to 1; set it to 0 to disable these four new account notices without disabling existing password-reset link delivery. Existing CUE_BREVO_API_KEY, CUE_RESEND_API_KEY, CUE_SENDGRID_API_KEY or SMTP settings and sender verification still control transport. CUE_EMAIL_TIMEOUT bounds transport waits (default 10 seconds). Sending happens synchronously after transaction commit and may add email-provider latency to the request. Notices are best-effort: delivery errors are logged and do not undo successful account actions. No durable retry queue or guaranteed delivery is claimed. A process interruption or provider failure can lose a notice. Accounts with no stored email are skipped.
 
 No API response, schema, mobile UI or desktop UI change is required. Deploy the server; installed apps using its existing endpoints receive the behavior automatically. Validate registration, a fresh login, a Settings password change and a reset completion using an owner-controlled test inbox; confirm one expected email for each, check spam folders and provider logs, and verify the current session survives a Settings password change. Local verification on 24 October 2026 passed 38 targeted tests using isolated SQLite and in-memory/mocked email transport. System checks and migration drift checks passed. Live inbox delivery and device acceptance remain pending; no real user passwords were changed for testing.
+
+
+## Supervisor submission and independent setup
+
+The source code, this README and the relevant reports can form the core submission. CSC398 is the SIWES placement report; CSC394 is the database report; include CSC392 and CSC396 only where the course requirements call for them. A second repository is optional. Keep the operational repository private; provide a curated ZIP/flash-drive copy without Git history, or a separate sanitized repository if requested. Do not share production administration or credentials. The document package is not a substitute for source code, permitted placement evidence or required signatures.
+
+Use the Windows local installation commands above on a copy of the source. Install Python 3.13 and Node.js 22 first; internet access is needed to install dependencies. Before migrating or starting the copied project, use a fresh PowerShell window and clear any inherited production settings:
+
+```powershell
+Remove-Item Env:CUE_DATABASE_URL, Env:DATABASE_URL, Env:CUE_DATA_DIR, Env:CUE_SECRET_KEY, Env:CUE_CREDENTIAL_KEY -ErrorAction SilentlyContinue
+$env:CUE_DEBUG = '1'
+$env:CUE_EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+$env:CUE_ACCOUNT_EMAILS_ENABLED = '0'
+```
+
+These are local demonstration settings only, not production settings. They create a fresh local database and use the development key. Do not copy the owner's cue.db or .cue-secrets folder. Cue does not load .env files automatically. The account-notice emails are disabled for this demo, and real email delivery is not part of the credential-free demonstration.
+
+Open http://localhost:5173, register a fictional test account and choose manual setup. Review the detection rules, then paste: “Meeting tomorrow at 3pm in Room 5 to discuss the project review.” Show the extracted Inbox event, approve it and inspect the schedule. Use a separate near-future event if demonstrating a real due alarm. Do not claim a notification was displayed merely because an API request succeeded. Gmail, WhatsApp, SMTP/API email and push integrations are optional and need separately configured accounts or permissions. Tests and a local web demo do not require the owner's Render or Aiven account.
+
+A basic independent backend check passed on 24 October 2026 from an isolated source export using existing dependencies: fresh SQLite migrations, system checks, synthetic registration and one extracted meeting. A complete fresh-machine install and browser/native acceptance were not independently repeated in that check. Existing Windows and Android installers still target the owner's hosted API; use the local web demo for independent assessment, or rebuild/reconfigure the native clients for a different server.
+
+Suggested submission contents: START_HERE/README, source with migrations and dependency manifests, the required report PDFs/editable files, permitted redacted evidence and a dated test register. Add slides or installers only if required. Include a source commit/version record. Exclude .git, .cue-secrets, .cue-backups, cue.db, email_accounts.json, WhatsApp sessions, owner-only guides, old history and installed dependencies. A git archive alone still contains tracked private documents and operational workflows; curate it before sharing. Keep production CI schedules and credentials out of an assessment repository.
+
+On 24 October the owner confirmed the results as verified. Supporting screenshot/test records are being collected. The explicit source tests, cloud-archive checks and deployment observations are recorded separately in the evidence change notes. Missing figures and signatures must be supplied genuinely; October Cue development must not be presented as March-August SIWES placement work.

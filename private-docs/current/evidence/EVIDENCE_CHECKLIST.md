@@ -1,6 +1,6 @@
 # Evidence needed for the course reports
 
-Updated 10 October 2026 for the current report package, queue durability and defense guide. The reports retain historical results and identify checks still pending. This checklist is a collection plan, not evidence that the checks have passed. If a test cannot be performed, retain the limitation rather than inventing a result. Confirm any compulsory submission format with the assessor.
+Reviewed 24 October 2026. Earlier dated acceptance items below are retained as historical collection notes. The owner now reports the results verified; attach supporting evidence using SCREENSHOT_UPLOAD_CHECKLIST.md. Historical pending wording is not a retraction of that owner confirmation, and it does not constitute independent verification. The reports retain historical results and identify checks still pending. This checklist is a collection plan, not evidence that the checks have passed. If a test cannot be performed, retain the limitation rather than inventing a result. Confirm any compulsory submission format with the assessor.
 
 ## CSC392 Software project
 
@@ -45,7 +45,7 @@ After rebuilding Android with migration 0033, record a three-second and a ten-se
 
 ## CSC394 Database project
 
-- Capture migration status through 0033 and a sanitized schema listing showing whatsapp_socket_records, dashboard_googlelinkattempt, dashboard_customsound, alarm kind and repeat-notice fields, plus their ownership and uniqueness rules. A schema-only view is sufficient; do not expose credential rows.
+- Capture current migration status through 0037 and a sanitized schema listing showing whatsapp_socket_records, dashboard_googlelinkattempt, dashboard_customsound, alarm kind and repeat-notice fields, plus their ownership and uniqueness rules. A schema-only view is sufficient; do not expose credential rows.
 - Save test logs for baseline-plus-delta restoration, key deletion, retry handling and user/session isolation. Record database engine/version. SQLite success does not establish PostgreSQL locking behavior.
 - For production recovery claims, restore a backup into an isolated database with the appropriate separately protected encryption key. Record backup time, restore steps, elapsed time, integrity checks and recovery point. Do not experiment with rollback on the live database.
 - Keep the Appendix C synthetic SQL commands and real execution output together. Label the engine, version and execution date. It remains a teaching exercise, not a production migration test.
@@ -138,3 +138,28 @@ For locally installed Windows 0.2.5, separately test a new detection or Review i
   - **Verified 10 October 2026**: Preserved running 0.2.7 executable in dated local history (private-docs/history/2026-10-10-before-installing-028/); unblocked downloaded installer and executed silent installer CueSetup-v0.2.8.exe /S with exit code 0. Confirmed FileVersion 0.2.8.0, ProductVersion 0.2.8+c1e65df..., and registry DisplayVersion 0.2.8. Restarted Cue successfully in tray (process ID 22972).
 - Public GitLab distribution:
   - **Verified 11 October 2026**: Owner published native binaries to public GitLab repository (`cue-downloads`): Android APK `Cue-Android-v23.apk` (`versionCode = 23`, 17,327,614 bytes) and Windows installer `CueSetup-v0.2.9.exe` (version 0.2.9, 36,011,426 bytes). Both URLs verified anonymously via HTTP HEAD returning 200. Default `/api/downloads/` endpoint and `/download` page updated and verified via automated test suite. Minimum versions remain off.
+
+## Current document review
+
+Current source has 17 dashboard models and 37 migrations. The 24 October report revisions include dated implementation/recovery updates and preserve earlier measurements. Owner-reported acceptance, independently observed tests, uploaded evidence and supervisor signatures must remain distinct in the completed register. README plus relevant reports and source can be the core submission; no production accounts or secrets are required for the local web demo. The source package, actual images and sign-offs are not created by rebuilding a report ZIP.
+
+
+# Screenshots and evidence to upload
+
+Date of request: 24 October 2026. The owner reports all results verified; these uploads document individual outcomes. Use genuine captures, hide credentials and private user/employer data, and keep original dates. Do not upload API keys, QR/pairing codes, session cookies, live database dumps or recovery keys.
+
+| ID | Capture or record | Purpose |
+| --- | --- | --- |
+| S01 | Windows native alarm ringing with title, scheduled time, Snooze and Dismiss; installed app version | Replace CSC392 Figure 4.7 |
+| S02 | Android native alarm ringing with details/controls; device, OS and app version | Replace CSC392 Figure 4.8 |
+| S03 | Synthetic Quick Scan message, resulting Inbox event and approved schedule | End-to-end core demonstration |
+| S04 | Rules and Settings showing detection words, cadence and alarm choices | Explain current interface |
+| S05 | Welcome, explicit sign-in, password-changed and reset-confirmation emails, with private addresses hidden | Account email outcomes |
+| S06 | Schema/tables and migration list through 0037; no real user rows | Database structure evidence |
+| S07 | Successful daily cloud backup run and encrypted artifact, with no secrets visible | Backup execution/storage |
+| S08 | Dated restore commands and integrity/decryption results, if claiming a full restore | Distinguish archive validation from restoration |
+| S09 | Short recording or dated test log for audible duration, offline ringing and cross-device snooze/dismiss | Outcomes a still image cannot establish |
+| S10 | Required signed certification/logbook pages and permitted placement work evidence identifying the student's contribution | CSC398 SIWES evidence |
+| S11 | Actual editable Word/Excel/PowerPoint exercises and outputs if CSC396 is required | Office practical evidence |
+
+For every item record the actual test/capture date, source or app version, environment, action, expected outcome, actual outcome and evidence filename. An app version and a source commit are different identifiers. Signatures must come from the named supervisors. October project captures may illustrate later development but cannot establish March-August placement activity. Avoid sending private reset links/tokens even in screenshots of email messages.
