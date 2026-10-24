@@ -1,0 +1,63 @@
+name: Daily encrypted database backup
+
+on:
+  schedule:
+    # 09:17 Africa/Lagos; avoid the busy start of the hour. GitHub may delay runs.
+    - cron: '17 8 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cue-database-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    if: github.event.repository.private == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install backup tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends postgresql-client-18 age
+          /usr/lib/postgresql/18/bin/pg_dump --version
+          age --version
+      - name: Back up and validate live database
+        env:
+          CUE_DATABASE_URL: ${{ secrets.CUE_BACKUP_DATABASE_URL }}
+          CUE_PG_BIN: /usr/lib/postgresql/18/bin
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$CUE_DATABASE_URL" || { echo 'Missing database backup secret'; exit 1; }
+          python3 tools/backup_database.py --kind aiven --output "$RUNNER_TEMP/cue-backup-plain"
+      - name: Encrypt backup for the owner
+        env:
+          CUE_BACKUP_RECIPIENT: ${{ vars.CUE_BACKUP_AGE_RECIPIENT }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$CUE_BACKUP_RECIPIENT" || { echo 'Missing backup public recipient'; exit 1; }
+          mkdir -p "$RUNNER_TEMP/cue-backup-encrypted"
+          name="cue-aiven-$(date -u +%Y%m%dT%H%M%SZ)-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.tar.gz.age"
+          tar -C "$RUNNER_TEMP/cue-backup-plain" -czf - . | age -r "$CUE_BACKUP_RECIPIENT" -o "$RUNNER_TEMP/cue-backup-encrypted/$name"
+          cd "$RUNNER_TEMP/cue-backup-encrypted"
+          sha256sum "$name" > "$name.sha256"
+      - name: Store encrypted recovery copy for 30 days
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cue-database-backup-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/cue-backup-encrypted/*
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
