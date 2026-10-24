@@ -35,6 +35,7 @@ from django.utils.encoding import force_bytes, force_str
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
+from dashboard.account_emails import notify_account_event
 
 
 def _is_api_request(request):
@@ -418,6 +419,7 @@ def login_view(request):
 
         if user_obj:
             login(request, user_obj)
+            notify_account_event(user_obj, 'login')
             pref = _get_or_create_user_prefs(user_obj)
             name = user_obj.get_full_name() or user_obj.username
             initials = "".join([part[0].upper() for part in name.split()[:2]]) if name else "CU"
@@ -496,6 +498,7 @@ def register_view(request):
         pref.onboarding_completed = False
         pref.save(update_fields=['onboarding_completed'])
         login(request, user)
+        notify_account_event(user, 'created')
         display_name = user.get_full_name() or user.username
         initials = "".join([part[0].upper() for part in display_name.split()[:2]]) if display_name else "CU"
 
@@ -712,6 +715,7 @@ def api_password_reset_confirm(request):
 
     user.set_password(new_password)
     user.save()
+    notify_account_event(user, 'reset')
 
     return JsonResponse({
         'success': True,
@@ -747,6 +751,7 @@ def api_change_password(request):
     request.user.set_password(new_password)
     request.user.save()
     update_session_auth_hash(request, request.user)
+    notify_account_event(request.user, 'changed')
 
     return JsonResponse({
         'success': True,

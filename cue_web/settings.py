@@ -230,6 +230,7 @@ LOGIN_REDIRECT_URL = 'dashboard'
 LOGOUT_REDIRECT_URL = 'login'
 
 # Email Configuration
+CUE_ACCOUNT_EMAILS_ENABLED = os.getenv('CUE_ACCOUNT_EMAILS_ENABLED', '1') == '1'
 CUE_BREVO_API_KEY = (os.getenv('CUE_BREVO_API_KEY') or os.getenv('BREVO_API_KEY') or '').strip()
 CUE_BREVO_FROM_EMAIL = (os.getenv('CUE_BREVO_FROM_EMAIL') or '').strip()
 CUE_RESEND_API_KEY = (os.getenv('CUE_RESEND_API_KEY') or os.getenv('RESEND_API_KEY') or '').strip()
