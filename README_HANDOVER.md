@@ -656,3 +656,8 @@ No API response, schema, mobile UI or desktop UI change is required. Deploy the 
 ## Supervisor handover boundary
 
 The root README now contains the self-contained local demonstration and submission instructions. It is sufficient as the main setup document alongside source and the required reports. Current source defaults advertise Android code 23 and Windows 0.2.9, with minimum versions off; dated release paragraphs above are historical records. There are 17 dashboard models and 37 numbered migrations. Keep the owner operations history private when preparing an assessor copy. A separate repository is optional, and existing hosted/native configurations are not a requirement for the independent local web demo.
+
+
+### Evidence received on 26 October 2026
+
+The owner supplied six interface captures. The current private CSC392 report now includes the Android alarm and advance alert plus Windows scan, Inbox and schedule states. These establish visible UI states only; app versions, capture dates and sound/offline/control-action results are not established by the images. The Windows alarm popup and remaining checklist items still need supporting uploads. No application behavior changed. Original images and the completed upload register stay local under private-docs/current/evidence; they are excluded from Git backup.

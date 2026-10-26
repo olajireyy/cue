@@ -6,7 +6,7 @@ Reviewed 24 October 2026 against source b4ff1bb. The README is the main source/s
 
 - [CSC398 SIWES report](reports/CSC398_SIWES_Report_With_Screenshots.docx): March-August placement, with an assessment/access note separating later project work.
 - [CSC394 database report](reports/CSC394_Cue_Database_Project_Report.docx): current migration 0037 and dated backup/recovery evidence addendum.
-- [CSC392 software report](reports/CSC392_Cue_Software_Project_Report.docx): dated implementation update; Figures 4.7 and 4.8 await the genuine uploaded screenshots.
+- [CSC392 software report](reports/CSC392_Cue_Software_Project_Report.docx): dated implementation update; Figure 4.8 contains the supplied Android capture; Appendix C contains further supplied UI states. Figure 4.7 still awaits the Windows alarm popup.
 - [CSC396 Office practical report](reports/CSC396_Office_Practical_Report_With_Screenshots.docx): original practical material plus evidence/submission note.
 
 The owner confirmed the results verified on 24 October. Record this as owner-reported acceptance and attach supporting captures/test records. Required supervisor signatures remain genuine sign-off fields. Do not relabel October development as March-August placement work.
@@ -21,6 +21,11 @@ The private [maintenance manual](documentation/Cue_Private_Maintenance_Manual.do
 
 See [screenshot upload checklist](evidence/EVIDENCE_CHECKLIST.md#screenshots-and-evidence-to-upload), [evidence checklist](evidence/EVIDENCE_CHECKLIST.md), [change notes](evidence/CHANGE_NOTES.md) and the blank CSV register. Keep a separate completed register with permitted evidence. FILE_REGISTER.json verifies file hashes, not academic acceptance.
 
-The current documents-only package is [Cue reports updated 24 October](reports/Cue_Reports_Updated_2026-10-24.zip). It includes the four reports, setup README and evidence instructions; it contains no source tree, private owner guides, credentials or production data. It is not a completed source-and-evidence submission. Earlier packages are preserved in dated history with a manifest. The final flash-drive copy must be curated separately and checked against the assessor's required format.
+The current documents-only package is [Cue reports updated 26 October](reports/Cue_Reports_Updated_2026-10-26.zip). It includes the four reports, setup README and evidence instructions; it contains no source tree, private owner guides, credentials or production data. It is not a completed source-and-evidence submission. Earlier packages are preserved in dated history with a manifest. The final flash-drive copy must be curated separately and checked against the assessor's required format.
 
 The existing private Git backup remains limited to the explicit current-document allowlist. New local checklist files, report ZIPs, guide sources, current hashes, completed evidence and history are not automatically backed up to GitHub.
+
+
+## Screenshots received on 26 October 2026
+
+Six original captures are retained in the local private evidence folder with hashes and a dated upload register. S02 now has an Android event-time alarm and an advance-alert capture; Figure 4.8 is replaced and the advance alert appears in Appendix C. Device/OS/app version and actual capture date remain unspecified. The displayed Android event date is Friday 23 October, not evidence of a 26 October test. S03 has an empty scan form, a pending Class Inbox entry and a Scheduled Class entry; the input message and the action sequence are not shown. The sixth image shows connected-account statuses and a personal Gmail address; it is retained locally but omitted from the submission report. S01 still needs the Windows alarm popup. Rules/Settings, four account-email receipts, schema/backup evidence and required signatures remain outstanding uploads. Still images do not establish audible duration, offline ringing or cross-device control outcomes. No new device test was executed during document preparation.

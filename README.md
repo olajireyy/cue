@@ -319,3 +319,8 @@ A basic independent backend check passed on 24 October 2026 from an isolated sou
 Suggested submission contents: START_HERE/README, source with migrations and dependency manifests, the required report PDFs/editable files, permitted redacted evidence and a dated test register. Add slides or installers only if required. Include a source commit/version record. Exclude .git, .cue-secrets, .cue-backups, cue.db, email_accounts.json, WhatsApp sessions, owner-only guides, old history and installed dependencies. A git archive alone still contains tracked private documents and operational workflows; curate it before sharing. Keep production CI schedules and credentials out of an assessment repository.
 
 On 24 October the owner confirmed the results as verified. Supporting screenshot/test records are being collected. The explicit source tests, cloud-archive checks and deployment observations are recorded separately in the evidence change notes. Missing figures and signatures must be supplied genuinely; October Cue development must not be presented as March-August SIWES placement work.
+
+
+### Evidence received on 26 October 2026
+
+The owner supplied six interface captures. The current private CSC392 report now includes the Android alarm and advance alert plus Windows scan, Inbox and schedule states. These establish visible UI states only; app versions, capture dates and sound/offline/control-action results are not established by the images. The Windows alarm popup and remaining checklist items still need supporting uploads. No application behavior changed. Original images and the completed upload register stay local under private-docs/current/evidence; they are excluded from Git backup.

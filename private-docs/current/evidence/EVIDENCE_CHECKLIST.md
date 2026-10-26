@@ -163,3 +163,8 @@ Date of request: 24 October 2026. The owner reports all results verified; these 
 | S11 | Actual editable Word/Excel/PowerPoint exercises and outputs if CSC396 is required | Office practical evidence |
 
 For every item record the actual test/capture date, source or app version, environment, action, expected outcome, actual outcome and evidence filename. An app version and a source commit are different identifiers. Signatures must come from the named supervisors. October project captures may illustrate later development but cannot establish March-August placement activity. Avoid sending private reset links/tokens even in screenshots of email messages.
+
+
+## Screenshots received on 26 October 2026
+
+Six original captures are retained in the local private evidence folder with hashes and a dated upload register. S02 now has an Android event-time alarm and an advance-alert capture; Figure 4.8 is replaced and the advance alert appears in Appendix C. Device/OS/app version and actual capture date remain unspecified. The displayed Android event date is Friday 23 October, not evidence of a 26 October test. S03 has an empty scan form, a pending Class Inbox entry and a Scheduled Class entry; the input message and the action sequence are not shown. The sixth image shows connected-account statuses and a personal Gmail address; it is retained locally but omitted from the submission report. S01 still needs the Windows alarm popup. Rules/Settings, four account-email receipts, schema/backup evidence and required signatures remain outstanding uploads. Still images do not establish audible duration, offline ringing or cross-device control outcomes. No new device test was executed during document preparation.
