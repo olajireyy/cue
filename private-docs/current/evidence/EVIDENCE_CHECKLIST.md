@@ -173,3 +173,8 @@ Six original captures are retained in the local private evidence folder with has
 ## Additional Windows evidence received on 26 October 2026
 
 Four more originals are retained under screenshots/2026-10-26-tray with hashes. Figure 4.7 now uses the Windows Project review local test alarm; Appendix D documents tray commands, test callbacks, real queued actions, and the advance-alert sample. This closes the missing Windows interface image, not scheduled-delivery/action verification. The two older images containing phone numbers stay local; the 8 October image explicitly says via Microsoft Edge and is classified as browser push. Prior dated checklist entries are superseded only as to the missing Windows image. Still useful: tray-menu screenshot, build identification and an action/outcome log for tests and a real scheduled alarm. No new installed-device test was run by the document editor.
+
+
+### Evidence update 27 October 2026
+
+Received original detection-rules and Aiven table-list captures. These supersede the missing Rules UI and table-list upload items only. The schema-map text is too small to establish field relationships; refer to report schema documentation and migrations. Saved-rule persistence, real account-email receipts, backup restore and native action/outcome logs are not established by these images. Genuine signatures will be added later; no substitute signatures have been inserted. The separate clean source-and-reports package has its own setup and verification record.
