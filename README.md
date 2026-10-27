@@ -324,3 +324,18 @@ On 24 October the owner confirmed the results as verified. Supporting screenshot
 ### Evidence received on 26 October 2026
 
 The owner supplied six interface captures. The current private CSC392 report now includes the Android alarm and advance alert plus Windows scan, Inbox and schedule states. These establish visible UI states only; app versions, capture dates and sound/offline/control-action results are not established by the images. The Windows alarm popup and remaining checklist items still need supporting uploads. No application behavior changed. Original images and the completed upload register stay local under private-docs/current/evidence; they are excluded from Git backup.
+
+
+## Windows tray tests and actions recorded on 26 October 2026
+
+The Windows tray menu implements Open Cue, Open in browser, Sync now, Test notification window, Test alarm window, Test advance alert, Test reminder notice, Start when I sign in to Windows and Quit. Double-clicking the tray icon reopens Cue. Closing the main window hides it to the tray; Quit stops the companion. Sync now requests a fresh synchronization; the startup toggle controls the per-user Windows sign-in setting.
+
+Tray tests are local demonstrations. Test alarm window creates the Project review with the team sample from Ada in Project Team at the current time. Test advance alert uses the same sample with an event 15 minutes later. They use the last synchronized playback settings; Settings previews can pass the selected settings. Their action callback does not queue a server mutation. Test reminder notice also disables saved server actions. Consequently, dismissing or snoozing a test form is not proof of persistence, server reconciliation or cross-device synchronization.
+
+The event-time alarm exposes Details, minus/plus snooze adjustment, the Zzz snooze button and Dismiss. The advance alert exposes Details, Got it and Cancel alarm. For real scheduled alarms these controls use the normal queued action path; tests use sample callbacks. The earlier owner-observed tray test windows and sample sound remain historical observations, not a newly measured playback result.
+
+The two new Project review screenshots match the built-in sample and are recorded as local test/preview interface evidence: one advance alert and one event-time alarm. The screenshots do not show which menu or Settings command launched them, installed version, actual sound duration or completed button actions. Figure 4.7 now shows the supplied Windows test alarm. It demonstrates the visible native layout, not a naturally due production alarm.
+
+Two older images are retained locally: the file named 10 October shows a Windows advance alert with Got it and Cancel alarm; the file named 8 October shows a Microsoft Edge browser notification with Snooze 5m and Dismiss. Both contain phone numbers and are omitted from the report images. The Edge toast is browser push, not a native tray alarm, and its historical controls do not establish current advance-alert behavior. Original filenames and displayed dates are retained without re-dating either image.
+
+Acceptance record: identify the build, launch each tray test, check Details and the appropriate controls, record audible behavior, verify Open Cue/close-to-tray/Sync now/startup/Quit separately, and then use a real scheduled event for persistent snooze/dismiss, reconnection and cross-device checks. Current images cover visible test forms only; a tray-menu capture and action/outcome log remain useful supporting evidence.

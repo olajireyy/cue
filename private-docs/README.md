@@ -23,7 +23,7 @@ The current report names are:
 - `CSC396_Office_Practical_Report_With_Screenshots.docx`
 - `CSC398_SIWES_Report_With_Screenshots.docx`
 
-The 26 October ZIP is the current local documents-only package and is not part of the GitHub backup. Use the loose current Word reports and guides for future edits. The current CSC392 and CSC394 reports contain dated implementation updates; historical September measurements, Office practical work and SIWES placement activities are preserved. The updated package includes a setup README and evidence instructions but no source tree or private owner guides. Check the evidence checklist before submission.
+The 27 October ZIP is the current local documents-only package and is not part of the GitHub backup. Use the loose current Word reports and guides for future edits. The current CSC392 and CSC394 reports contain dated implementation updates; historical September measurements, Office practical work and SIWES placement activities are preserved. The updated package includes a setup README and evidence instructions but no source tree or private owner guides. Check the evidence checklist before submission.
 
 Older files labelled final, corrected or updated inside `history/` are historical versions, not the current submission set. They are kept for rollback and for tracing how report claims changed; they are not needed to run Cue or to submit the current report set. Start at `current/README.md` and ignore `history/` unless you need an earlier version. Historical scripts may contain old absolute paths; inspect and adapt them before use. Do not run them against `current/` without a backup.
 
