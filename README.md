@@ -237,7 +237,7 @@ Releases are hosted on the public GitLab repository `cue-downloads`:
 - Android APK: `https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/main/Cue-Android-v23.apk?ref_type=heads&inline=false`
 - Windows Installer: `https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/main/CueSetup-v0.2.9.exe?inline=false`
 
-Windows 0.2.10 is the next build candidate. The public download link remains on 0.2.9 until the new installer is uploaded and verified.
+Windows 0.2.10 has been built from source commit 7a3b37d. The installer is a local build artifact; the public download link remains on 0.2.9 until it is uploaded and verified.
 
 The public `/download` page displays device-aware install options without requiring sign-in. Installed native apps check for updates via `/api/downloads/` comparing installed version codes against verified release metadata.
 

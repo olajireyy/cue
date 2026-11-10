@@ -661,7 +661,7 @@ No API response, schema, mobile UI or desktop UI change is required. Deploy the 
 
 The root README now contains the self-contained local demonstration and submission instructions. It is sufficient as the main setup document alongside source and the required reports. Current source defaults advertise Android code 23 and Windows 0.2.9, with minimum versions off; dated release paragraphs above are historical records. There are 17 dashboard models and 37 numbered migrations. Keep the owner operations history private when preparing an assessor copy. A separate repository is optional, and existing hosted/native configurations are not a requirement for the independent local web demo.
 
-Windows 0.2.10 is the next installer build candidate. The public GitLab download and `/api/downloads/` metadata still advertise 0.2.9 until the candidate is uploaded, its downloaded hash is verified, and the matching metadata change is deployed.
+Windows 0.2.10 was built successfully by GitHub Actions run 16 from source commit `7a3b37d7bc50f940232e39e5b9d8783b4a29e9d5`. The local installer is `windows_companion/installer-output/CueSetup-v0.2.10.exe` (36,071,491 bytes; SHA-256 `BC47937170838075C01AD23BDB522675EC46AE332DBE007A6AD22DB10CF2278F`). The build was not installed or device-tested. The public GitLab download and `/api/downloads/` metadata still advertise 0.2.9 until this candidate is uploaded, its downloaded hash is verified, and matching metadata is deployed.
 
 
 ### Evidence received on 26 October 2026
