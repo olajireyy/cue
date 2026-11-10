@@ -704,3 +704,7 @@ The author authorized a comprehensive academic report and submission cleanup:
 
 
 Clarification on 10 November 2026: CSC392 and the Integrations page now describe direct IMAP App Password authentication as conditional on provider and account support. This avoids implying that every Outlook / Microsoft 365 account permits IMAP App Passwords. The earlier report revision was preserved in `history/2026-11-10-before-google-auth-revision/`; the current report and submission copy remain synchronized. No new provider connection or deployment was tested.
+
+## 10 November 2026 — Windows installer version 0.2.10 candidate
+
+The Windows Companion project version, User-Agent fallback and installer registry display version are bumped from 0.2.9 to 0.2.10. This affects the CSC392 report's documented Windows companion version; the report is not revised in this release task and continues to describe the previously documented 0.2.9 build. The public GitLab download and `/api/downloads/` metadata remain at 0.2.9 until the candidate installer is built, uploaded and hash-verified. Build/device acceptance evidence is pending.
