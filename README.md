@@ -260,6 +260,14 @@ Gmail linking now checks the granted scope in Google's server-side token respons
 
 Validation: 18 targeted backend tests passed, including accepted consent, missing/partial scopes, callback scope spoofing, unchanged existing accounts and native one-use attempts. Live Google consent and physical-device verification remain pending. No schema migration is required.
 
+## Direct IMAP App Password integration and unverified OAuth notice
+
+The Integrations page now provides five provider tabs: Gmail (Google OAuth), Gmail (App Password), Outlook / 365, Yahoo Mail, and Custom IMAP. Google OAuth remains the primary Gmail flow but operates under an unverified test application status in Google Cloud Console. During demonstration or evaluation, Google displays a "Google hasn't verified this app" warning; evaluators should proceed via Advanced -> Go to Cue (unsafe). Google Cloud restricts unverified OAuth applications to pre-registered test users; an evaluator's email must be added to the authorized Test Users list in the Google Cloud Console OAuth consent screen before Google permits authorization.
+
+For evaluators or testers not pre-registered on Google Cloud, the Gmail (App Password), Outlook / 365, Yahoo Mail, and Custom IMAP tabs connect inboxes directly via IMAP using provider-generated App Passwords, without requiring Google Cloud administrative approval, where the email provider and account permit IMAP App Password access. Each provider tab includes setup guidance, and the password field has a visibility toggle. The OAuth panel includes a fallback link to the App Password tab, and vice versa. The IMAP backend (`/api/email/auth/`) tests the connection before saving.
+
+No backend or schema change is required. The existing `email_auth_view` and `EmailAccount` model already support IMAP authentication for any provider. Deploy the updated frontend build to apply the changes.
+
 ## Public privacy and terms pages (20 October 2026)
 
 The public /privacy and /terms routes describe Cue's connected-source processing, server-side Gmail access, notification payloads, deletion controls, service limits and contact address cue.mails.cue@gmail.com (confirmed by the owner). Homepage and registration links expose both pages without sign-in. The homepage no longer claims that only matching messages are processed or that all processing is local. The policy distinguishes removing a source, clearing history, resetting event data and requesting account deletion; it also discloses retained legacy Neon data. The owner reported a fresh Aiven deployment working on 19 October; migration of old Neon records remains pending. This is not an independently verified production deployment claim.

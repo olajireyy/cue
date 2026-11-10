@@ -12,7 +12,14 @@ import {
   ShieldCheck,
   ChevronDown,
   Search,
+  Eye,
+  EyeOff,
+  Info,
+  KeyRound,
+  ExternalLink,
 } from 'lucide-react';
+
+type EmailProviderType = 'gmail_oauth' | 'gmail_app_password' | 'outlook' | 'yahoo' | 'custom';
 import { useWhatsAppStatus } from '../hooks/useWhatsAppStatus';
 import { api } from '../services/api';
 import { EmailAccount } from '../types';
@@ -65,7 +72,8 @@ export const IntegrationsPage: React.FC = () => {
   const [emailAccounts, setEmailAccounts] = useState<EmailAccount[]>([]);
   const [emailLoading, setEmailLoading] = useState(false);
   const [emailScanning, setEmailScanning] = useState(false);
-  const [emailProvider, setEmailProvider] = useState<'gmail' | 'outlook' | 'yahoo' | 'custom'>('gmail');
+  const [emailProvider, setEmailProvider] = useState<EmailProviderType>('gmail_oauth');
+  const [showPassword, setShowPassword] = useState(false);
   const waConnectionProgress = !waStatus.connected && !!waStatus.alive && [
     'initializing', 'retrying', 'navigating', 'restoring_session',
     'connecting', 'syncing_chats', 'reconnecting',
@@ -78,8 +86,8 @@ export const IntegrationsPage: React.FC = () => {
 
   // Email form state
   const [emailForm, setEmailForm] = useState({
-    name: 'Outlook / Office 365',
-    host: 'outlook.office365.com',
+    name: 'Personal Gmail',
+    host: 'imap.gmail.com',
     port: 993,
     email: '',
     password: '',
@@ -134,10 +142,12 @@ export const IntegrationsPage: React.FC = () => {
     };
   }, []);
 
-  const handlePreset = (provider: 'gmail' | 'outlook' | 'yahoo' | 'custom') => {
+  const handlePreset = (provider: EmailProviderType) => {
     setEmailProvider(provider);
     switch (provider) {
-      case 'gmail':
+      case 'gmail_oauth':
+        break;
+      case 'gmail_app_password':
         setEmailForm((prev) => ({
           ...prev,
           name: 'Personal Gmail',
@@ -406,105 +416,254 @@ export const IntegrationsPage: React.FC = () => {
             <div className="text-xs font-bold text-slate-700">Connect a provider:</div>
             <div className="flex gap-2 flex-wrap">
               {[
-                { id: 'gmail', label: 'Gmail' },
+                { id: 'gmail_oauth', label: 'Gmail (Google OAuth)' },
+                { id: 'gmail_app_password', label: 'Gmail (App Password)' },
                 { id: 'outlook', label: 'Outlook / 365' },
-                { id: 'yahoo', label: 'Yahoo' },
+                { id: 'yahoo', label: 'Yahoo Mail' },
                 { id: 'custom', label: 'Custom IMAP' },
               ].map((p) => (
                 <button
                   type="button"
                   key={p.id}
-                  onClick={() => handlePreset(p.id as 'gmail' | 'outlook' | 'yahoo' | 'custom')}
-                  className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-all ${emailProvider === p.id ? 'border-[#EA4335] bg-[#EA4335] text-white shadow-sm' : 'border-rose-100 bg-white text-slate-700 hover:bg-rose-100'}`}
+                  onClick={() => handlePreset(p.id as EmailProviderType)}
+                  className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-all ${
+                    emailProvider === p.id
+                      ? 'border-[#EA4335] bg-[#EA4335] text-white shadow-sm'
+                      : 'border-rose-100 bg-white text-slate-700 hover:bg-rose-100'
+                  }`}
                 >
-                  {p.id === 'gmail' ? 'Link with Gmail' : p.label}
+                  {p.label}
                 </button>
               ))}
             </div>
           </div>
 
           {/* Email Setup */}
-          {emailProvider === 'gmail' ? (
-            <div className="rounded-2xl border border-rose-100 bg-white p-5 text-center shadow-sm">
-              <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-rose-50 text-[#EA4335]"><EmailIcon className="h-6 w-6" title="Gmail" /></div>
-              <h3 className="mt-3 text-sm font-black text-slate-900">Connect your Gmail inbox</h3>
-              <p className="mx-auto mt-1 max-w-md text-xs text-slate-500">Read permission is required so Cue can detect events in your messages. Allow read access on Google’s consent screen to finish linking. Your password stays with Google.</p>
-              <button type="button" onClick={handleGoogleConnect} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#101b2d] px-4 py-3 text-sm font-black text-white shadow-md shadow-slate-900/15 transition hover:bg-slate-800">
+          {emailProvider === 'gmail_oauth' ? (
+            <div className="rounded-2xl border border-rose-100 bg-white p-5 text-center shadow-sm space-y-3">
+              <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-rose-50 text-[#EA4335]">
+                <EmailIcon className="h-6 w-6" title="Gmail" />
+              </div>
+              <h3 className="text-sm font-black text-slate-900">Connect your Gmail inbox</h3>
+              <p className="mx-auto max-w-md text-xs text-slate-500">
+                Read permission is required so Cue can detect events in your messages. Allow read access on Google’s consent screen to finish linking. Your password stays with Google.
+              </p>
+
+              <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-3 text-left text-xs text-amber-900 space-y-1">
+                <div className="flex items-center gap-1.5 font-bold text-amber-950">
+                  <Info className="h-4 w-4 text-amber-600 flex-none" />
+                  <span>Academic Test Deployment Notice</span>
+                </div>
+                <p className="leading-relaxed">
+                  During evaluation, if Google displays <em>“Google hasn’t verified this app”</em>, proceed by selecting <strong>Advanced → Go to Cue (unsafe)</strong>.
+                </p>
+                <p className="leading-relaxed text-amber-800">
+                  Google requires testing accounts to be added as authorized <strong>Test Users</strong> in Google Cloud Console. If your account is not yet on the test user list, select <strong>Gmail (App Password)</strong> above.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleGoogleConnect}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#101b2d] px-4 py-3 text-sm font-black text-white shadow-md shadow-slate-900/15 transition hover:bg-slate-800"
+              >
                 <EmailIcon className="h-4 w-4" title="Gmail" />
                 Continue with Gmail
               </button>
+
+              <div className="pt-1 text-xs text-slate-500">
+                Prefer to connect using an App Password instead?{' '}
+                <button
+                  type="button"
+                  onClick={() => handlePreset('gmail_app_password')}
+                  className="font-bold text-[#EA4335] hover:underline"
+                >
+                  Use Gmail App Password &rarr;
+                </button>
+              </div>
             </div>
           ) : (
-          <form onSubmit={handleEmailAuth} className="space-y-3 pt-1">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  IMAP Server Host
-                </label>
-                <input
-                  type="text"
-                  value={emailForm.host}
-                  onChange={(e) => setEmailForm({ ...emailForm, host: e.target.value })}
-                  placeholder="outlook.office365.com"
-                  className="w-full bg-white text-xs p-2.5 rounded-xl border border-rose-200 focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10 outline-none font-mono"
-                  required
-                />
+            <form onSubmit={handleEmailAuth} className="space-y-3 pt-1">
+              {emailProvider === 'gmail_app_password' && (
+                <div className="rounded-xl border border-rose-100 bg-rose-50/70 p-3 text-xs text-rose-950 space-y-1">
+                  <div className="flex items-center gap-1.5 font-bold">
+                    <KeyRound className="h-4 w-4 text-[#EA4335] flex-none" />
+                    <span>Gmail App Password Setup</span>
+                  </div>
+                  <p className="leading-relaxed text-slate-600">
+                    To connect Gmail without OAuth, generate a 16-character App Password at{' '}
+                    <a
+                      href="https://myaccount.google.com/apppasswords"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-bold text-[#EA4335] underline underline-offset-2 hover:text-red-700 inline-flex items-center gap-0.5"
+                    >
+                      myaccount.google.com/apppasswords
+                      <ExternalLink className="h-3 w-3 inline" />
+                    </a>
+                    . <em>(Requires 2-Step Verification enabled on your Google Account)</em>.
+                  </p>
+                </div>
+              )}
+
+              {emailProvider === 'outlook' && (
+                <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3 text-xs text-blue-950 space-y-1">
+                  <div className="flex items-center gap-1.5 font-bold">
+                    <KeyRound className="h-4 w-4 text-blue-600 flex-none" />
+                    <span>Outlook / Microsoft 365 Setup</span>
+                  </div>
+                  <p className="leading-relaxed text-slate-600">
+                    If your Outlook or Microsoft 365 account supports IMAP App Passwords, generate one in its account security settings before connecting.
+                  </p>
+                </div>
+              )}
+
+              {emailProvider === 'yahoo' && (
+                <div className="rounded-xl border border-purple-100 bg-purple-50/70 p-3 text-xs text-purple-950 space-y-1">
+                  <div className="flex items-center gap-1.5 font-bold">
+                    <KeyRound className="h-4 w-4 text-purple-600 flex-none" />
+                    <span>Yahoo Mail Setup</span>
+                  </div>
+                  <p className="leading-relaxed text-slate-600">
+                    Generate a Yahoo App Password in Account Security → Manage App Passwords before connecting.
+                  </p>
+                </div>
+              )}
+
+              {emailProvider === 'custom' && (
+                <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3 text-xs text-slate-700 space-y-1">
+                  <div className="flex items-center gap-1.5 font-bold text-slate-900">
+                    <KeyRound className="h-4 w-4 text-slate-600 flex-none" />
+                    <span>Custom IMAP Setup</span>
+                  </div>
+                  <p className="leading-relaxed text-slate-500">
+                    Enter your mail provider’s SSL IMAP host (typically port 993) and credentials supported by that provider.
+                  </p>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    IMAP Server Host
+                  </label>
+                  <input
+                    type="text"
+                    value={emailForm.host}
+                    onChange={(e) => setEmailForm({ ...emailForm, host: e.target.value })}
+                    placeholder={
+                      emailProvider === 'gmail_app_password'
+                        ? 'imap.gmail.com'
+                        : emailProvider === 'outlook'
+                        ? 'outlook.office365.com'
+                        : emailProvider === 'yahoo'
+                        ? 'imap.mail.yahoo.com'
+                        : 'imap.example.com'
+                    }
+                    className="w-full bg-white text-xs p-2.5 rounded-xl border border-rose-200 focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10 outline-none font-mono"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Port
+                  </label>
+                  <input
+                    type="number"
+                    value={emailForm.port}
+                    onChange={(e) =>
+                      setEmailForm({ ...emailForm, port: parseInt(e.target.value) || 993 })
+                    }
+                    className="w-full bg-white text-xs p-2.5 rounded-xl border border-rose-200 focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10 outline-none font-mono"
+                    required
+                  />
+                </div>
               </div>
 
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Port
+                  Email Address
                 </label>
                 <input
-                  type="number"
-                  value={emailForm.port}
-                  onChange={(e) =>
-                    setEmailForm({ ...emailForm, port: parseInt(e.target.value) || 993 })
+                  type="email"
+                  value={emailForm.email}
+                  onChange={(e) => setEmailForm({ ...emailForm, email: e.target.value })}
+                  placeholder={
+                    emailProvider === 'gmail_app_password'
+                      ? 'name@gmail.com'
+                      : emailProvider === 'outlook'
+                      ? 'name@outlook.com'
+                      : emailProvider === 'yahoo'
+                      ? 'name@yahoo.com'
+                      : 'name@example.com'
                   }
-                  className="w-full bg-white text-xs p-2.5 rounded-xl border border-rose-200 focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10 outline-none font-mono"
+                  className="w-full bg-white text-xs p-2.5 rounded-xl border border-rose-200 focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10 outline-none"
                   required
                 />
               </div>
-            </div>
 
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                Email Address
-              </label>
-              <input
-                type="email"
-                value={emailForm.email}
-                onChange={(e) => setEmailForm({ ...emailForm, email: e.target.value })}
-                placeholder="name@example.com"
-                className="w-full bg-white text-xs p-2.5 rounded-xl border border-rose-200 focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10 outline-none"
-                required
-              />
-            </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  App Password / Password
+                </label>
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={emailForm.password}
+                    onChange={(e) => setEmailForm({ ...emailForm, password: e.target.value })}
+                    placeholder="16-character app password (e.g. abcd efgh ijkl mnop)"
+                    className="w-full bg-white text-xs p-2.5 pr-9 rounded-xl border border-rose-200 focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10 outline-none"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                <p className="mt-1 text-[11px] text-slate-400">
+                  {emailProvider === 'gmail_app_password'
+                    ? 'Use the 16-character App Password generated from your Google Account security settings.'
+                    : 'Use a dedicated app password generated in your account security settings.'}
+                </p>
+              </div>
 
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                App Password / Password
-              </label>
-              <input
-                type="password"
-                value={emailForm.password}
-                onChange={(e) => setEmailForm({ ...emailForm, password: e.target.value })}
-                placeholder="16-character app password (e.g. abcd efgh ijkl mnop)"
-                className="w-full bg-white text-xs p-2.5 rounded-xl border border-rose-200 focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10 outline-none"
-                required
-              />
-              <p className="mt-1 hidden text-[11px] text-slate-400 sm:block">Use an app password if your provider requires one.</p>
-            </div>
+              <button
+                type="submit"
+                disabled={emailLoading}
+                className="w-full py-2.5 rounded-xl bg-[#101b2d] hover:bg-slate-800 text-white font-black text-xs shadow-md shadow-slate-900/15 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                {emailLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />}
+                <span>
+                  {emailLoading
+                    ? 'Authenticating...'
+                    : emailProvider === 'gmail_app_password'
+                    ? 'Link Gmail Account'
+                    : emailProvider === 'outlook'
+                    ? 'Link Outlook Account'
+                    : emailProvider === 'yahoo'
+                    ? 'Link Yahoo Account'
+                    : 'Link Email Account'}
+                </span>
+              </button>
 
-            <button
-              type="submit"
-              disabled={emailLoading}
-              className="w-full py-2.5 rounded-xl bg-[#101b2d] hover:bg-slate-800 text-white font-black text-xs shadow-md shadow-slate-900/15 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              {emailLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />}
-              <span>{emailLoading ? 'Authenticating...' : 'Link Email Account'}</span>
-            </button>
-          </form>
+              {emailProvider === 'gmail_app_password' && (
+                <div className="pt-1 text-center text-xs text-slate-500">
+                  Want one-click Google sign-in instead?{' '}
+                  <button
+                    type="button"
+                    onClick={() => handlePreset('gmail_oauth')}
+                    className="font-bold text-[#EA4335] hover:underline"
+                  >
+                    Switch to Google OAuth &rarr;
+                  </button>
+                </div>
+              )}
+            </form>
           )}
 
           {/* Connected Email Accounts List */}

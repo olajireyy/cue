@@ -681,3 +681,26 @@ The reports are unchanged from their last reviewed versions. Genuine signatures 
 
 
 Export verification completed 27 October 2026: fresh dependency installation, SQLite migrations through 0037, Django checks and registration/manual-setup/scan/confirm smoke workflow passed; 24 account-email/onboarding tests and 36 frontend tests passed; frontend production build passed. npm audit recorded 2 high and 4 moderate advisories (6 total), preserved in the package for maintenance review. No new device acceptance or cloud-restore claim is made. Reports are unchanged, signature lines blank. The clean package has a file-hash inventory and verified ZIP.
+
+
+## Authorized document revision on 3 November 2026
+
+The author authorized a comprehensive academic report and submission cleanup:
+- Removed specific migration numbers, commit references, and dated October update sections across all reports to ensure professional, direct academic presentation.
+- CSC394: Removed 'Appendix D: Database and Recovery Update on 24 October 2026'. Updated Section 7.1 to 'Database Schema Management and Migrations'. Integrated ContactAlias (B.16) and GmailScanReceipt (B.17) directly into the Application Field Dictionary (Appendix B).
+- CSC392: Added the official Cue logo to the cover page. Removed 'Appendix B: Implementation and Assessment Update on 24 October 2026'. Renamed Appendix C to 'Appendix B: User Interface and Screen Evidence' and Appendix D to 'Appendix C: Windows Companion System Tray Architecture'. Updated Figure 4.7 and 4.8 captions and descriptions to direct, professional explanations. Integrated transactional account email explanations into Section 4.6.
+- CSC396: Updated Faculty to 'Faculty of Computing and Information Technology' and supervisor to 'Dr. Raji Lawal'. Removed dated 'Appendix A: Submission Evidence Note on 24 October 2026' and its table of contents entry.
+- CSC398: Removed orphaned Table of Contents entry for dated Appendix B. Verified correct Faculty and supervisor naming.
+- Synchronized all four revised reports from private-docs/current/reports to Cue_Submission/reports.
+- Cleaned Cue_Submission package: removed internal audit/checksum artifacts (PROVENANCE.json, SHA256SUMS.json, VERIFICATION.md, START_HERE.md) and loose evidence directory. Cleaned source README.md and created a clean submission README.md at the root for the academic supervisor.
+- Prior report versions preserved in history/2026-11-03-pre-submission-cleanup with MANIFEST.json.
+
+- CSC394: Removed Section 7.1 ('Database Schema Management and Migrations') and its corresponding Table of Contents entry. Renumbered Chapter 7 subsections directly to: 7.1 Backup, Recovery, and Production Deployment; 7.2 Database Testing Evidence and Data Integrity Checks; 7.3 Create Read Update and Delete Workflow. Synchronized reports to Cue_Submission/reports.
+
+- CSC394: Removed Table 5 ('Migration', 'Change' historical migration table) from the database report, leaving only architectural entity and field dictionary specification tables. Synchronized reports to Cue_Submission/reports.
+
+- Frontend: Restored direct App Password / IMAP integration options for Gmail, Outlook / 365, Yahoo Mail, and Custom IMAP on IntegrationsPage. Added password visibility toggle, provider-specific setup guidance, and academic test deployment notice for Google OAuth test users and unverified application screen bypass.
+- CSC392: Updated Section 4.4, Section 5.3, Section 5.5, and Appendix A.2 to document Google Cloud OAuth 2.0 unverified test status, instructing evaluators to proceed via Advanced -> Go to Cue (unsafe), explaining Google Cloud test user allowlist prerequisites, and highlighting direct IMAP App Password authentication as a universal testing alternative. Synchronized reports to Cue_Submission/reports.
+
+
+Clarification on 10 November 2026: CSC392 and the Integrations page now describe direct IMAP App Password authentication as conditional on provider and account support. This avoids implying that every Outlook / Microsoft 365 account permits IMAP App Passwords. The earlier report revision was preserved in `history/2026-11-10-before-google-auth-revision/`; the current report and submission copy remain synchronized. No new provider connection or deployment was tested.
