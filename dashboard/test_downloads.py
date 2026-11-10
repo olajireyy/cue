@@ -9,10 +9,10 @@ class DownloadLinksTests(SimpleTestCase):
             response = self.client.get('/api/downloads/')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {
-            'android': 'https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/main/Cue-Android-v23.apk?ref_type=heads&inline=false',
-            'windows': 'https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/main/CueSetup-v0.2.9.exe?inline=false',
-            'android_version_code': 23,
-            'windows_version': '0.2.9',
+            'android': 'https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/6dfda8890839599a93daaf0dde286eaf9bae3a30/Cue-Android-v24.apk?inline=false',
+            'windows': 'https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/6dfda8890839599a93daaf0dde286eaf9bae3a30/CueSetup-v0.2.10.exe?inline=false',
+            'android_version_code': 24,
+            'windows_version': '0.2.10',
             'android_min_supported_version_code': 0,
             'windows_min_supported_version': '',
         })

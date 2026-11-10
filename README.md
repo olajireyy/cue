@@ -229,15 +229,15 @@ The WhatsApp integration processes messages through the Baileys socket worker wi
 ## Native releases and downloads
 
 Cue provides native client applications alongside its responsive web interface:
-- **Android App**: signed APK (`Cue-Android-v23.apk`, build code 23, 17.3 MB) supporting native AlarmManager local scheduling, full-screen ringing, and offline action replay.
-- **Windows Companion**: standalone installer (`CueSetup-v0.2.9.exe`, version 0.2.9, 36.0 MB) bundling WebView2 and a background tray scheduler with 15s conditional polling and 2s active ringing sync.
+- **Android App**: signed APK (`Cue-Android-v24.apk`, build code 24, 17.3 MB) supporting native AlarmManager local scheduling, full-screen ringing, and offline action replay.
+- **Windows Companion**: standalone installer (`CueSetup-v0.2.10.exe`, version 0.2.10, 36.1 MB) bundling WebView2 and a background tray scheduler with 15s conditional polling and 2s active ringing sync.
 - **Web & PWA**: responsive web application with offline service worker caching and install prompt.
 
 Releases are hosted on the public GitLab repository `cue-downloads`:
-- Android APK: `https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/main/Cue-Android-v23.apk?ref_type=heads&inline=false`
-- Windows Installer: `https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/main/CueSetup-v0.2.9.exe?inline=false`
+- Android APK: `https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/6dfda8890839599a93daaf0dde286eaf9bae3a30/Cue-Android-v24.apk?inline=false`
+- Windows Installer: `https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/6dfda8890839599a93daaf0dde286eaf9bae3a30/CueSetup-v0.2.10.exe?inline=false`
 
-Windows 0.2.10 has been built from source commit 7a3b37d. The installer is a local build artifact; the public download link remains on 0.2.9 until it is uploaded and verified.
+The pinned release files are in GitLab commit `6dfda8890839599a93daaf0dde286eaf9bae3a30`. Workflow builds, Android signing continuity and local artifact hashes were checked. GitLab accepted the release commit; anonymous retrieval from the build environment is rate-limited (HTTP 429), and deployment verification is pending. Device installation and alarm acceptance have not been tested.
 
 The public `/download` page displays device-aware install options without requiring sign-in. Installed native apps check for updates via `/api/downloads/` comparing installed version codes against verified release metadata.
 
