@@ -667,6 +667,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onPreviewAlarm }) =>
             </div>
           </div>
 
+          {collapsed.devices && !isNativeApp && !push.desktopApp && (
+            <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-teal-200 bg-teal-50/70 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <div className="text-sm font-bold text-slate-900">Install or download Cue</div>
+                <div className="mt-1 text-xs text-slate-600">Get the app for this device or install the web app.</div>
+              </div>
+              <InstallChoices compact />
+            </div>
+          )}
+
           {!collapsed.devices && (
             <div className="space-y-4 pt-1">
               {!isNativeApp && !push.desktopApp && (

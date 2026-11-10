@@ -713,3 +713,8 @@ The Windows Companion project version, User-Agent fallback and installer registr
 ## 10 November 2026 — Android v24 and Windows 0.2.10 uploaded
 
 GitLab `cue-downloads` commit `6dfda8890839599a93daaf0dde286eaf9bae3a30` leaves only `Cue-Android-v24.apk`, `CueSetup-v0.2.10.exe`, and the updated README in the current tree; prior binaries remain in Git history. The Android v24 certificate matches the published v23 signer. Local artifact sizes and SHA-256 values are recorded in the GitLab README. Render `/api/downloads/` now returns the pinned URLs and versions 24 / 0.2.10, and `/download` returned HTTP 200. Direct anonymous GitLab binary retrieval from the build environment returned HTTP 429, so public file download/hash verification remains pending. Cue download defaults and root README links are updated to the pinned files. This affects CSC392 report claims naming Android code 23 and Windows 0.2.9; the report is not revised in this task. Device installation and alarm acceptance remain pending.
+
+
+## 10 November 2026 — collapsed Settings install discoverability
+
+The Device Alerts & Background Push card now shows a compact device-aware install/download action when the section is collapsed. This addresses the Settings discoverability issue shown in the supplied capture. It affects CSC392 descriptions or screenshots that imply installation choices only appear after opening the full section; the report is not revised in this UI task. No new device or deployment verification is claimed.
