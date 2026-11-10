@@ -237,7 +237,7 @@ Releases are hosted on the public GitLab repository `cue-downloads`:
 - Android APK: `https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/6dfda8890839599a93daaf0dde286eaf9bae3a30/Cue-Android-v24.apk?inline=false`
 - Windows Installer: `https://gitlab.com/jibrilolajuwon2006/cue-downloads/-/raw/6dfda8890839599a93daaf0dde286eaf9bae3a30/CueSetup-v0.2.10.exe?inline=false`
 
-The pinned release files are in GitLab commit `6dfda8890839599a93daaf0dde286eaf9bae3a30`. Workflow builds, Android signing continuity and local artifact hashes were checked. GitLab accepted the release commit; anonymous retrieval from the build environment is rate-limited (HTTP 429), and deployment verification is pending. Device installation and alarm acceptance have not been tested.
+The pinned release files are in GitLab commit `6dfda8890839599a93daaf0dde286eaf9bae3a30`. Workflow builds, Android signing continuity and local artifact hashes were checked. Render now advertises Android code 24 and Windows 0.2.10, and `/download` returns HTTP 200. Direct GitLab binary checks from this environment are rate-limited (HTTP 429), so anonymous file retrieval remains to be rechecked. Device installation and alarm acceptance have not been tested.
 
 The public `/download` page displays device-aware install options without requiring sign-in. Installed native apps check for updates via `/api/downloads/` comparing installed version codes against verified release metadata.
 

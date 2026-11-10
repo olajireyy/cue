@@ -1,6 +1,6 @@
 # Current Cue documents
 
-Reviewed 24 October 2026 against source b4ff1bb. The README is the main source/setup document; the relevant reports are the academic deliverables. A separate repository or extra supervisor manual is optional.
+Reviewed 10 November 2026 against source e22aa9b. The README is the main source/setup document; the relevant reports are the academic deliverables. A separate repository or extra supervisor manual is optional.
 
 ## Reports
 
@@ -13,7 +13,7 @@ The owner confirmed the results verified on 24 October. Record this as owner-rep
 
 ## Setup and owner references
 
-Use the root [README](../../README.md) for a fresh local SQLite demonstration without production accounts. The [handover README](../../README_HANDOVER.md) covers operational detail. Current source defaults advertise Android 23 and Windows 0.2.9; earlier release observations are historical, not current-version instructions.
+Use the root [README](../../README.md) for a fresh local SQLite demonstration without production accounts. The [handover README](../../README_HANDOVER.md) covers operational detail. Current source defaults advertise Android build code 24 and Windows 0.2.10. The CSC392 report still describes the previous native builds; see `evidence/CHANGE_NOTES.md` before updating report claims. Direct GitLab binary retrieval was rate-limited from the release environment, so recheck those downloads when possible.
 
 The private [maintenance manual](documentation/Cue_Private_Maintenance_Manual.docx), [notification guide](documentation/Cue_Notification_Setup_Guide.docx) and [defense guide](documentation/Cue_Project_Defense_Guide.docx) have been reviewed on 24 October. They are owner references, not documents to share blindly with every assessor. Their editable Markdown sources stay local.
 
