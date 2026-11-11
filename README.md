@@ -40,15 +40,18 @@ Use Python 3.13 and Node.js 22 to match the container runtimes. These commands u
 ```powershell
 py -3.13 -m venv venv
 .\venv\Scripts\python.exe -m pip install -r requirements.txt
-npm --prefix frontend ci
-npm --prefix whatsapp_bridge ci
+npm --prefix frontend ci --prefer-offline --no-audit --no-fund --fetch-retries=1 --fetch-timeout=180000
+npm --prefix whatsapp_bridge ci --prefer-offline --no-audit --no-fund --fetch-retries=1 --fetch-timeout=180000
 .\venv\Scripts\python.exe manage.py migrate
 $env:CUE_WHATSAPP_TRANSPORT = 'socket'
 $env:CUE_WHATSAPP_BROWSER_ENABLED = '0'
 .\venv\Scripts\python.exe run_app.py
 ```
 
-Open `http://localhost:5173`, register, then follow setup. Manual scanning works without connecting a provider. The launcher supervises Django, Vite, and the local worker. Keep it running for local background processing. `run_app.bat` is the Windows shortcut once dependencies are installed.
+The npm flags reuse cached package data, skip the extra audit/funding requests, retry failed registry fetches once, and cap a fetch at three minutes. A first install still needs a reliable connection to the npm registry; run `npm audit` separately when reviewing dependency advisories.
+
+
+Open `http://localhost:5173`, register, then follow setup. Manual scanning works without connecting a provider. The launcher supervises Django, Vite, and the local worker. Keep it running for local background processing. `run_app.bat` is the Windows shortcut once dependencies are installed. If the frontend dependencies are missing, run `npm --prefix frontend ci --prefer-offline --no-audit --no-fund --fetch-retries=1 --fetch-timeout=180000` from the repository root before launching it again.
 
 Environment values must be set in the process environment; Cue does not automatically load a `.env` file. Without a database URL, migrations create local `cue.db`. For the legacy browser transport, install Chromium with `python -m playwright install chromium` using the virtual environment and explicitly enable the browser transport.
 
@@ -72,7 +75,7 @@ node --test frontend/src/services/nativeAlarms.test.mjs
 node --test frontend/src/services/offline.test.mjs
 ```
 
-Tests exercise application behavior and mocked provider failure paths. Physical device delivery and real provider connectivity need separate acceptance tests.
+Tests exercise application behavior and mocked provider failure paths. The owner also verified that a Cue alert reached a phone and sounded. Additional device/platform scenarios and real-provider connectivity need separate acceptance tests.
 
 Android device alarms use a native implementation for local scheduling via AlarmManager, a dedicated ringing screen, and offline snooze/dismiss controls. See [Android alarm acceptance checks](frontend/android/ALARM_TESTING.md) for permissions and build commands.
 
@@ -115,11 +118,11 @@ Academic reports and private guides are organized under `private-docs/current/`.
 | `venv/`, `*/node_modules/`, `frontend/dist/`, `staticfiles/`, native `bin/`, `obj/`, `build/`, `publish/`, `installer-output/`, `.test_tmp/`, `__pycache__/` | Local dependencies, caches or generated builds; reproducible from source/tools but needed until rebuilt or reinstalled |
 | `.cue-secrets/`, `.cue-backups/`, `cue.db`, `email_accounts.json`, `whatsapp_session*/`, local locks and diagnostic images | Local credentials, backups, database or session state; keep private and do not treat as spare copies |
 
-The repository currently has no loose untracked source files. Ignored files are intentionally absent from GitHub. The Windows installer in `windows_companion/installer-output/` and older EXEs in `private-docs/history/` are local build artifacts, not separate source versions; use the build workflow for a new release. Do not remove a session, credential, database or backup during documentation cleanup.
+The curated source hand-in is `Cue_Submission/Cue_Source_Code_Submission.zip`; the local submission folder and defense-preparation materials are intentionally excluded from GitHub. Ignored files remain local. The Windows installer in `windows_companion/installer-output/` and older EXEs in `private-docs/history/` are local build artifacts, not separate source versions; use the build workflow for a new release. Do not remove a session, credential, database or backup during documentation cleanup.
 
 ## Current boundaries
 
-The common approval and Auto-confirm path expands the selected tier cadence and schedules an event-time alarm. The default application timezone is `Africa/Lagos`. Hosting interruptions, provider changes, phone settings, and connectivity can delay reminders. Production runtime health, capacity, and physical Android/iOS acceptance must be checked at handover.
+The common approval and Auto-confirm path expands the selected tier cadence and schedules an event-time alarm. The default application timezone is `Africa/Lagos`. Hosting interruptions, provider changes, phone settings, and connectivity can delay reminders. The owner verified alert receipt and sound on a phone; recheck the released build and separately verify platform-specific Android/iOS conditions at handover.
 
 Alarm presentation displays the event title first and keeps its sender and WhatsApp group on a separate source line when known. Titles retain descriptive phrases while omitting redundant suffixes. Web, Windows and native Android alarm and advance-alert screens share a light layout with live device time, scheduled time, and expandable Details (showing a bounded saved-message excerpt and venue) above the actions. Mobile Snooze and Dismiss are round icons on actual alarms, while advance alerts use Got it and Cancel alarm. Settings provides interactive previews for both alert kinds.
 

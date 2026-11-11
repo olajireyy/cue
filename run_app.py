@@ -69,6 +69,12 @@ def main():
     npm = shutil.which('npm.cmd' if os.name == 'nt' else 'npm')
     if not npm:
         raise SystemExit('Cue could not find npm. Install Node.js and reopen this launcher.')
+    vite = ROOT / 'frontend' / 'node_modules' / '.bin' / ('vite.cmd' if os.name == 'nt' else 'vite')
+    if not vite.is_file():
+        raise SystemExit(
+            'Cue frontend dependencies are not installed. From this folder, run '
+            'npm --prefix frontend ci --prefer-offline --no-audit --no-fund --fetch-retries=1 --fetch-timeout=180000, then run run_app.bat again.'
+        )
 
     print('[Cue] Applying database updates…', flush=True)
     subprocess.run([str(python), '-B', 'manage.py', 'migrate', '--noinput'], cwd=ROOT, check=True)

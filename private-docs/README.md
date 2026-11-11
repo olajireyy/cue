@@ -18,12 +18,12 @@ Open `private-docs/current/` from the repository root.
 
 The current report names are:
 
-- `CSC392_Cue_Software_Project_Report.docx`
-- `CSC394_Cue_Database_Project_Report.docx`
-- `CSC396_Office_Practical_Report_With_Screenshots.docx`
-- `CSC398_SIWES_Report_With_Screenshots.docx`
+- `CSC392_Cue_Message_Based_Event_Detection_and_Reminder_Management_Jibril_Olajuwon_Olajire.docx`
+- `CSC394_Cue_Relational_Database_Design_and_Implementation_Jibril_Olajuwon_Olajire.docx`
+- `CSC396_Practical_Application_of_Data_and_Information_Presentation_Skills_Jibril_Olajuwon_Olajire.docx`
+- `CSC398_Student_Industrial_Work_Experience_Scheme_Jibril_Olajuwon_Olajire.docx`
 
-The 27 October ZIP is the current local documents-only package and is not part of the GitHub backup. Use the loose current Word reports and guides for future edits. The current CSC392 and CSC394 reports contain dated implementation updates; historical September measurements, Office practical work and SIWES placement activities are preserved. The updated package includes a setup README and evidence instructions but no source tree or private owner guides. Check the evidence checklist before submission.
+The 11 November ZIP is the current local report package and is not part of the GitHub backup. It contains the four current reports, the CSC394 Appendix C SQL exercise script and a context README. CSC392 and CSC394 were revised to describe the actual overlooked-message and reminder-setup problem, the implemented detection-to-reminder workflow, and the owner-verified phone alert result (alert received and sounded in the tested setup); CSC398 SIWES placement activities remain unchanged. Use the loose current Word reports and guides for future edits. The current CSC392 and CSC394 reports contain dated implementation updates; historical September measurements, Office practical work and SIWES placement activities are preserved. The updated package includes a short context README and the Appendix C SQL exercise, but no source tree or private owner guides. Check the evidence checklist before submission.
 
 Older files labelled final, corrected or updated inside `history/` are historical versions, not the current submission set. They are kept for rollback and for tracing how report claims changed; they are not needed to run Cue or to submit the current report set. Start at `current/README.md` and ignore `history/` unless you need an earlier version. Historical scripts may contain old absolute paths; inspect and adapt them before use. Do not run them against `current/` without a backup.
 

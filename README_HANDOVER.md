@@ -28,7 +28,7 @@ flowchart TD
 
 The frontend sends credentialed JSON requests. Django session authentication identifies the user. Most product operations live in `dashboard/views.py`; route names are in `dashboard/urls.py`. `cue_web/urls.py` additionally defines health, cron, and socket-worker routes. `DashboardAccessMiddleware` protects application access. This is Django view code, not a Django REST Framework API.
 
-Local execution uses `run_app.py` to supervise the development backend, Vite, and `cue_worker`. Hosted execution uses one Gunicorn worker with two threads. `start_render.sh` does **not** start the general email/push worker: an external cron service must call the protected tick endpoint. It does start socket-session restoration in the background. Preserve this distinction when diagnosing a site that loads but never sends reminders.
+Local execution uses `run_app.py` to supervise the development backend, Vite, and `cue_worker`. The launcher checks for `frontend/node_modules/.bin/vite` before starting services and tells the operator to run `npm --prefix frontend ci --prefer-offline --no-audit --no-fund --fetch-retries=1 --fetch-timeout=180000` when dependencies are absent; source exports do not include `node_modules`. Hosted execution uses one Gunicorn worker with two threads. `start_render.sh` does **not** start the general email/push worker: an external cron service must call the protected tick endpoint. It does start socket-session restoration in the background. Preserve this distinction when diagnosing a site that loads but never sends reminders.
 
 The cron runner uses an in-process lock and daemon thread, plus a PostgreSQL transaction-level advisory lock around the tick to prevent overlap across processes sharing that database. Local SQLite remains process-local. The HTTP response only accepts a tick; inspect logs for a skipped or completed run. A process restart can still interrupt the thread, and email scan throttling remains process-local. Before relying on multiple replicas, add durable job ownership and coordinate each WhatsApp connection.
 
@@ -692,3 +692,8 @@ The reports are unchanged from their last reviewed versions. Genuine signatures 
 
 
 Export verification completed 27 October 2026: fresh dependency installation, SQLite migrations through 0037, Django checks and registration/manual-setup/scan/confirm smoke workflow passed; 24 account-email/onboarding tests and 36 frontend tests passed; frontend production build passed. npm audit recorded 2 high and 4 moderate advisories (6 total), preserved in the package for maintenance review. No new device acceptance or cloud-restore claim is made. Reports are unchanged, signature lines blank. The clean package has a file-hash inventory and verified ZIP.
+
+
+## 11 November 2026 — Phone alert verification clarification
+
+The owner confirmed phone-based alert tests in which the Cue alert was received and sounded. The earlier 10 November release note records the status as it was known then and is retained as history. Current defense and report materials now record the successful phone result. The phone model, OS, app version and exact test date were not supplied in this correction, so results for other builds, platforms and operating conditions must be evaluated separately.

@@ -99,6 +99,7 @@ For locally installed Windows 0.2.5, separately test a new detection or Review i
   - Steady-state empty queues and deduplicated writes emit zero additional database writes.
 - Physical device verification:
   - **Verified 10 October 2026**: Windows 0.2.5 due reminder audio (~10 s Rapid pulse auto-stop in tray), Windows 0.2.5 Review notice audio and early stop / silent fallback, and two-device offline snooze vs dismiss reconnection reconciliation (Windows 0.2.5 vs Android v19 in both reconnection orders).
+  - **Owner-confirmed 11 November 2026**: phone alert tests passed; Cue notifications were received and sounded. The current record does not identify the phone model, OS, app build or test date, so only the tested phone setup is confirmed.
 
 ## Native build candidates (Windows 0.2.6 & Android code 20)
 

@@ -41,6 +41,10 @@ __pycache__/
 *.docx
 *.pdf
 
+# Local academic submission package and private defense-preparation materials
+/Cue_Submission/
+/defense-prep/
+
 # Local configuration and generated native outputs
 .env
 .env.*
@@ -66,10 +70,10 @@ windows_companion/tools/
 !/private-docs/current/README.md
 !/private-docs/current/reports/
 /private-docs/current/reports/*
-!/private-docs/current/reports/CSC392_Cue_Software_Project_Report.docx
-!/private-docs/current/reports/CSC394_Cue_Database_Project_Report.docx
-!/private-docs/current/reports/CSC396_Office_Practical_Report_With_Screenshots.docx
-!/private-docs/current/reports/CSC398_SIWES_Report_With_Screenshots.docx
+!/private-docs/current/reports/CSC392_Cue_Message_Based_Event_Detection_and_Reminder_Management_Jibril_Olajuwon_Olajire.docx
+!/private-docs/current/reports/CSC394_Cue_Relational_Database_Design_and_Implementation_Jibril_Olajuwon_Olajire.docx
+!/private-docs/current/reports/CSC396_Practical_Application_of_Data_and_Information_Presentation_Skills_Jibril_Olajuwon_Olajire.docx
+!/private-docs/current/reports/CSC398_Student_Industrial_Work_Experience_Scheme_Jibril_Olajuwon_Olajire.docx
 !/private-docs/current/documentation/
 /private-docs/current/documentation/*
 !/private-docs/current/documentation/Cue_Private_Maintenance_Manual.docx

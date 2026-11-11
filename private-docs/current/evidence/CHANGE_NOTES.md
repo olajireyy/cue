@@ -718,3 +718,40 @@ GitLab `cue-downloads` commit `6dfda8890839599a93daaf0dde286eaf9bae3a30` leaves 
 ## 10 November 2026 — collapsed Settings install discoverability
 
 The Device Alerts & Background Push card now shows a compact device-aware install/download action when the section is collapsed. This addresses the Settings discoverability issue shown in the supplied capture. It affects CSC392 descriptions or screenshots that imply installation choices only appear after opening the full section; the report is not revised in this UI task. No new device or deployment verification is claimed.
+
+
+## 10 November 2026 — Defense workflow and report wording revision
+
+The author requested a more authentic defense explanation and asked that the Cue reports show the actual user problem and workflow. The affected claims were CSC392 Chapter 1 Problem Statement, Aim and Objectives; Chapter 3.6 Message Processing Workflow; Chapter 4.3 Shared Ingestion Service; Appendix A.2 demonstration route; and CSC394 Chapter 1 context, conceptual entity responsibilities and Chapter 7.3 CRUD workflow.
+
+- CSC392 now describes the user problem as meeting announcements being overlooked in busy message threads and the time required to interpret details and configure reminders. It no longer frames manual copying as the central problem. It states that Cue can reduce this risk but cannot guarantee complete scanning or alert delivery.
+- CSC392 now explains source capture (Quick Scan, Gmail and WhatsApp), trigger/ignore screening, deterministic date/time and detail extraction, event matching, review for incomplete or uncertain candidates, optional Auto-confirm eligibility, and cadence/advance/event-time reminder creation after confirmation. The implementation notes record the current Gmail cap of 100 recent matching messages per scan and distinguish a saved schedule from a device notification.
+- CSC394 now traces the same lifecycle through Message, Meeting, MeetingEvidence and Alarm records, and separates scheduled alarms from delivery endpoints and receipts.
+- The private defense guide and the 14-slide deck were revised. The deck now has audience-facing detection and reminder slides with slide-specific speaker notes. The personal speaking guide contains Q&A and the screenshot rubric checklist.
+- The current reports were preserved before editing in `history/2026-11-10-defense-revision-before/` with source/destination hashes. The report copies in `Cue_Submission/reports/` were also preserved. The CSC392 DOCX copy in that separate submission folder was open in Word with an unsaved state, so it was left untouched; use the current canonical report or the 10 November documents-only ZIP. Its PDF and the CSC394 DOCX/PDF copies were refreshed. No historical SIWES activities, measurements, signatures, screenshots, deployment results or device tests were changed or added. No application code changed and no application test was run; the report wording was checked against `cue/extractor/meeting_parser.py`, `dashboard/services.py`, `dashboard/gmail_oauth.py` and the current schema.
+- Word field references were refreshed and the updated reports and defense guide were exported through Microsoft Word because the bundled renderer could not find LibreOffice. Rendered pages were reviewed in `private-docs/qa/2026-11-10-defense-revision/`. The updated documents-only report package is `Cue_Reports_Updated_2026-11-10.zip`.
+
+
+## 11 November 2026 — correction to phone alert verification
+
+The owner clarified that Cue was physically tested on a phone and the alert was received and sounded. The 10 November defense revision incorrectly described physical phone delivery as unverified/pending. That claim is superseded for phone receipt and audible playback in the tested setup. No test date, phone model, OS or app version was supplied in this correction, so no broader platform, locked-screen, offline, duration or cross-device result is inferred.
+
+- CSC392 now records the successful owner-confirmed phone result in the abstract, verification section and objective evaluation; remaining work is limited to additional platforms, builds and operating conditions not established by the supplied test detail.
+- CSC394 now records the phone result as observed delivery evidence and keeps separate evaluation concerns explicit.
+- The audience-facing defense slide, PowerPoint notes, speaking guide and private defense guide were corrected. The root README and handover guide now reflect the successful phone test while retaining the 10 November dated status as historical context.
+- Current and Cue_Submission copies of CSC392 and CSC394 were synchronized. The updated documents-only ZIP is `Cue_Reports_Updated_2026-11-11.zip`.
+- Pre-correction documents and presentation files, including an unsaved Word buffer that was open in Cue_Submission, were preserved in `history/2026-11-11-phone-alert-correction-before/` with `MANIFEST.json`.
+
+No code or historical screenshots, dates, SIWES activities or unrelated test results were changed. The observed alert receipt and sound are reported from the owner's direct confirmation; supporting device metadata was not included in the current record.
+
+
+## 11 November 2026 SQL exercise evidence
+
+CSC394 Appendix C now documents the SQL Server exercise in six numbered steps with a concise explanation and the displayed outcome for each operation. The eight supplied screenshots show the temporary table setup, create/read/update/join/rollback/delete statements, the deletion statement, and the result grids. The script uses synthetic values and local temporary tables; these screenshots document the exercise and are not measurements from Cue’s persistent application database. The report's figure list and page references were updated to include the evidence.
+
+
+## 11 November 2026 — CSC396 presentation outline and snapshot correction
+
+The CSC396 PowerPoint section described a 12-slide Cue outline that did not match the saved 14-slide SIWES and Cue Project Defense deck. Section 4.5 now lists the actual 14-slide sequence and its content. Section 4.6 describes the combined placement/project defense, technical diagrams, slide-specific notes and the distinctions the deck makes between code checks, build evidence, owner-confirmed phone alert results and other conditions. The earlier generic Bitrowtech PowerPoint editing capture is clearly identified as a separate example.
+
+The report now includes one snapshot supplied by the owner: the PowerPoint editing view of the deck title slide, cropped to the slide canvas. No other slide screenshots were added. The List of Figures and contents page references were refreshed. The current report and Cue_Submission copy were preserved with the prior 11 November report package in `history/2026-11-11-csc396-presentation-correction-before/` and its source-to-destination hash manifest. The current report package was rebuilt after verification. Rendered pages 13–14 and the new figure entry on page 3 were inspected. No placement dates, historical measurements, activity claims or test results were added or changed.
