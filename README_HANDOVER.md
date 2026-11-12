@@ -108,7 +108,7 @@ These are engineering heuristics, not calibrated probabilities. Cue does not inf
 | NativePushDevice | User Android/iOS token and JSON scheduled/delivered alarm maps |
 | WhatsAppSocketSession | One encrypted socket-state baseline per user |
 | WhatsAppSocketRecord | Encrypted credential/key changes over the baseline; unique session/key_hash pair |
-| WhatsAppSessionBackup | One encrypted legacy Chromium archive per user |
+| WhatsAppSessionBackup | Encrypted browser-profile archive retained for compatibility with existing databases; the current worker does not read it |
 
 The application defines 15 models plus Django's User. There are 35 numbered dashboard migrations, from `0001` through `0035_encrypt_messages_and_meetings`. Do not delete historical migrations because the latest model file looks complete. They describe upgrades for existing installations.
 
@@ -127,10 +127,9 @@ Useful indexes include user/status/start time on meetings, user/processing/recei
 | Data fields, constraints, migration | `dashboard/models.py`, `dashboard/migrations/` |
 | Login, password reset, API response, ownership | `dashboard/views.py`, `dashboard/middleware.py`, `frontend/src/services/api.ts`, `frontend/src/pages/ForgotPasswordPage.tsx`, `frontend/src/pages/ResetPasswordPage.tsx` |
 | Onboarding | `SetupPage.tsx`, `useAuth.tsx`, `api_onboarding`, migration 0022 |
-| WhatsApp socket lifecycle | `dashboard/whatsapp_runtime.py`, `whatsapp_socket_api.py`, `whatsapp_bridge/worker.mjs` |
+| WhatsApp worker lifecycle | `dashboard/whatsapp_linking.py`, `dashboard/whatsapp_socket_api.py`, `whatsapp_bridge/worker.mjs` |
 | Encrypted socket persistence | `dashboard/whatsapp_socket_store.py`, `dashboard/whatsapp_socket_api.py`, `dashboard/credential_crypto.py`, `whatsapp_bridge/persistence.mjs`, `whatsapp_bridge/session.mjs` |
 | Rules/Settings preferences | `frontend/src/pages/RulesPage.tsx`, `frontend/src/pages/SettingsPage.tsx`, `dashboard/views.py`, `dashboard/test_onboarding.py` |
-| Legacy WhatsApp browser | `dashboard/whatsapp_linking.py`, `cue/watchers/whatsapp_daemon.py` |
 | Gmail | `dashboard/gmail_oauth.py`, `dashboard/email_scanner.py` |
 | IMAP | `cue/watchers/email_client.py`, `dashboard/email_scanner.py` |
 | Alarm UI and sound | `useAlarms.ts`, `AlarmModal.tsx`, `frontend/public/sounds/` |
@@ -161,8 +160,6 @@ The application reads operating-system environment variables. It does not includ
 | `CUE_SERVE_FRONTEND` | `1` serves compiled assets in hosted deployment |
 | `CUE_FRONTEND_URL` | Frontend origin used by application routing and email links; dynamically resolves from request origin/host when hosted |
 | `CUE_NATIVE_SESSION_COOKIES` | `1` enables secure SameSite=None cookies for native clients; test permitted origins |
-| `CUE_WHATSAPP_TRANSPORT` | `socket` for Render; settings otherwise default to legacy `browser` |
-| `CUE_WHATSAPP_BROWSER_ENABLED` | `0` for the browser-free server image |
 | `CUE_WHATSAPP_MAX_SESSIONS` | Server-wide worker cap including linking attempts; blueprint uses five as a test setting |
 | `CUE_WHATSAPP_LOG_STDOUT` | Enables hosted worker diagnostics |
 | `CUE_CRON_TOKEN` | Secret bearer token protecting hosted scheduler POST |
@@ -208,7 +205,7 @@ Other mailbox providers use the IMAP form and provider-supported credentials. Th
 
 ### WhatsApp
 
-The hosted socket worker supports QR and phone-code linking. It preserves provider identifiers, sender/group metadata, text or captions, and receipt time. It ignores outgoing, broadcast, newsletter, and non-text-only payloads; it does not download media or synchronize full chat history. The legacy browser transport remains local-compatible and is not shipped with Chromium in the Render image.
+The Baileys worker is the only WhatsApp worker used locally and when hosted. It supports QR and phone-code linking. It preserves provider identifiers, sender/group metadata, text or captions, and receipt time. It ignores outgoing, broadcast, newsletter, and non-text-only payloads; it does not download media or synchronize full chat history. Its saved credentials and retry queue are encrypted in the database and restored when the worker restarts. Browser-profile sessions from older local installations cannot be reused by Baileys; those accounts must link once again. Existing encrypted browser-profile archive rows and files are left in place and are not read by the current worker.
 
 Node holds active keys in memory and persists state through a per-user authenticated loopback endpoint. Linking writes a full baseline; subsequent PATCH requests contain only changed credentials and keys. Restoration overlays saved encrypted records on the baseline. See the bandwidth section for durability, measurement, and rollback requirements.
 
@@ -216,7 +213,7 @@ The worker listens for linked-device contact updates and retains supplied saved 
 
 Planned, not implemented: a user-initiated `.vcf` contact import. Parse locally, show a preview and let the user choose entries before upload. Store account-scoped aliases keyed by normalized phone number, with an update/delete path; use a verified PN-to-linked-ID mapping where available and keep the existing fallback otherwise. Define privacy, size and duplicate-number handling before adding a schema or API. Do not bulk-rename existing messages or generated event titles without a separate migration and owner-approved identity check. The hosted WhatsApp worker has no direct access to a phone's address book.
 
-`CUE_WHATSAPP_MAX_SESSIONS=5` is a server-wide test limit, not five accounts per user and not evidence that the host can safely run five under load. `0` removes the socket software cap; it does not increase memory. Unfinished linking attempts also use slots. A browser session cannot be converted into socket credentials; a user must link once after that transport change.
+`CUE_WHATSAPP_MAX_SESSIONS=5` is a server-wide limit, not five accounts per user and not evidence that the host can safely run five under load. `0` removes the software cap; it does not increase memory. Unfinished linking attempts also use slots. Accounts whose previous authentication exists only as a browser profile must pair once with Baileys; the profile and encrypted archive are left untouched.
 
 Use `cue_restore_whatsapp` to restore saved sessions. Restart preserves authentication; disconnect attempts unlinking and clears connection material. If provider logout cannot be confirmed, remove the linked device on the phone.
 

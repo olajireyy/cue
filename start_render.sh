@@ -2,11 +2,9 @@
 set -eu
 
 python manage.py migrate --noinput
-# Start saved socket workers in the background; their persistence requests wait
-# for Gunicorn to become ready. Browser workers are not used in this image.
-if [ "${CUE_WHATSAPP_TRANSPORT:-socket}" = "socket" ]; then
-  python manage.py cue_restore_whatsapp &
-fi
+# Start saved Baileys workers in the background; their persistence requests wait
+# for Gunicorn to become ready.
+python manage.py cue_restore_whatsapp &
 exec gunicorn cue_web.wsgi:application \
   --bind "0.0.0.0:${PORT:-10000}" \
   --workers 1 \

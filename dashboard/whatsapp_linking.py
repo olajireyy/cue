@@ -6,12 +6,10 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
-import sys
 import time
 import uuid
 from django.conf import settings
 from dashboard.worker_lock import worker_lock
-from dashboard.whatsapp_runtime import browser_unavailable_reason
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 START_TIMEOUT, LINK_TIMEOUT, ARTIFACT_TTL = 120, 180, 75
@@ -157,26 +155,12 @@ def _daemon_running(path):
 
 
 def has_saved_whatsapp_session(user_id=None):
-    if settings.CUE_WHATSAPP_TRANSPORT == 'socket':
-        from dashboard.models import WhatsAppSocketSession
-        return WhatsAppSocketSession.objects.filter(user_id=user_id).exists()
-    if (session_path(user_id) / 'user_data' / 'Default').is_dir():
-        return True
-    from dashboard.models import WhatsAppSessionBackup
-    return WhatsAppSessionBackup.objects.filter(user_id=user_id).exists()
+    from dashboard.models import WhatsAppSocketSession
+    return WhatsAppSocketSession.objects.filter(user_id=user_id).exists()
 
 
 def get_whatsapp_status(user_id):
     """Read only. Artifacts must belong to the current request and still be fresh."""
-    unavailable = browser_unavailable_reason()
-    if unavailable:
-        return dict(
-            connected=False, alive=False, has_saved=False, has_qr=False,
-            qr_image=None, pairing_code=None, daemon_running=False,
-            daemon_status='unavailable',
-            status_detail=unavailable,
-            heartbeat_age=None, request_id=None, linking_mode=None,
-        )
     path, now = session_path(user_id), time.time()
     state, operation = read_json(path / 'status.json'), read_json(path / 'operation.json')
     try:
@@ -285,9 +269,6 @@ def _request_remote_logout(path, timeout=15):
 def link_session(user_id, action, phone=None, pairing=None):
     if action not in ('qr', 'pair', 'restart', 'disconnect'):
         raise ValueError('Unknown WhatsApp action.')
-    unavailable = browser_unavailable_reason()
-    if unavailable and action != 'disconnect':
-        raise LinkingError(unavailable, 503)
     if action == 'pair':
         if not isinstance(phone, str):
             raise LinkingError('Enter your phone number with its country code.', 400)
@@ -311,9 +292,8 @@ def link_session(user_id, action, phone=None, pairing=None):
     with worker_lock(path / 'control.lock') as acquired:
         if not acquired:
             raise LinkingError('Another linking action is in progress. Please wait.', 409)
-        # A live login browser can accept a phone-pairing request directly.
-        # Restarting it here caused the healthy worker to time out during
-        # shutdown and returned HTTP 409 to the user.
+        # A live socket worker can accept a phone-pairing request directly.
+        # Restarting it here could interrupt a healthy connection.
         if action == 'pair' and _daemon_running(path) and not (path / 'stop.flag').exists():
             request_id = uuid.uuid4().hex
             write_json(path / 'operation.json', dict(
@@ -345,9 +325,10 @@ def link_session(user_id, action, phone=None, pairing=None):
                 if profile.is_symlink() or profile.resolve().parent != path.resolve():
                     raise LinkingError('Invalid WhatsApp profile directory.')
                 shutil.rmtree(profile)
-            from dashboard.whatsapp_session_store import delete_backup
-            delete_backup(user_id)
-            from dashboard.models import WhatsAppSocketSession
+            from dashboard.models import WhatsAppSessionBackup, WhatsAppSocketSession
+            # A user-requested disconnect also clears an archived session from
+            # an older local installation; normal starts never read it.
+            WhatsAppSessionBackup.objects.filter(user_id=user_id).delete()
             WhatsAppSocketSession.objects.filter(user_id=user_id).delete()
             (path / 'socket.token').unlink(missing_ok=True)
             (path / 'inbox.enc').unlink(missing_ok=True)
@@ -364,7 +345,6 @@ def link_session(user_id, action, phone=None, pairing=None):
         write_json(path / 'status.json', dict(status='initializing', detail=detail, timestamp=time.time()))
         if action == 'pair':
             write_json(path / 'phone_request.txt', pairing)
-        script = Path(BASE_DIR) / 'cue' / 'watchers' / 'whatsapp_daemon.py'
         try:
             log = None
             if os.getenv('CUE_WHATSAPP_LOG_STDOUT', '0') != '1':
@@ -374,25 +354,21 @@ def link_session(user_id, action, phone=None, pairing=None):
                 options['creationflags'] = subprocess.CREATE_NO_WINDOW
             else:
                 options['start_new_session'] = True
-            print(f'[WHATSAPP] Starting {settings.CUE_WHATSAPP_TRANSPORT} worker for user id={user_id}.', flush=True)
-            command = [sys.executable, '-u', str(script), str(user_id)]
-            if settings.CUE_WHATSAPP_TRANSPORT == 'socket':
-                node = shutil.which('node')
-                if not node:
-                    raise OSError('Node.js is required for WhatsApp socket linking.')
-                (path / 'socket.token').write_text(uuid.uuid4().hex + uuid.uuid4().hex)
-                command = [node, '--max-old-space-size=96',
-                           str(Path(BASE_DIR) / 'whatsapp_bridge' / 'worker.mjs'), str(user_id), str(path)]
+            node = shutil.which('node')
+            if not node:
+                raise OSError('Node.js is required for WhatsApp linking.')
+            (path / 'socket.token').write_text(uuid.uuid4().hex + uuid.uuid4().hex)
+            command = [node, '--max-old-space-size=96',
+                       str(Path(BASE_DIR) / 'whatsapp_bridge' / 'worker.mjs'), str(user_id), str(path)]
+            print(f'[WHATSAPP] Starting Baileys worker for user id={user_id}.', flush=True)
             # Serialize admission across users; the recorded PID reserves a slot
             # before another request can launch its worker.
             with worker_lock(path.parent / '.whatsapp-launch.lock') as admitted:
                 if not admitted:
                     raise LinkingError('Another WhatsApp session is starting. Retry shortly.', 409)
                 limit = settings.CUE_WHATSAPP_MAX_SESSIONS
-                if settings.CUE_WHATSAPP_TRANSPORT != 'socket':
-                    limit = max(1, limit)
-                # Zero disables the account cap for socket connections. Each
-                # user's own control lock still prevents duplicate workers.
+                # Zero disables the account cap. Each user's control lock still
+                # prevents duplicate workers for the same account.
                 if limit > 0:
                     active = sum(_daemon_running(item) for item in path.parent.glob('whatsapp_session_*') if item.is_dir())
                     if active >= limit:

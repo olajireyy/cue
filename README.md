@@ -29,7 +29,7 @@ The web app shows plain-language action errors and has a device-aware Android/Wi
 | Web interface | React 18, TypeScript, Vite, Tailwind CSS |
 | Backend | Python, Django 5.x, Django ORM |
 | Database | SQLite locally; PostgreSQL through `CUE_DATABASE_URL` or `DATABASE_URL` |
-| WhatsApp | Node.js 22 and Baileys socket worker; legacy local Playwright transport retained |
+| WhatsApp | Node.js 22 and Baileys linked-device worker |
 | Notifications | Web Push, Capacitor local notifications, FCM, APNs, Windows desktop app |
 | Hosting | Docker, Gunicorn, WhiteNoise, Render configuration |
 
@@ -43,8 +43,6 @@ py -3.13 -m venv venv
 npm --prefix frontend ci --prefer-offline --no-audit --no-fund --fetch-retries=1 --fetch-timeout=180000
 npm --prefix whatsapp_bridge ci --prefer-offline --no-audit --no-fund --fetch-retries=1 --fetch-timeout=180000
 .\venv\Scripts\python.exe manage.py migrate
-$env:CUE_WHATSAPP_TRANSPORT = 'socket'
-$env:CUE_WHATSAPP_BROWSER_ENABLED = '0'
 .\venv\Scripts\python.exe run_app.py
 ```
 
@@ -53,7 +51,7 @@ The npm flags reuse cached package data, skip the extra audit/funding requests, 
 
 Open `http://localhost:5173`, register, then follow setup. Manual scanning works without connecting a provider. The launcher supervises Django, Vite, and the local worker. Keep it running for local background processing. `run_app.bat` is the Windows shortcut once dependencies are installed. If the frontend dependencies are missing, run `npm --prefix frontend ci --prefer-offline --no-audit --no-fund --fetch-retries=1 --fetch-timeout=180000` from the repository root before launching it again.
 
-Environment values must be set in the process environment; Cue does not automatically load a `.env` file. Without a database URL, migrations create local `cue.db`. For the legacy browser transport, install Chromium with `python -m playwright install chromium` using the virtual environment and explicitly enable the browser transport.
+Baileys is the WhatsApp worker used locally and in the hosted configuration; no transport environment variables are needed. Without a database URL, migrations create local `cue.db`. A WhatsApp account linked with the former browser worker must be linked once again because its saved browser profile is not a Baileys session.
 
 ## Rules and Settings
 
@@ -81,7 +79,7 @@ Android device alarms use a native implementation for local scheduling via Alarm
 
 ## Deploy
 
-`render.yaml` uses `Dockerfile.render` and `start_render.sh`. The startup script applies migrations, restores saved socket sessions, and starts Gunicorn. WhatsApp socket workers restore both session credentials and any pending retry queue from the database, allowing unsent message bursts to survive Render instance replacement while using an encrypted local file for fast worker restarts. Configure a persistent PostgreSQL database, stable application/encryption keys, allowed hosts, and HTTPS origins. Render's liveness probe uses `/api/live/` without querying the database; `/api/health/` also checks database readiness.
+`render.yaml` uses `Dockerfile.render` and `start_render.sh`. The startup script applies migrations, restores saved Baileys sessions, and starts Gunicorn. The WhatsApp worker restores session credentials and pending retry messages from the database, allowing unsent message bursts to survive Render instance replacement while using an encrypted local file for fast worker restarts. Configure a persistent PostgreSQL database, stable application/encryption keys, allowed hosts, and HTTPS origins. Render's liveness probe uses `/api/live/` without querying the database; `/api/health/` also checks database readiness.
 
 Configure an external scheduler to POST to `/api/internal/cron/tick/` every minute with `Authorization: Bearer <CUE_CRON_TOKEN>`. A `202 queued` response means the process accepted a tick; logs report whether it ran or skipped because another PostgreSQL-connected process held the cron lock. The hosted startup does not launch the general email/push worker, so the scheduler is required.
 
@@ -93,12 +91,12 @@ See the handover README for the complete environment checklist, Gmail setup, pus
 
 ```text
 cue/extractor/             Rule-based parsing and review explanations
-cue/watchers/              Email client and legacy WhatsApp browser capture
+cue/watchers/              Email clients and message adapters
 dashboard/                API, models, ingestion, integrations, notifications
 dashboard/migrations/     Versioned database schema
 cue_web/                  Django settings, top-level routing, WSGI
 frontend/                 React application and Android/iOS projects
-whatsapp_bridge/          Socket worker and persistence tests
+whatsapp_bridge/          Baileys linked-device worker and persistence tests
 windows_companion/        Windows desktop app and installer source
 .github/workflows/        Native builds and private cloud backup workflow
 ```

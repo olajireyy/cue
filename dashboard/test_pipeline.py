@@ -556,7 +556,7 @@ class PipelineTests(TestCase):
         self.assertEqual(updated.evidence.count(), 2)
 
     def test_whatsapp_preferences_refresh_per_message(self):
-        # Adapter only: no Playwright connection or live messages.
+        # Adapter only: no live WhatsApp connection or messages.
         stamp = local_now()
         result = ingest_whatsapp_message(self.user.pk, 'Supervisor', 'Defense tomorrow at 3pm',
                                           sent_at=stamp, external_id='wa1')

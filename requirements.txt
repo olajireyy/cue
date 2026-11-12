@@ -1,6 +1,5 @@
 django>=5.1,<6
 django-cors-headers>=4.0
-playwright>=1.40.0
 winotify>=1.1.0
 pillow>=10.0.0
 pywebpush>=2.4,<3
@@ -10,5 +9,4 @@ gunicorn>=23,<24
 whitenoise>=6.8,<7
 psycopg[binary]>=3.2,<4
 cryptography>=43,<51
-qrcode>=7.4,<9
 

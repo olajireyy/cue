@@ -11,11 +11,6 @@ services:
         value: "0"
       - key: CUE_SERVE_FRONTEND
         value: "1"
-      - key: CUE_WHATSAPP_BROWSER_ENABLED
-        # Socket transport handles QR/pairing without Chromium.
-        value: "0"
-      - key: CUE_WHATSAPP_TRANSPORT
-        value: socket
       - key: CUE_WHATSAPP_MAX_SESSIONS
         value: "5"
       - key: CUE_WHATSAPP_LOG_STDOUT

@@ -1,4 +1,3 @@
-import asyncio
 import json
 from pathlib import Path
 import shutil
@@ -8,7 +7,7 @@ from unittest.mock import MagicMock, patch
 
 from django.conf import settings
 from django.contrib.auth.models import User
-from django.test import TestCase, SimpleTestCase, override_settings
+from django.test import TestCase, override_settings
 from django.core.management import call_command
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
@@ -16,12 +15,9 @@ from django.test.utils import CaptureQueriesContext
 from dashboard import whatsapp_linking as linking
 from dashboard.credential_crypto import decrypt_bytes
 from dashboard.models import WhatsAppSocketSession, WhatsAppSocketRecord, Message
-from dashboard.whatsapp_runtime import browser_unavailable_reason
-from dashboard.whatsapp_session_store import BrowserProfileBackup
 
 
-@override_settings(CUE_WHATSAPP_TRANSPORT='socket', CUE_WHATSAPP_BROWSER_ENABLED=False,
-                   CUE_WHATSAPP_MAX_SESSIONS=2,
+@override_settings(CUE_WHATSAPP_MAX_SESSIONS=2,
                    PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher'])
 class SocketApiTests(TestCase):
     def setUp(self):
@@ -42,10 +38,6 @@ class SocketApiTests(TestCase):
     def save(self, registered=True):
         state = json.dumps({'creds': {'registered': registered, 'privateKey': 'private-test-key'}, 'keys': {}})
         return self.client.put(self.url, json.dumps({'state': state}), content_type='application/json', **self.headers)
-
-    def test_socket_does_not_require_chromium_on_free_host(self):
-        with patch('dashboard.whatsapp_runtime.Path.read_text', return_value=str(512 * 1024 * 1024)):
-            self.assertEqual(browser_unavailable_reason(), '')
 
     def test_authentication_and_tenant_isolation(self):
         self.assertEqual(self.client.get(self.url).status_code, 401)
@@ -187,7 +179,7 @@ class SocketApiTests(TestCase):
         self.assertFalse(WhatsAppSocketSession.objects.filter(user=self.user).exists())
         self.assertTrue(WhatsAppSocketSession.objects.filter(user=self.other).exists())
 
-    def test_socket_launch_uses_node_and_never_starts_browser(self):
+    def test_whatsapp_linking_launches_node_worker(self):
         process = MagicMock(pid=456)
         process.poll.return_value = None
         with patch.object(linking, '_daemon_running', return_value=False), \
@@ -198,7 +190,6 @@ class SocketApiTests(TestCase):
         command = start.call_args.args[0]
         self.assertEqual(command[0], 'node')
         self.assertTrue(any('worker.mjs' in value for value in command))
-        self.assertFalse(any('whatsapp_daemon.py' in value for value in command))
 
     @override_settings(CUE_WHATSAPP_MAX_SESSIONS=1)
     def test_capacity_rejects_additional_workers(self):
@@ -231,7 +222,7 @@ class SocketApiTests(TestCase):
         self.assertEqual(start.call_args.args[0][-2], str(self.user.pk))
         record.assert_called_once_with(self.path / 'daemon.pid', 456)
 
-    def test_restore_finds_database_session_without_local_profile(self):
+    def test_restore_uses_saved_database_session(self):
         self.save()
         with patch('dashboard.management.commands.cue_restore_whatsapp.link_session') as start:
             call_command('cue_restore_whatsapp')
@@ -285,26 +276,3 @@ class SocketApiTests(TestCase):
         self.client.put(self.url, json.dumps({'queue': [item]}), content_type='application/json', **self.headers)
         self.assertEqual(metrics.totals['queue_writes'], before_writes + 1)
         self.assertGreater(metrics.totals['encrypted_payload_bytes'], before_bytes)
-
-
-class BackupSchedulingTests(SimpleTestCase):
-    def test_failed_backups_are_throttled_and_run_off_event_loop(self):
-        attempts = []
-        def backup(*args):
-            with self.assertRaises(RuntimeError):
-                asyncio.get_running_loop()
-            attempts.append(args)
-            return False
-        scheduler = BrowserProfileBackup(interval=600)
-        async def run():
-            self.assertFalse(scheduler.run_if_due(1, '/test/profile'))
-            self.assertFalse(scheduler.run_if_due(1, '/test/profile'))
-        with patch('dashboard.whatsapp_session_store.backup_profile', side_effect=backup), \
-             patch('dashboard.whatsapp_session_store.time.monotonic', return_value=100):
-            asyncio.run(run())
-        self.assertEqual(len(attempts), 1)
-
-    @override_settings(CUE_WHATSAPP_TRANSPORT='browser', CUE_WHATSAPP_BROWSER_ENABLED=True)
-    def test_browser_is_rejected_on_512mb_host(self):
-        with patch('dashboard.whatsapp_runtime.Path.read_text', return_value=str(512 * 1024 * 1024)):
-            self.assertIn('512 MB', browser_unavailable_reason())

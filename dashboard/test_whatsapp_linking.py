@@ -1,4 +1,3 @@
-import ast
 import os
 from pathlib import Path
 import shutil
@@ -8,19 +7,8 @@ from unittest.mock import patch, MagicMock
 
 from django.conf import settings
 from django.contrib.auth.models import User
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.test import TestCase, override_settings
 from dashboard import whatsapp_linking as linking
-
-
-@override_settings(CUE_WHATSAPP_BROWSER_ENABLED=False)
-class HostedWhatsAppAvailabilityTests(SimpleTestCase):
-    def test_hosted_server_reports_companion_requirement_without_starting_worker(self):
-        status = linking.get_whatsapp_status(1)
-        self.assertEqual(status['daemon_status'], 'unavailable')
-        self.assertIn('disabled', status['status_detail'])
-        with self.assertRaises(linking.LinkingError) as error:
-            linking.link_session(1, 'qr')
-        self.assertEqual(error.exception.status, 503)
 
 
 class LinkingSessionTests(TestCase):
@@ -235,28 +223,6 @@ class LinkingSessionTests(TestCase):
             with self.assertRaises(linking.LinkingError):
                 linking.link_session(2, 'disconnect')
         self.assertTrue(profile.exists())
-
-    def test_daemon_remains_valid_python(self):
-        code = (settings.BASE_DIR / 'cue/watchers/whatsapp_daemon.py').read_text(encoding='utf-8')
-        ast.parse(code)
-        self.assertNotIn('spans.slice(0, 8)', code)
-        self.assertNotIn('os.path.join(BASE_DIR, "whatsapp_session")', code)
-        self.assertNotIn('link_btn.first.click(force=True)', code)
-        self.assertIn('click_first_with_dom(link_btn)', code)
-        self.assertIn('logout_whatsapp_web(page)', code)
-        self.assertIn("spans.length >= 2 && !/\\d/.test(spans[0])", code)
-        self.assertIn("len(spans) >= 2 and not re.search(r'\\d', spans[0])", code)
-        self.assertIn("groupMatch && !/\\d/.test(groupMatch[1])", code)
-        self.assertIn("m_auth and not re.search(r'\\d', m_auth.group(1))", code)
-        self.assertIn("combined = re.sub(r'(?<=\\d):\\s+(?=\\d)', ':', combined)", code)
-        self.assertNotIn('Chrome/122.0.0.0', code)
-        self.assertIn('import subprocess', code)
-        self.assertIn('chromium_user_agent(chromium_path)', code)
-        self.assertIn('canvas[aria-label*="QR code" i]', code)
-        self.assertIn("qrcode.make(payload)", code)
-        self.assertNotIn('"--js-flags=--max-old-space-size=160"', code)
-        self.assertIn('"--renderer-process-limit=1"', code)
-
 
 @override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher'])
 class LinkingApiTests(TestCase):
